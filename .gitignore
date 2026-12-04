@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 数据：原始文档和抽取产物不入库（体积大、可重新生成）
+data/raw/
+data/processed/
+
+# 本地库与临时文件
+*.db
+*.kuzu
+*.tmp
+~$*
+
+# 密钥
+.env
+*.key
