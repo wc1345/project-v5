@@ -24,7 +24,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent          # E:\项目\1
 ENV = ROOT_DIR.parent / ".env"                              # E:\项目\.env
-SRC = ROOT_DIR / "data" / "v3" / "triples_v1.jsonl"
+SRC = ROOT_DIR / "data" / "v3" / "triples_fixed.jsonl"   # 由 fix_edges.py 从 triples_v1 修出来的
 ONT = ROOT_DIR / "data" / "v3" / "ontology.json"
 
 PREFIX = "V3_"

@@ -1,0 +1,19 @@
+[
+  {
+    "chunk_id": "13-客户案例-恒远制造#2",
+    "head": "KnowHub",
+    "rel_en": "OCCURRED_AT",
+    "tail": "恒远制造",
+    "action": "set_rel",
+    "new_rel_en": "SERVES",
+    "why": "原文是「KnowHub 在恒远制造完成首单商用上线」，头尾反了；正确关系是 KnowHub 服务这家客户，不是恒远发生在 KnowHub"
+  },
+  {
+    "chunk_id": "02-新员工手册-2025#1",
+    "head": "新员工手册-2025",
+    "rel_en": "RECORDED_IN",
+    "tail": "HR",
+    "action": "drop",
+    "why": "原文只说「看完找 HR 签字确认」，没有「手册记载于 HR」这层意思，抽出来是模型补的"
+  }
+]
