@@ -7,9 +7,7 @@
 !data/company/**
 !data/v3/**
 !docs/**
-!data/任务说明-公司文档.md
-!data/任务说明-抽取.md
-!data/任务说明-本体归并.md
+!data/任务说明-*.md
 !.gitignore
 
 # 就算在上面那几处里，这些也不要
