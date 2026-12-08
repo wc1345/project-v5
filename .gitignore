@@ -1,18 +1,21 @@
-# Python
+# V3 单独管：只把这几处放进来，其余一律不进库。
+# 老的那套（V2 的数据产物、中间文件、批量输出）留在盘上，但不进 V3 的历史。
+*
+!*/
+!src/**
+!src_v3/**
+!data/company/**
+!data/v3/**
+!docs/**
+!data/任务说明-公司文档.md
+!data/任务说明-抽取.md
+!data/任务说明-本体归并.md
+!.gitignore
+
+# 就算在上面那几处里，这些也不要
 __pycache__/
 *.pyc
 .venv/
-
-# 数据：原始文档和抽取产物不入库（体积大、可重新生成）
-data/raw/
-data/processed/
-
-# 本地库与临时文件
-*.db
-*.kuzu
-*.tmp
-~$*
-
-# 密钥
-.env
-*.key
+*.npz
+_tmp*
+*.docx
