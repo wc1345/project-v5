@@ -33,43 +33,15 @@ RAW = ROOT / "data" / "v3" / "triples_raw.jsonl"
 OUT_O = ROOT / "data" / "v3" / "ontology.json"
 OUT_T = ROOT / "data" / "v3" / "triples_v1.jsonl"
 
-# 关系 → Cypher 用的英文类型名（中文在 Cypher 里要反引号，模板会很难写）
+# 英文类型名**不再有第三份真相**。
 #
-# **这张表是 v1 遗留，不是主路径。** 增量的时候新实体、新关系会不断进来，
-# 靠一张写死的表一定撑不住（12-09 16:32 就是这么崩的：模型出 20 类，类名「载于」
-# 不在表里，KeyError 把第⑤步打死）。
-# 现在取名的顺序是：台账 → 提案自己给的 en → 这张旧表 → 都没有就报错停下。
-REL_EN = {
-    "负责": "RESPONSIBLE",
-    "记载": "RECORDED_IN",
-    "出处": "SOURCED_FROM",
-    "面向": "SERVES",
-    "包含": "CONTAINS",
-    "发生于": "OCCURRED_AT",
-    "度量": "MEASURES",
-    "归因": "ATTRIBUTED_TO",
-    "处置": "REMEDIED_BY",
-    "禁用": "FORBIDDEN",
-    "表现为": "MANIFESTS_AS",
-    "采用": "ADOPTED",
-    "位于": "LOCATED_AT",
-    "拆分为": "SPLIT_INTO",
-    "要求": "REQUIRES",
-    "与会": "ATTENDS",
-    "排查": "TROUBLESHOOT_ORDER",
-}
-CLS_EN = {
-    "人员": "Person",
-    "组织": "Org",
-    "产品": "Product",
-    "技术": "Tech",
-    "文档": "Doc",
-    "参数值": "Value",
-    "口径": "Caliber",
-    "指标": "Metric",
-    "流程": "Process",
-    "事故": "Incident",
-}
+# 原来这里有一张 REL_EN / CLS_EN 写死的表（v1 手工那 18 类的中文→英文）。
+# 12-09 16:32 它被模型的新类名打死（KeyError「载于」）；后来我把它降成兜底层，
+# 可那样一来「这个名字叫什么」就有三处说了算：台账、提案、旧表。三处迟早不一致，
+# 而且不一致的时候没有任何报错——图上的边悄悄换了个类型名，谁都不知道。
+#
+# 现在只有两处：**台账（定下来的，不许改）** 和 **提案（新来的，登记进台账）**。
+# 都拿不到就停下报错，用 src_v3/backfill_en.py 补，不让它自己编一个名字。
 
 # 人删掉的东西
 DROP_REL_CLASSES = {"待办"}
@@ -107,15 +79,15 @@ def save_registry(reg: dict) -> None:
     REG.write_text(json.dumps(reg, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def en_for(kind: str, target: str, given: str, reg: dict, legacy: dict) -> tuple[str, str]:
-    """按优先级取英文名，返回 (en, 来源)。
+def en_for(kind: str, target: str, given: str, reg: dict) -> tuple[str, str]:
+    """按优先级取英文名，返回 (en, 来源)。只有两档，剩下的是失败：
 
     1. 台账里有 → 用它（老类不改名，增量时图里的边不用重建）
     2. 提案给了合法英文名 → 用它并登记
-    3. 旧表里有 → 用它并登记（v1 那 17 类的手工名字，别丢）
-    4. 都没有 → 返回空，让调用方报错停下
+    3. 都没有 → 返回空，让调用方报错停下
 
-    **不猜、不静默跳过**：静默跳过会让一个类凭空消失，比报错难查得多。
+    **不猜、不静默跳过**：静默跳过会让一个类凭空消失，比报错难查得多；
+    猜一个名字更糟——图里会多一个没人认识的类型，下次跑还可能换个名字。
     """
     if target in reg[kind]:
         return reg[kind][target], "台账"
@@ -123,9 +95,6 @@ def en_for(kind: str, target: str, given: str, reg: dict, legacy: dict) -> tuple
     if g and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", g):
         reg[kind][target] = g
         return g, "提案"
-    if target in legacy:
-        reg[kind][target] = legacy[target]
-        return legacy[target], "旧表"
     return "", ""
 
 
@@ -145,7 +114,7 @@ def main() -> int:
         members = [m for m in g["members"] if m not in DROP_MEMBERS.get(t, set())]
         if not members:
             continue
-        en, how = en_for("rel", t, g.get("en"), reg, REL_EN)
+        en, how = en_for("rel", t, g.get("en"), reg)
         if not en:
             missing.append(f"关系类 {t!r}")
             continue
@@ -165,7 +134,7 @@ def main() -> int:
     cls_map: dict[str, str] = {}
     entities = []
     for g in prop["entity_type"]:
-        en, how = en_for("entity", g["target"], g.get("en"), reg, CLS_EN)
+        en, how = en_for("entity", g["target"], g.get("en"), reg)
         if not en:
             missing.append(f"实体类 {g['target']!r}")
             continue
@@ -242,8 +211,10 @@ def main() -> int:
     # 而且图那边会按缺类的那份建边，重建一次全是脏的。
     if missing:
         print(f"✗ 这些类拿不到英文名，本体没写：{missing}")
-        print("  补法：在 merge_proposal 里给这些类填 en，或在 data/v3/en_registry.json 里补一条。")
-        print("  （en 一旦定下就别改，改了等于把图上已有的边换个名字。）")
+        print("  出口：python src_v3/backfill_en.py            # 看哪个缺")
+        print("        python src_v3/backfill_en.py --set 载于=RECORDED_IN")
+        print("        python src_v3/backfill_en.py --write    # 写回提案")
+        print("  英文名定一次就不再改——改了等于把图上已有的边换个名字。")
         return 1
 
     OUT_O.write_text(json.dumps(ontology, ensure_ascii=False, indent=2), encoding="utf-8")
