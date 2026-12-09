@@ -1,0 +1,34 @@
+{
+  "rel": {
+    "负责": "RESPONSIBLE",
+    "记载": "RECORDED_IN",
+    "出处": "SOURCED_FROM",
+    "面向": "SERVES",
+    "包含": "CONTAINS",
+    "发生于": "OCCURRED_AT",
+    "度量": "MEASURES",
+    "归因": "ATTRIBUTED_TO",
+    "处置": "REMEDIED_BY",
+    "禁用": "FORBIDDEN",
+    "表现为": "MANIFESTS_AS",
+    "采用": "ADOPTED",
+    "位于": "LOCATED_AT",
+    "拆分为": "SPLIT_INTO",
+    "要求": "REQUIRES",
+    "与会": "ATTENDS",
+    "排查": "TROUBLESHOOT_ORDER"
+  },
+  "entity": {
+    "人员": "Person",
+    "组织": "Org",
+    "产品": "Product",
+    "技术": "Tech",
+    "文档": "Doc",
+    "参数值": "Value",
+    "口径": "Caliber",
+    "指标": "Metric",
+    "流程": "Process",
+    "事故": "Incident"
+  },
+  "_note": "类名→英文类型名台账。只增不改：改了等于把图上已有的边换个名字。只登记生效过的类（模型提案里被否掉的类名不留在这里，不然下次会被沿用错映射）。"
+}

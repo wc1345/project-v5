@@ -108,8 +108,14 @@ def verify(prop: dict, rels: list[dict], ents: list[dict]) -> list[str]:
             for f in ("target", "definition", "counterexample"):
                 if not g.get(f):
                     bad.append(f"{kind} {t!r} 缺 {f}")
-            if need_en and g.get("en") and not re.fullmatch(r"[A-Za-z][A-Za-z_]*", g["en"]):
-                bad.append(f"{kind} {t!r} 的 en 不像英文名：{g['en']!r}")
+            if need_en:
+                # 必须给 en，不是「给了就查格式」。图里的关系类型名靠它，
+                # 增量时新类不断进来，没 en 就等于新东西进不了图。
+                en = (g.get("en") or "").strip()
+                if not en:
+                    bad.append(f"{kind} {t!r} 缺 en（图里的类型名要用它，不能靠代码里那张旧表）")
+                elif not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", en):
+                    bad.append(f"{kind} {t!r} 的 en 不像英文名：{en!r}")
             members = list(g.get("members") or [])
             if not members:
                 bad.append(f"{kind} {t!r} 没有 members")
@@ -127,7 +133,9 @@ def verify(prop: dict, rels: list[dict], ents: list[dict]) -> list[str]:
             bad.append(f"这些 members 原文里没有（模型改写了）：{extra}")
 
     check(prop.get("rel") or [], {r["name"] for r in rels}, "关系类", need_en=True)
-    check(prop.get("entity_type") or [], {e["name"] for e in ents}, "实体类", need_en=False)
+    # 实体类也要求 en：增量时新实体类型会不断进来，英文类型名靠提案给，
+    # 不能再靠 apply_ontology 里那张写死的表（12-09 16:32 就是被它打死的）。
+    check(prop.get("entity_type") or [], {e["name"] for e in ents}, "实体类", need_en=True)
     return bad
 
 

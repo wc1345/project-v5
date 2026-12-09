@@ -22,6 +22,8 @@
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -32,6 +34,11 @@ OUT_O = ROOT / "data" / "v3" / "ontology.json"
 OUT_T = ROOT / "data" / "v3" / "triples_v1.jsonl"
 
 # 关系 → Cypher 用的英文类型名（中文在 Cypher 里要反引号，模板会很难写）
+#
+# **这张表是 v1 遗留，不是主路径。** 增量的时候新实体、新关系会不断进来，
+# 靠一张写死的表一定撑不住（12-09 16:32 就是这么崩的：模型出 20 类，类名「载于」
+# 不在表里，KeyError 把第⑤步打死）。
+# 现在取名的顺序是：台账 → 提案自己给的 en → 这张旧表 → 都没有就报错停下。
 REL_EN = {
     "负责": "RESPONSIBLE",
     "记载": "RECORDED_IN",
@@ -78,13 +85,59 @@ CHANGELOG = [
 ]
 
 
-def main() -> None:
+REG = ROOT / "data" / "v3" / "en_registry.json"
+
+
+def load_registry() -> dict:
+    """类名 → 英文类型名的台账。
+
+    为什么要有它：图里的关系类型名一旦定了就不能变，重建图就是重写一遍边。
+    增量跑的时候，同一个类名必须永远拿到同一个 en，不能跟着模型这次起的名走。
+    只增不改：老条目一个字都不许动，改了就等于把图上的边悄悄换了个名字。
+    """
+    if REG.exists():
+        d = json.loads(REG.read_text(encoding="utf-8"))
+        d.setdefault("rel", {})
+        d.setdefault("entity", {})
+        return d
+    return {"rel": {}, "entity": {}}
+
+
+def save_registry(reg: dict) -> None:
+    REG.write_text(json.dumps(reg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def en_for(kind: str, target: str, given: str, reg: dict, legacy: dict) -> tuple[str, str]:
+    """按优先级取英文名，返回 (en, 来源)。
+
+    1. 台账里有 → 用它（老类不改名，增量时图里的边不用重建）
+    2. 提案给了合法英文名 → 用它并登记
+    3. 旧表里有 → 用它并登记（v1 那 17 类的手工名字，别丢）
+    4. 都没有 → 返回空，让调用方报错停下
+
+    **不猜、不静默跳过**：静默跳过会让一个类凭空消失，比报错难查得多。
+    """
+    if target in reg[kind]:
+        return reg[kind][target], "台账"
+    g = (given or "").strip()
+    if g and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", g):
+        reg[kind][target] = g
+        return g, "提案"
+    if target in legacy:
+        reg[kind][target] = legacy[target]
+        return legacy[target], "旧表"
+    return "", ""
+
+
+def main() -> int:
     prop = json.loads(PROP.read_text(encoding="utf-8"))
 
     rel_map: dict[str, str] = {}
     rel_en: dict[str, str] = {}
     classes = []
-    skipped: list[str] = []
+    reg = load_registry()
+    missing: list[str] = []
+    src_stat: Counter = Counter()
     for g in prop["rel"]:
         t = g["target"]
         if t in DROP_REL_CLASSES:
@@ -92,12 +145,11 @@ def main() -> None:
         members = [m for m in g["members"] if m not in DROP_MEMBERS.get(t, set())]
         if not members:
             continue
-        # en 先看提案自己给的，再看手工那张表——换一份提案，表里就认不出新类名了。
-        # 12-09 16:32 就是这么崩的：模型出 20 类，类名「载于」不在 REL_EN，KeyError。
-        en = (g.get("en") or REL_EN.get(t) or "").strip()
+        en, how = en_for("rel", t, g.get("en"), reg, REL_EN)
         if not en:
-            skipped.append(f"关系类 {t!r}（没有 en，表里也没有）")
+            missing.append(f"关系类 {t!r}")
             continue
+        src_stat[f"关系·{how}"] += 1
         for m in members:
             rel_map[m] = t
         rel_en[t] = en
@@ -113,10 +165,11 @@ def main() -> None:
     cls_map: dict[str, str] = {}
     entities = []
     for g in prop["entity_type"]:
-        en = (g.get("en") or CLS_EN.get(g["target"]) or "").strip()
+        en, how = en_for("entity", g["target"], g.get("en"), reg, CLS_EN)
         if not en:
-            skipped.append(f"实体类 {g['target']!r}（没有 en，表里也没有）")
+            missing.append(f"实体类 {g['target']!r}")
             continue
+        src_stat[f"实体·{how}"] += 1
         for m in g["members"]:
             cls_map[m] = g["target"]
         entities.append({
@@ -131,7 +184,6 @@ def main() -> None:
 
     # 重算 count（去掉的成员要减掉）
     raw = [json.loads(l) for l in RAW.read_text(encoding="utf-8").splitlines() if l.strip()]
-    from collections import Counter
     by_rel = Counter(r["rel"] for r in raw)
     for c in classes:
         c["count"] = sum(by_rel[m] for m in c["members"])
@@ -186,16 +238,36 @@ def main() -> None:
             "dropped": dict(stat),
         },
     }
+    # 有类拿不到英文名就**一个字都不写**：写一半的本体比不写更难查，
+    # 而且图那边会按缺类的那份建边，重建一次全是脏的。
+    if missing:
+        print(f"✗ 这些类拿不到英文名，本体没写：{missing}")
+        print("  补法：在 merge_proposal 里给这些类填 en，或在 data/v3/en_registry.json 里补一条。")
+        print("  （en 一旦定下就别改，改了等于把图上已有的边换个名字。）")
+        return 1
+
     OUT_O.write_text(json.dumps(ontology, ensure_ascii=False, indent=2), encoding="utf-8")
     with OUT_T.open("w", encoding="utf-8") as fh:
         for t in out:
             fh.write(json.dumps(t, ensure_ascii=False) + "\n")
+    save_registry(reg)
 
     print(f"关系类 {len(classes)}（含 OTHER）｜实体类 {len(entities)}")
     print(f"边 {len(raw)} → 留 {len(out)}（删 {len(raw)-len(out)}）")
     print(f"  丢掉的关系名: {len(drop_rels)} 种，对应 {stat['dropped']} 条")
     print(f"  关系落到 OTHER: {stat['rel_other']}    端点落在「未归类」: {stat['cls_other']}")
-    # 这两条手工修正绑在类名上（「待办」「归因」…）。换一份提案，类名一变就落空——
+    print(f"  en 来源: {dict(src_stat)}   台账 {REG.name} 现有 {len(reg['rel'])} 关系类 / {len(reg['entity'])} 实体类")
+    # 同一个 en 挂到两个中文类名上 = 同一个类被拆成了两个。增量的时候最常见：
+    # 上一轮叫「记载」，这一轮模型叫「载于」，两个类名、一个意思。
+    # 不报出来，图上就会长出一对说不清的关系类型。
+    for kind in ("rel", "entity"):
+        rev: dict[str, list[str]] = {}
+        for name, en in reg[kind].items():
+            rev.setdefault(en, []).append(name)
+        for en, names in rev.items():
+            if len(names) > 1:
+                print(f"  ⚠ 英文名 {en} 挂在多个类名上：{names} —— 可能是同一个类被拆开了")
+    # 这几条手工修正绑在类名上（「待办」「归因」…）。换一份提案，类名一变就落空——
     # 落空时必须报出来，不然「修过的地方其实没生效」会被当成修好了。
     tgt = {g["target"] for g in prop["rel"]}
     for t in sorted(DROP_REL_CLASSES):
@@ -203,9 +275,8 @@ def main() -> None:
     for t in sorted(DROP_MEMBERS):
         if t not in tgt:
             print(f"  人工删成员 {t!r}: 这份提案里没有这个类名，没生效")
-    if skipped:
-        print(f"  跳过的类（没有英文名，会进不了图）: {skipped}")
     print(f"→ {OUT_O.name} / {OUT_T.name}")
+    return 0
 
 
 if __name__ == "__main__":

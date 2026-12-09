@@ -9,7 +9,8 @@
         "对接人",
         "负责"
       ],
-      "count": 19
+      "count": 19,
+      "en": "RESPONSIBLE"
     },
     {
       "target": "记载",
@@ -23,7 +24,8 @@
         "贴在",
         "挂在"
       ],
-      "count": 35
+      "count": 35,
+      "en": "RECORDED_IN"
     },
     {
       "target": "出处",
@@ -34,7 +36,8 @@
         "来源",
         "以实测为准"
       ],
-      "count": 3
+      "count": 3,
+      "en": "SOURCED_FROM"
     },
     {
       "target": "面向",
@@ -44,7 +47,8 @@
         "服务于",
         "适用于"
       ],
-      "count": 8
+      "count": 8,
+      "en": "SERVES"
     },
     {
       "target": "包含",
@@ -57,7 +61,8 @@
         "含项",
         "含能力"
       ],
-      "count": 7
+      "count": 7,
+      "en": "CONTAINS"
     },
     {
       "target": "发生于",
@@ -73,7 +78,8 @@
         "打款于",
         "关账日"
       ],
-      "count": 17
+      "count": 17,
+      "en": "OCCURRED_AT"
     },
     {
       "target": "度量",
@@ -89,7 +95,8 @@
         "承诺为",
         "目标为"
       ],
-      "count": 17
+      "count": 17,
+      "en": "MEASURES"
     },
     {
       "target": "归因",
@@ -101,7 +108,8 @@
         "根因",
         "位置错误"
       ],
-      "count": 5
+      "count": 5,
+      "en": "ATTRIBUTED_TO"
     },
     {
       "target": "处置",
@@ -111,7 +119,8 @@
         "止血用",
         "补救为"
       ],
-      "count": 4
+      "count": 4,
+      "en": "REMEDIED_BY"
     },
     {
       "target": "禁用",
@@ -122,7 +131,8 @@
         "禁当",
         "禁用"
       ],
-      "count": 3
+      "count": 3,
+      "en": "FORBIDDEN"
     },
     {
       "target": "表现为",
@@ -133,7 +143,8 @@
         "状态为",
         "确认为"
       ],
-      "count": 4
+      "count": 4,
+      "en": "MANIFESTS_AS"
     },
     {
       "target": "采用",
@@ -145,7 +156,8 @@
         "换成",
         "早期用"
       ],
-      "count": 7
+      "count": 7,
+      "en": "ADOPTED"
     },
     {
       "target": "位于",
@@ -156,7 +168,8 @@
         "部署于",
         "落在"
       ],
-      "count": 6
+      "count": 6,
+      "en": "LOCATED_AT"
     },
     {
       "target": "拆分为",
@@ -168,7 +181,8 @@
         "分开调度",
         "跨卡切分"
       ],
-      "count": 7
+      "count": 7,
+      "en": "SPLIT_INTO"
     },
     {
       "target": "要求",
@@ -184,7 +198,8 @@
         "处理过",
         "熟悉"
       ],
-      "count": 18
+      "count": 18,
+      "en": "REQUIRES"
     },
     {
       "target": "与会",
@@ -195,7 +210,8 @@
         "参会",
         "请假"
       ],
-      "count": 3
+      "count": 3,
+      "en": "ATTENDS"
     },
     {
       "target": "排查",
@@ -206,12 +222,13 @@
         "先看",
         "再看"
       ],
-      "count": 7
+      "count": 7,
+      "en": "TROUBLESHOOT_ORDER"
     },
     {
       "target": "待办",
-      "definition": "标记一个尚未完成、需补充或需跟进的事项或责任人",
-      "counterexample": "「已上线」不算，那是完成态不是未完成",
+      "definition": "（占位）文档里的待补/待确认/待改/催办人等编辑状态，不是公司事实",
+      "counterexample": "整类在 apply 阶段被人工剔除，en 只是占位，不进图",
       "members": [
         "待补",
         "待确认",
@@ -219,7 +236,8 @@
         "催办人",
         "待确认人"
       ],
-      "count": 14
+      "count": 14,
+      "en": "PENDING_NOTE"
     }
   ],
   "entity_type": [
@@ -231,7 +249,8 @@
         "人员名"
       ],
       "count": 44,
-      "side": "both"
+      "side": "both",
+      "en": "Person"
     },
     {
       "target": "组织",
@@ -244,7 +263,8 @@
         "岗位名"
       ],
       "count": 68,
-      "side": "both"
+      "side": "both",
+      "en": "Org"
     },
     {
       "target": "产品",
@@ -258,7 +278,8 @@
         "模型名"
       ],
       "count": 57,
-      "side": "both"
+      "side": "both",
+      "en": "Product"
     },
     {
       "target": "技术",
@@ -270,7 +291,8 @@
         "报错名"
       ],
       "count": 144,
-      "side": "both"
+      "side": "both",
+      "en": "Tech"
     },
     {
       "target": "文档",
@@ -281,7 +303,8 @@
         "检查项"
       ],
       "count": 90,
-      "side": "both"
+      "side": "both",
+      "en": "Doc"
     },
     {
       "target": "参数值",
@@ -292,7 +315,8 @@
         "时间值"
       ],
       "count": 80,
-      "side": "both"
+      "side": "both",
+      "en": "Value"
     },
     {
       "target": "口径",
@@ -302,7 +326,8 @@
         "口径名"
       ],
       "count": 42,
-      "side": "both"
+      "side": "both",
+      "en": "Caliber"
     },
     {
       "target": "指标",
@@ -312,7 +337,8 @@
         "指标名"
       ],
       "count": 28,
-      "side": "both"
+      "side": "both",
+      "en": "Metric"
     },
     {
       "target": "流程",
@@ -323,7 +349,8 @@
         "处置法"
       ],
       "count": 89,
-      "side": "both"
+      "side": "both",
+      "en": "Process"
     },
     {
       "target": "事故",
@@ -333,7 +360,8 @@
         "事故名"
       ],
       "count": 22,
-      "side": "head"
+      "side": "head",
+      "en": "Incident"
     }
   ],
   "unmerged": [
