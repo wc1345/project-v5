@@ -4,8 +4,10 @@
 !*/
 !src/**
 !src_v3/**
+!src_v4/**
 !data/company/**
 !data/v3/**
+!data/v4/**
 !docs/**
 !data/任务说明-*.md
 !.gitignore
