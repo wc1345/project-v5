@@ -1,0 +1,10 @@
+── ②向量入库 开始 16:25:11
+块 43 条
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights: 100%|██████████| 391/391 [00:00<00:00, 51332.57it/s]
+模型加载 3.9s
+向量 (43, 1024)，写到 E:\项目\1\data\v3\v3_vecs.npz
+入库完成：43 条（本次 43 块）
+✓ ②向量入库 用了 29.4s | {"blocks": 43, "triples": 368, "rel_names": 202, "rel_classes": 18, "ent_classes": 10, "unmerged": 134, "pg_chunks": 43, "pg_with_vis": 43}
+
+管线跑完。下一步是 P5 回灌入图（单独一步，要动 Neo4j）：
+  python src_v3/import_graph_v3.py   # 需要 Neo4j 起着

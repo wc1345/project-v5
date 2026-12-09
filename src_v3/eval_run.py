@@ -143,7 +143,9 @@ def main() -> int:
         # 出处只判「合规」：真露过面、在可见域内、没被标 forbidden/unseen。
         # 不判「等于我出题时用的那份」——同一件事常有两份文档都写着，
         # 比如链路顺序在 11-JD 里写了，原文自己指到《产品说明-KnowHub》，引后者更好。
-        cited_ok = (not re.search(r"〔(forbidden|unseen)", out)) and bool(re.search(r"^\s{2}· \[", out, re.M))
+        # 幻检题例外：答案就是「查不到」，本来就不该有依据行，不能拿「没依据」扣它。
+        cited_ok = (not re.search(r"〔(forbidden|unseen)", out)) and (
+            bool(re.search(r"^\s{2}· \[", out, re.M)) or it["kind"] == "phantom")
         rows.append({"id": it["id"], "kind": it["kind"], "asker": it["asker"],
                      "q": it["question"], "ok": ok, "detail": detail,
                      "cited_ok": cited_ok, "concl": concl.strip()})

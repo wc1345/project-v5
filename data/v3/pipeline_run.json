@@ -1,19 +1,19 @@
 {
-  "at": "2026-12-09 15:49:59",
+  "at": "2026-12-09 16:38:36",
   "stages": [
     {
-      "id": "induce",
+      "id": "apply",
       "status": "ok",
-      "sec": 439.0
+      "sec": 0.0
     }
   ],
   "counts": {
     "blocks": 43,
     "triples": 368,
     "rel_names": 202,
-    "rel_classes": 20,
-    "ent_classes": 14,
-    "unmerged": 0,
+    "rel_classes": 18,
+    "ent_classes": 10,
+    "unmerged": 134,
     "pg_chunks": 43,
     "pg_with_vis": 43
   },

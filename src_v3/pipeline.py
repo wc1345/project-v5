@@ -29,6 +29,14 @@ import sys
 import time
 from pathlib import Path
 
+# Windows 中文控制台是 GBK，打「✓」这种符号会 UnicodeEncodeError 直接崩掉管线。
+# 16:38 就是这么崩的：第⑤步本体都写成功了，死在最后一行 print。
+try:
+    sys.stdout.reconfigure(errors="replace")
+    sys.stderr.reconfigure(errors="replace")
+except Exception:
+    pass
+
 ROOT = Path(r"E:\项目\1")
 SRC = ROOT / "src_v3"
 PY = r"E:\项目\.venv\Scripts\python.exe"

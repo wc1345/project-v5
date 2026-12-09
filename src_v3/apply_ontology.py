@@ -82,18 +82,28 @@ def main() -> None:
     prop = json.loads(PROP.read_text(encoding="utf-8"))
 
     rel_map: dict[str, str] = {}
+    rel_en: dict[str, str] = {}
     classes = []
+    skipped: list[str] = []
     for g in prop["rel"]:
-        if g["target"] in DROP_REL_CLASSES:
+        t = g["target"]
+        if t in DROP_REL_CLASSES:
             continue
-        members = [m for m in g["members"] if m not in DROP_MEMBERS.get(g["target"], set())]
+        members = [m for m in g["members"] if m not in DROP_MEMBERS.get(t, set())]
         if not members:
             continue
+        # en 先看提案自己给的，再看手工那张表——换一份提案，表里就认不出新类名了。
+        # 12-09 16:32 就是这么崩的：模型出 20 类，类名「载于」不在 REL_EN，KeyError。
+        en = (g.get("en") or REL_EN.get(t) or "").strip()
+        if not en:
+            skipped.append(f"关系类 {t!r}（没有 en，表里也没有）")
+            continue
         for m in members:
-            rel_map[m] = g["target"]
+            rel_map[m] = t
+        rel_en[t] = en
         classes.append({
-            "name": g["target"],
-            "en": REL_EN[g["target"]],
+            "name": t,
+            "en": en,
             "definition": g["definition"],
             "counterexample": g["counterexample"],
             "members": members,
@@ -103,11 +113,15 @@ def main() -> None:
     cls_map: dict[str, str] = {}
     entities = []
     for g in prop["entity_type"]:
+        en = (g.get("en") or CLS_EN.get(g["target"]) or "").strip()
+        if not en:
+            skipped.append(f"实体类 {g['target']!r}（没有 en，表里也没有）")
+            continue
         for m in g["members"]:
             cls_map[m] = g["target"]
         entities.append({
             "name": g["target"],
-            "en": CLS_EN[g["target"]],
+            "en": en,
             "definition": g["definition"],
             "counterexample": g["counterexample"],
             "members": g["members"],
@@ -144,7 +158,7 @@ def main() -> None:
             "head_cls": cls_map.get(r["head_type"], "未归类"),
             "rel": r["rel"],
             "rel_cls": rel_cls or "其他",
-            "rel_en": REL_EN.get(rel_cls, "OTHER"),
+            "rel_en": rel_en.get(rel_cls, "OTHER"),
             "tail": r["tail"],
             "tail_cls": cls_map.get(r["tail_type"], "未归类"),
             "head_type_raw": r["head_type"],
@@ -181,6 +195,16 @@ def main() -> None:
     print(f"边 {len(raw)} → 留 {len(out)}（删 {len(raw)-len(out)}）")
     print(f"  丢掉的关系名: {len(drop_rels)} 种，对应 {stat['dropped']} 条")
     print(f"  关系落到 OTHER: {stat['rel_other']}    端点落在「未归类」: {stat['cls_other']}")
+    # 这两条手工修正绑在类名上（「待办」「归因」…）。换一份提案，类名一变就落空——
+    # 落空时必须报出来，不然「修过的地方其实没生效」会被当成修好了。
+    tgt = {g["target"] for g in prop["rel"]}
+    for t in sorted(DROP_REL_CLASSES):
+        print(f"  人工删类 {t!r}: {'命中' if t in tgt else '这份提案里没有这个类名，没生效'}")
+    for t in sorted(DROP_MEMBERS):
+        if t not in tgt:
+            print(f"  人工删成员 {t!r}: 这份提案里没有这个类名，没生效")
+    if skipped:
+        print(f"  跳过的类（没有英文名，会进不了图）: {skipped}")
     print(f"→ {OUT_O.name} / {OUT_T.name}")
 
 
