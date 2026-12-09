@@ -270,9 +270,12 @@ def _first_v3(labels: list[str] | None) -> str:
 
 
 def query_edges(name: str, rels: list[str], qualifier: str = "",
-                head: set | None = None, tail: set | None = None) -> list[dict]:
+                head: set | None = None, tail: set | None = None,
+                visible: set[str] | None = None) -> list[dict]:
     """查一跳边；② rels 来自白名单（默认无 OTHER）；
-    ③ 按 head/tail 标签约束过滤；输出时把 subject 放 from、答案端放 to。"""
+    ③ 按 head/tail 标签约束过滤；输出时把 subject 放 from、答案端放 to。
+    ⑤ 给了 `visible` 就把可见性压进 Cypher：越域边不进结果集，不是算完再丢。
+       给空集合 = 默认封闭（一条都查不到），这是有意的。"""
     if not name or not rels:
         return []
     bad = [r for r in rels if r not in REL_SET]
@@ -287,11 +290,19 @@ def query_edges(name: str, rels: list[str], qualifier: str = "",
         f"MATCH (a)-[r:{rel_token}]->(b) "
         f"WHERE r.ontology=$v AND (a.name=$n OR b.name=$n) "
         "AND r.evidence IS NOT NULL AND r.evidence<>'' "
+    )
+    params: dict = {"v": ONTO_VERSION, "n": name}
+    if visible is not None:
+        # ⑤ 藏在 WHERE 里：越域的边连候选都算不上，不会挤掉可见的边，也不会
+        #    让「有这么一条路」这件事从条数、顺序里漏出去。
+        cypher += "AND r.doc_id IN $docs "
+        params["docs"] = sorted(visible)
+    cypher += (
         "RETURN a.name AS f, labels(a) AS la, type(r) AS rel, b.name AS t, labels(b) AS lb, "
         "       r.evidence AS ev, r.doc_id AS doc, r.chunk_id AS cid "
         "LIMIT 50"
     )
-    rows = driver().session().run(cypher, v=ONTO_VERSION, n=name).data()
+    rows = driver().session().run(cypher, **params).data()
     paths, seen = [], set()
     for x in rows:
         ev = x["ev"] or ""
@@ -324,20 +335,25 @@ def query_edges(name: str, rels: list[str], qualifier: str = "",
     return paths
 
 
-def query_by_template(subj: str, tpl: str, qualifier: str = "") -> list[dict]:
+def query_by_template(subj: str, tpl: str, qualifier: str = "",
+                      visible: set[str] | None = None) -> list[dict]:
     spec = TEMPLATE_SPEC.get(tpl)
     if not spec:
         return []
     if spec.get("staged"):
         # ④ what_is：RECORDED_IN 优先给定义；查不到才退 SERVES（此时不套 tail）
-        p = query_edges(subj, ["RECORDED_IN"], qualifier, head=spec["head"], tail=spec["tail"])
+        p = query_edges(subj, ["RECORDED_IN"], qualifier, head=spec["head"], tail=spec["tail"],
+                        visible=visible)
         if p:
             return p
-        return query_edges(subj, ["SERVES"], qualifier, head=spec["head"], tail=None)
-    return query_edges(subj, spec["rels"], qualifier, head=spec["head"], tail=spec["tail"])
+        return query_edges(subj, ["SERVES"], qualifier, head=spec["head"], tail=None,
+                           visible=visible)
+    return query_edges(subj, spec["rels"], qualifier, head=spec["head"], tail=spec["tail"],
+                       visible=visible)
 
 
-def run(text: str) -> dict:
+def run(text: str, visible: set[str] | None = None) -> dict:
+    """`visible` 传了就是「按这个可见域查」：越域边在 Cypher 里就不进结果。"""
     lk = link(text)
     matched = lk["matched"]
     base = {"question": text, "matched": matched}
@@ -347,12 +363,12 @@ def run(text: str) -> dict:
     inf = infer(text, matched)
     tpl, args = inf["template"], inf["args"]
     subj = args.get("subject") or pick_subject(matched)
-    paths = query_by_template(subj, tpl, args.get("qualifier", ""))
+    paths = query_by_template(subj, tpl, args.get("qualifier", ""), visible=visible)
     relaxed = False
     if not paths:
         # 放宽：关系放开到全部（仍无 OTHER），不再套标签约束——只做一跳邻居兜底
         relaxed = True
-        paths = query_edges(subj, rel_names())
+        paths = query_edges(subj, rel_names(), visible=visible)
     if not paths:
         # ② 只有 OTHER 边、或压根没边 -> 算「没查到」
         return {**base, "ok": False, "template": tpl, "how": inf["how"],

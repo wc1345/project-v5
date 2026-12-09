@@ -284,10 +284,15 @@ def search_docs(query, k=5):
 
 # ---------------------------------------------------------------- 图查询
 def ask_kg(question):
-    """semantic.run 给路径，按每条路径的 doc_id 对照 visibility.json 过滤后再交出去。"""
+    """可看见性压进 Cypher 查，越域边根本进不了结果集。
+
+    这里那个 `kept` 过滤是从前「先算后丢」的写法，留着当第二道保险：要是哪天
+    semantic 那边漏了 visible 参数，它会兜住，并把越域条数报出来。正常情况下
+    ctx.dropped 恒为 0——不为 0 就说明有一层漏了。
+    """
     ctx = _ctx()
     ctx.kg_calls += 1
-    got = semantic.run(str(question or ""))
+    got = semantic.run(str(question or ""), visible=ctx.visible_docs)
     paths = got.get("paths") or []
     kept = [p for p in paths if (p.get("doc_id") or "") in ctx.visible_docs]
     ctx.dropped += len(paths) - len(kept)
