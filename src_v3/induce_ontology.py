@@ -24,6 +24,35 @@ from pathlib import Path
 ROOT = Path(r"E:\项目\1")
 RAW = ROOT / "data" / "v3" / "triples_raw.jsonl"
 OUT = ROOT / "data" / "v3" / "merge_proposal.json"
+ONT = ROOT / "data" / "v3" / "ontology.json"
+
+
+def load_prior() -> dict:
+    """把现在生效的本体整理成给模型看的「已有类」，同时给代码一份 name→en。
+
+    为什么要有：12-09 16:25 那次模型是从零归的，把「载于」立成新类——它不知道
+    已经有「记载」了，两边 en 都填 RECORDED_IN，自己都承认是一回事。
+    不给它旧的，每批新文档都会重新发明一遍本体：今天「记载」、明天「载于」、
+    后天「记在」，图上的类型名越积越多，还都是同义词。
+
+    给的不是「应该有哪些类」的答案，是「已经有哪些类」的事实——增量得接着旧的走。
+    """
+    empty = {"rel_text": "", "ent_text": "", "rel": {}, "ent": {}}
+    if not ONT.exists():
+        return empty
+    o = json.loads(ONT.read_text(encoding="utf-8"))
+    rels = [c for c in (o.get("relations") or []) if c.get("status") == "active"]
+    ents = [c for c in (o.get("classes") or []) if c.get("status") == "active"]
+    return {
+        "rel_text": "\n".join(
+            f"- {c['name']} | {c['en']} | {c.get('definition', '')} | 反例：{c.get('counterexample', '')}"
+            f" | 现有成员：{'、'.join((c.get('members') or [])[:8])}" for c in rels),
+        "ent_text": "\n".join(
+            f"- {c['name']} | {c['en']} | {c.get('definition', '')}"
+            f" | 现有成员：{'、'.join((c.get('members') or [])[:8])}" for c in ents),
+        "rel": {c["name"]: c["en"] for c in rels},
+        "ent": {c["name"]: c["en"] for c in ents},
+    }
 
 REL_SYS = """你在给一家公司的知识图谱做本体归纳。
 
@@ -41,6 +70,10 @@ REL_SYS = """你在给一家公司的知识图谱做本体归纳。
    放进 `unmerged`，why 写「出现 N 次，不够升格」。
 7. **只合并谓词本身是同一件事的**。「写成」「定位为」「简称叫」看着都像「是」，但不是一回事。
    归错会把历史边的语义改掉，比不归严重得多。
+8. **如果下面给了「已有关系类」，先在已有类里认领。** 待归的关系名语义落进某个已有类的
+   定义范围，就沿用它的 `target` 和 `en`，一个字都别改，**不要新建一个意思一样的类**。
+   只有真的没有能装它的类，才立新类、给新的 en。
+   这是增量：图里已经有这些类了，换名字等于把已有的边拆成两半。
 
 只回 JSON，不要解释：
 {"rel": [{"target": "...", "en": "UPPER_SNAKE", "definition": "...", "counterexample": "...",
@@ -59,6 +92,8 @@ ENT_SYS = """你在给一家公司的知识图谱做本体归纳。
 3. `en` 英文名，首字母大写，例如 Person、Org、Product。
 4. `definition` 一句话说清这个类装什么；`counterexample` 写一个具体的「不算」。
 5. `side` 填 both / head / tail：这一类通常出现在关系头的写 head，通常做尾的写 tail，都有的写 both。
+6. **如果下面给了「已有实体类」，先在已有类里认领。** 能装进已有类的就沿用它的
+   `target` 和 `en`，不要另立一个意思一样的；真的装不进才新建。
 
 只回 JSON：
 {"entity_type": [{"target": "...", "en": "PascalCase", "definition": "...",
@@ -142,27 +177,42 @@ def verify(prop: dict, rels: list[dict], ents: list[dict]) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="只校验已有提案")
+    ap.add_argument("--out", default="", help="写到别处（试跑用，不覆盖生效提案）")
     args = ap.parse_args()
+    out = Path(args.out) if args.out else OUT
 
     rels, ents = collect()
-    print(f"原始关系名 {len(rels)} 个｜实体标签 {len(ents)} 个")
+    prior = load_prior()
+    print(f"原始关系名 {len(rels)} 个｜实体标签 {len(ents)} 个｜"
+          + (f"带旧本体 {len(prior['rel'])} 关系类 / {len(prior['ent'])} 实体类（能沿用的沿用）"
+             if prior["rel"] else "没有旧本体，从零归"))
 
     if args.check:
-        prop = json.loads(OUT.read_text(encoding="utf-8"))
+        prop = json.loads(out.read_text(encoding="utf-8"))
     else:
         sys.path.insert(0, str(ROOT / "src_v3"))
         from llm import chat_json
 
         rel_payload = "\n".join(f"- {r['name']}（{r['count']} 次）例：{r['sample']}" for r in rels)
+        rel_user = f"关系名共 {len(rels)} 个：\n{rel_payload}"
+        if prior["rel_text"]:
+            rel_user = ("**这个图现在已经有下面这些关系类。增量：语义落在这里面的，"
+                        "target 和 en 照抄，不要新建一个意思一样的。**\n"
+                        f"{prior['rel_text']}\n\n{rel_user}")
         prop = chat_json([
             {"role": "system", "content": REL_SYS},
-            {"role": "user", "content": f"关系名共 {len(rels)} 个：\n{rel_payload}"},
+            {"role": "user", "content": rel_user},
         ], max_tokens=12000)
 
         ent_payload = "\n".join(f"- {e['name']}（{e['count']} 次）例：{e['sample']}" for e in ents)
+        ent_user = f"实体类型标签共 {len(ents)} 个：\n{ent_payload}"
+        if prior["ent_text"]:
+            ent_user = ("**这个图现在已经有下面这些实体类。能装进已有类的照抄 target 和 en，"
+                        "装不进的才新建。**\n"
+                        f"{prior['ent_text']}\n\n{ent_user}")
         got_e = chat_json([
             {"role": "system", "content": ENT_SYS},
-            {"role": "user", "content": f"实体类型标签共 {len(ents)} 个：\n{ent_payload}"},
+            {"role": "user", "content": ent_user},
         ], max_tokens=8000)
         prop["entity_type"] = got_e.get("entity_type") or []
 
@@ -175,8 +225,18 @@ def main() -> int:
         return 1
 
     if not args.check:
-        OUT.write_text(json.dumps(prop, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"关系类 {len(prop['rel'])}｜实体类 {len(prop['entity_type'])}｜校验过 -> {OUT.name}")
+        out.write_text(json.dumps(prop, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"关系类 {len(prop['rel'])}｜实体类 {len(prop['entity_type'])}｜校验过 -> {out.name}")
+    if prior["rel"]:
+        reused = [g["target"] for g in prop["rel"] if g["target"] in prior["rel"]]
+        fresh = [g["target"] for g in prop["rel"] if g["target"] not in prior["rel"]]
+        print(f"  沿用老类 {len(reused)} 个｜新立 {len(fresh)} 个：{fresh or '无'}")
+        for g in prop["rel"]:
+            en = g.get("en")
+            if g["target"] not in prior["rel"] and en in prior["rel"].values():
+                old = next(n for n, e in prior["rel"].items() if e == en)
+                print(f"  ⚠ 新类 {g['target']!r} 的 en {en} 跟老类 {old!r} 撞了"
+                      f" —— 多半是同一个类被拆成两个")
     un = prop.get("unmerged") or []
     print(f"没归进去的（留给下轮候选池）：{un or '无'}")
     return 0
