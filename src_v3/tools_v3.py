@@ -14,6 +14,11 @@
 3. **报错给原文。**  工具出错返回 `工具出错：<类型>: <原文>`，让 agent 层喂回模型；
    这里不吞异常、不返回好看的假结果。
 
+4. **审批/提单要用户原话授权。**  `approve` / `submit_request` 都带必填 `confirm`：
+   这个值必须是**用户这一轮原话**里的原句片段，且那句原话本身是「要批/要提」的意思。
+   拿不到就抛 PermissionError——模型自己编一句 confirm 凑数是过不去的，
+   因为比对的是 agent 层每轮 `set_utterance()` 塞进来的那句话，不是模型手里的字符串。
+
 建表（agent_v3 启动时会自动跑一遍，也可以单独跑）：
   E:/项目/.venv/Scripts/python.exe src_v3/tools_v3.py --init
 """
@@ -22,6 +27,7 @@ from __future__ import annotations
 import contextvars
 import json
 import os
+import re
 import sys
 from contextlib import contextmanager
 from datetime import datetime
@@ -109,12 +115,78 @@ class Ctx:
         self.dropped = 0                     # 越域被丢掉的路径条数（只说数量，不说是哪份）
         self.kg_calls = 0
         self.kg_empty = 0
+        # 这一轮真的落地的动作（批了谁、提了哪张）。结论行不写动作，动作只从这里出。
+        self.actions: list[dict] = []
 
     def see(self, doc_id: str) -> str | None:
         """记一笔「这份文档在本轮露过面」，顺便把不是文档名的空值挡掉。"""
         if doc_id and doc_id not in self.docs_seen:
             self.docs_seen.append(doc_id)
         return doc_id or None
+
+
+# ---------------------------------------------------------------- 用户原话
+# 每轮由 agent 层塞进来。审批/提单的 confirm 只跟这句话比对，模型说不动它。
+_UTTER: contextvars.ContextVar[str] = contextvars.ContextVar("v3_utterance", default="")
+
+
+def set_utterance(text) -> None:
+    """一轮开始时调用一次：记下用户这一轮的原话。"""
+    _UTTER.set(str(text or ""))
+
+
+def utterance() -> str:
+    return _UTTER.get()
+
+
+_NOISE = re.compile(r"[\s，。、；：！？,.;:!?～~`'\"“”‘’（）()\[\]【】《》<>]+")
+
+
+def _flat(s) -> str:
+    """去掉空白和标点再比：用户写「批准 #1」模型写「批准#1」也得对得上。"""
+    return _NOISE.sub("", str(s or "")).lower()
+
+
+# 「要批」的动词；「待批」「审批流程」这类名词靠下面的 _ASK 疑问词再挡一层
+_APPROVE_VERB = re.compile(r"批(?![量发])|同意|通过|准予|准了|签字|签了|签一下")
+# 疑问/查询信号：出现这些就当「在问，不是在授权」
+_ASK = re.compile(r"哪些|哪个|哪张|什么|多少|几张|几条|有没有|是否|吗|呢|查一下|查查|列一下|列出|"
+                  r"看看|要处理|待办|清单|流程|规定|政策|怎么办|怎么走|能不能|需不需要")
+# 否定信号
+_DENY = re.compile(r"不批|别批|先别|暂不|不要批|别再|撤回|不批了|不用批|别同意|先等等")
+# 「要提」的动词（请假这类本身就是目的明确的动作）
+_SUBMIT_VERB = re.compile(r"请假|休假|调休|年假|病假|事假|提(一|个|张|下)?单|申请|提交|走个?流程|报备|登记")
+
+_ID_IN_WORDS = re.compile(r"#\s*(\d+)|第\s*(\d+)\s*(?:张|号|个|单)")
+
+
+def _ids_in(text: str) -> set[int]:
+    return {int(a or b) for a, b in _ID_IN_WORDS.findall(_flat(text))}
+
+
+def _require_confirm(confirm, verb: re.Pattern, what: str, extra: str = "") -> None:
+    """confirm 必须是用户这一轮原话的片段，且那句原话本身是要批/要提的意思。"""
+    words = utterance()
+    c, u = _flat(confirm), _flat(words)
+    if not c:
+        raise PermissionError(
+            f"{what}要用户这一轮的原话授权，confirm 是空的，不放行。"
+            f"现在只能把要{what}的内容复述给用户，问一句「确认{what}吗？」，然后停住等下一轮；"
+            f"不许自己填一个 confirm 再调一次。{extra}")
+    if not u:
+        raise PermissionError(f"{what}拿不到用户这一轮的原话，不放行。{extra}")
+    if c not in u:
+        raise PermissionError(
+            f"confirm={confirm!r} 不是用户这一轮原话（{words!r}）里的片段，不放行。"
+            f"只能用用户真说过的那几个字，不能改写、不能自己编。{extra}")
+    if _DENY.search(c) or _DENY.search(u):
+        raise PermissionError(f"用户这一轮说的是别批/先别批（{words!r}），不放行。{extra}")
+    if _ASK.search(c):
+        raise PermissionError(
+            f"confirm={confirm!r} 带着疑问语气/查询词，那是「在问」不是「授权」，不放行。{extra}")
+    if not verb.search(c):
+        raise PermissionError(
+            f"confirm={confirm!r} 里没有「{what}」的动作词，判不出用户是要{what}，不放行。{extra}")
 
 
 _CUR: contextvars.ContextVar[Ctx | None] = contextvars.ContextVar("v3_ctx", default=None)
@@ -155,18 +227,24 @@ TOOL_SPEC = {
     },
     "submit_request": {
         "desc": "提一张单（请假、审批这类要留痕的事）。会落到 v3_requests 表，状态 pending，"
-                "审批人由规则定，你不用也不能指定。",
+                "审批人由规则定，你不用也不能指定。"
+                "必须带 confirm：从用户这一轮原话里原样摘一句「要提」的话；摘不出来就别调这个工具，"
+                "先把要提的内容复述一遍问用户要不要提。",
         "args": {"kind": "string，单据类型，如 请假 / 采购 / 变更",
-                 "detail": "string 或 object，单子内容；请假写清起止日期，用中文写"},
+                 "detail": "string 或 object，单子内容；请假写清起止日期，用中文写",
+                 "confirm": "string，必填，原样摘用户这一轮说要提的那句原话（如「我 12 月 20 到 22 号想请假」）"},
     },
     "list_pending": {
-        "desc": "查「等着我批」的单。只看得到审批人是你的那些。",
+        "desc": "查「等着我批」的单。只看得到审批人是你的那些。这一条是查询，不是授权。",
         "args": {},
     },
     "approve": {
-        "desc": "批掉一张单。只有审批人是你、且还是 pending 的才批得动。",
+        "desc": "批掉一张单。只有审批人是你、且还是 pending 的才批得动。"
+                "必须带 confirm：从用户这一轮原话里原样摘一句「要批」的话；"
+                "用户只是在问「有什么要处理的」「有哪些待批」，就不是授权，别调这个工具。",
         "args": {"request_id": "int，单号",
-                 "note": "string，可空；批语"},
+                 "note": "string，可空；批语",
+                 "confirm": "string，必填，原样摘用户这一轮说要批的那句原话（如「批准 #1」「批了」）"},
     },
     "my_requests": {
         "desc": "查「我自己提过」的单，含状态和审批人。",
@@ -244,11 +322,13 @@ _SEL = ("SELECT id, requester, role, kind, detail, status, approver, created_at,
         "decided_at, note FROM v3_requests ")
 
 
-def submit_request(kind, detail):
-    """落表。审批人查 APPROVER，不看模型怎么说。"""
+def submit_request(kind, detail, confirm=""):
+    """落表。审批人查 APPROVER，不看模型怎么说；confirm 跟用户原话比对，不看模型怎么说。"""
     ctx = _ctx()
     if "submit_request" not in ctx.tools:
         raise PermissionError(f"{ctx.role} 没有提单权限")
+    _require_confirm(confirm, _SUBMIT_VERB, "提",
+                     "用户没说要提，就把单子内容复述一遍，问一句「要提吗？」。")
     kind = (str(kind or "")).strip() or "未命名"
     if isinstance(detail, str):
         payload = {"text": detail.strip()}
@@ -269,6 +349,8 @@ def submit_request(kind, detail):
         c.commit()
     finally:
         c.close()
+    ctx.actions.append({"tool": "submit_request", "id": rid, "kind": kind,
+                        "status": "pending", "approver": approver, "confirm": str(confirm)})
     if approver:
         return f"已落表：#{rid}｜{kind}｜pending｜审批人 {approver}｜内容 {payload.get('text', '')}"
     return (f"已落表：#{rid}｜{kind}｜pending｜审批人 无（一张没人能批的单："
@@ -290,13 +372,22 @@ def list_pending():
     return f"等你批的单 {len(rows)} 张：\n" + "\n".join(_fmt_row(r) for r in rows)
 
 
-def approve(request_id, note=""):
-    """UPDATE 带上 approver=我：不是我的单，SQL 本身就改不动。"""
+def approve(request_id, note="", confirm=""):
+    """UPDATE 带上 approver=我：不是我的单，SQL 本身就改不动。
+    confirm 再挡一道：没拿到用户这一轮原话授权，这一步连 SQL 都不发。"""
     ctx = _ctx()
     try:
         rid = int(request_id)
     except (TypeError, ValueError):
         raise ValueError(f"request_id 要给整数，收到 {request_id!r}")
+    _require_confirm(confirm, _APPROVE_VERB, "批",
+                     "用户没说要批，就把这张单念给用户听，问一句「确认批吗？」。")
+    # 用户原话里点了号，就只能批那个号，不许换成别的单
+    named = _ids_in(utterance())
+    if named and rid not in named:
+        raise PermissionError(
+            f"用户这一轮点的是 {sorted(named)} 号单，你要批的是 #{rid}，对不上，不放行。"
+            f"只批用户点名的那张。")
     c = conn()
     try:
         cur = c.cursor()
@@ -322,7 +413,52 @@ def approve(request_id, note=""):
             raise PermissionError(
                 f"#{rid} 的审批人是 {approver}，不是你（{ctx.role}）；越权批准不允许")
         c.commit()
+        ctx.actions.append({"tool": "approve", "id": hit[0], "requester": hit[1],
+                            "kind": hit[2], "note": hit[3] or "", "confirm": str(confirm)})
         return f"已批准 #{hit[0]}｜{hit[1]} 的 {hit[2]}｜批语 {hit[3] or '（空）'}"
+    finally:
+        c.close()
+
+
+def pending_count() -> int:
+    """这一刻名下还有几张 pending。结论行说「待批 N 张」时，数字从这里出，不用模型记的。"""
+    ctx = _ctx()
+    c = conn()
+    try:
+        cur = c.cursor()
+        cur.execute("SELECT count(*) FROM v3_requests WHERE approver=%s AND status='pending'", (ctx.role,))
+        return int(cur.fetchone()[0])
+    finally:
+        c.close()
+
+
+def pending_rows() -> list[dict]:
+    """这一刻名下 pending 的单，给「要批的是……确认批吗？」那一句用。"""
+    ctx = _ctx()
+    c = conn()
+    try:
+        cur = c.cursor()
+        cur.execute(_SEL + "WHERE approver=%s AND status='pending' ORDER BY id", (ctx.role,))
+        rows = cur.fetchall()
+    finally:
+        c.close()
+    return [{"id": r[0], "requester": r[1], "kind": r[3],
+             "detail": (r[4] or {}).get("text", "") if isinstance(r[4], dict) else str(r[4] or "")}
+            for r in rows]
+
+
+def request_status(rid) -> str | None:
+    """这单「现在」的状态。给依据栏纠错用：模型抄的是批之前那一眼，表里可能已经变了。"""
+    try:
+        rid = int(rid)
+    except (TypeError, ValueError):
+        return None
+    c = conn()
+    try:
+        cur = c.cursor()
+        cur.execute("SELECT status FROM v3_requests WHERE id=%s", (rid,))
+        row = cur.fetchone()
+        return row[0] if row else None
     finally:
         c.close()
 
@@ -364,16 +500,18 @@ def main() -> int:
     if "--schema" in sys.argv:
         print(schema_text())
         return 0
-    # 手检：tools_v3.py <角色> <工具> [参数json]
+    # 手检：tools_v3.py <角色> <工具> [参数json] [用户原话]
     if len(sys.argv) >= 3:
         role, name = sys.argv[1], sys.argv[2]
         args = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
+        set_utterance(sys.argv[4] if len(sys.argv) > 4 else "")
         ensure_schema()
         with bind(role) as ctx:
             print(CALL[name](**args))
-            print(f"\n[ctx] 可见文档 {len(ctx.visible_docs)} 份，本次露面 {len(ctx.docs_seen)} 份")
+            print(f"\n[ctx] 可见文档 {len(ctx.visible_docs)} 份，本次露面 {len(ctx.docs_seen)} 份，"
+                  f"本轮动作 {ctx.actions or '无'}")
         return 0
-    print("用法：tools_v3.py --init | --schema | <角色> <工具> '<json参数>'")
+    print("用法：tools_v3.py --init | --schema | <角色> <工具> '<json参数>' ['用户原话']")
     return 2
 
 

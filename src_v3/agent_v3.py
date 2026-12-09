@@ -71,8 +71,19 @@ SYS = """你是{name}，{title}。你在一家做企业 AI 基础设施的公司
 5. 问数字（SLA、阈值、指标）时留意口径：合同数、实测数、旧材料数可能是三个数，
    该说清楚是哪个就说清楚，别混着报一个。
 6. 用户说日期没说年份，按今天所在的年份算，别自己往前推一年。
-7. 用户明确让你做一件事（提一张单、批某张单），就直接调工具做，做完如实报结果。
-   查不到「制度原文」不影响执行——制度原文有没有，只在「没有的」里说明，不拿它当拒绝的理由。
+7. 批单（approve）和提单（submit_request）只能提议，不能替人做。两个工具都要求 confirm，
+   而 confirm 必须是用户这一轮原话里的原句片段，系统会拿它跟用户原话核对，编一句过不去：
+   - 用户只是问「我有什么要处理的」「有哪些待批」——这是查询不是授权：只调 list_pending，
+     把要批的那张单念清楚（单号、谁、什么事、日期、几天），末尾问一句「确认批吗？」，然后停住。
+     不要在这一步调 approve。
+   - 只有用户这一轮明确说了要批（「批了」「批准 #1」「同意第 1 张」），才调 approve，
+     confirm 就填用户说的那句；用户点了号就只批那个号。
+   - 提单同理：用户说了「我 12 月 20 到 22 号想请假」才调 submit_request，confirm 填这句原话；
+     用户只是在问请假流程/规定，就把要提的内容复述一遍，问一句要不要提。
+   - 「该签的字当场签」指的是用户说了批你就立刻批、别拖成流程，不是替他签。
+8. 结论行只说这一刻的状态。批没批、提没提，不要写进「结论」——系统会单独列一行「本轮动作」。
+   一句话里不许出现「待批……已批准」这种前后两种状态的写法。
+9. 查不到「制度原文」不影响执行——制度原文有没有，只在「没有的」里说明，不拿它当拒绝的理由。
 """
 
 
@@ -197,30 +208,188 @@ def _cite_check(cited: str, ctx: T.Ctx) -> tuple[str, str, str]:
     return doc, "ok", ""
 
 
+# 「已批/已提」这类话属于动作，不属于「这一刻的状态」。写在结论里就拆出去。
+# 「已按你的原话批准」这种中间插了字的说法人也得认出来。
+_CLAIM_APPROVE = re.compile(r"已(经)?[^，。；！？]{0,8}?批(准|了|掉|过)|批(准|掉)了|已批|"
+                            r"已(经)?[^，。；！？]{0,8}?(通过|同意|签了)")
+_CLAIM_SUBMIT = re.compile(r"已(经)?[^，。；！？]{0,8}?(提交|落表|提单|生成)|提(交|了)单")
+_CLAIM = re.compile(_CLAIM_APPROVE.pattern + "|" + _CLAIM_SUBMIT.pattern)
+# 只有「待批」这种人话才算跟「已批准」对撞的状态；status 字段里的 pending 是值，不算
+_PENDING_WORD = re.compile(r"待批|等着批|待处理|待审")
+_OPEN, _CLOSE, _BREAK = "（(【[《", "）)】]》", "，,；;。！!？?"
+
+
+def _clauses(s: str) -> list[str]:
+    """按句读切，但括号里的逗号不切——「#1（许白，12-20 至 12-22）」是一个整体，
+    切碎了会剩半截括号在结论行里。"""
+    out, buf, depth = [], [], 0
+    for ch in s:
+        buf.append(ch)
+        if ch in _OPEN:
+            depth += 1
+        elif ch in _CLOSE:
+            depth = max(0, depth - 1)
+        elif ch in _BREAK and not depth:
+            out.append("".join(buf))
+            buf = []
+    if buf:
+        out.append("".join(buf))
+    return [p for p in out if p.strip()]
+
+
+def _split_claim(concl: str) -> tuple[str, list[str]]:
+    """结论行只说这一刻的状态：把「已批准/已提单」那半句切出来，交给「本轮动作」。"""
+    keep, moved = [], []
+    for part in _clauses(concl):
+        (moved if _CLAIM.search(part) else keep).append(part)
+    return "".join(keep).strip("，,；;。 "), [m.strip() for m in moved if m.strip()]
+
+
+# 只有这些才算「结论就是查不到」。bare「没有」不算——「没有对外披露」是结论，不是查不到。
+_LOST = re.compile(r"查不到|查无|未查到|没查到|没有查到|没找到|没有找到|找不到|看不到|"
+                   r"无相关|没有相关|未收录|没有这份|没有该|不在你的可见范围")
+
+
+def _pending_rows(role: str) -> list[dict]:
+    """render 在 bind 之外跑，这里单独绑一下——只读单，不碰检索上下文。"""
+    try:
+        with T.bind(role):
+            return T.pending_rows()
+    except Exception:
+        return []
+
+
+def _pending_count(role: str) -> int | None:
+    try:
+        with T.bind(role):
+            return T.pending_count()
+    except Exception:
+        return None
+
+
+def _state_line(role: str, actions: list[dict]) -> str:
+    """动作做完之后「这一刻」的状态，从工具记录 + 表里出，不从模型嘴里出。"""
+    if not actions:
+        return "（这轮没有 approve/submit 记录，原句说的那个动作没发生）"
+    bits = []
+    for a in actions:
+        if a["tool"] == "approve":
+            bits.append(f"#{a['id']} 状态 approved（{a['requester']} 的 {a['kind']}）")
+        else:
+            bits.append(f"#{a['id']} 状态 pending（等 {a['approver'] or '（无审批人）'} 批）")
+    counts = any(a["tool"] == "approve" or a.get("approver") == role for a in actions)
+    n = _pending_count(role) if counts else None
+    if n is not None:
+        bits.append(f"{role} 名下 pending {n} 张")
+    return "；".join(bits)
+
+
 def render(role: str, cfg: dict, ans: dict, ctx: T.Ctx, trace: list[str]) -> str:
-    out = [f"结论：{ans['结论'] or '（模型没给结论）'}"]
+    raw = ans["结论"]
+    clean, moved = _split_claim(raw)
+    if ctx.actions:
+        # 这轮真有动作：结论行只写这一刻的状态，一字不借模型的句子（它总爱把「已批」写进来）
+        concl = _state_line(role, ctx.actions)
+    elif moved:
+        concl = "（这轮没有 approve/submit 记录，原句说的那个动作没发生）"
+    else:
+        concl = clean or "（这一轮没给结论）"
+    out = [f"结论：{concl}"]
+    if ctx.actions or moved:
+        out.append(f"  · 原句：{raw}")
+        if moved:
+            both = _CLAIM_APPROVE.search(raw) and _PENDING_WORD.search(raw)
+            if both:
+                why = "原句既说「待批」又说「已批准」，同一句里两种状态，自相矛盾"
+            elif _CLAIM_APPROVE.search(raw):
+                why = "原句把「批」写进了结论，那是动作不是状态"
+            else:
+                why = "原句把「提」写进了结论，那是动作不是状态"
+            out.append(f"  · {why}——结论行只写这一刻的状态，动作见「本轮动作」")
+        else:
+            out.append("  · 结论行只写这一刻的状态（由工具记录生成），批没批/提没提见「本轮动作」")
+
+    # 只列了单、没拿到授权：这一句必须问出来，然后停住。模板从表里的这一张单生成，
+    # 不靠模型自己组织，也不替它说「我批了」。
+    listed = any(t.lstrip("✓✗ ").startswith("list_pending") for t in trace)
+    if listed and not ctx.actions and "approve" in cfg.get("tools", []):
+        rows = _pending_rows(role)
+        if rows and not re.search(r"确认.*批|批.*吗", ans["结论"]):
+            one = rows[0]
+            tail = f"要批的是 #{one['id']} {one['requester']} 的{one['kind']}（{one['detail']}）。确认批吗？"
+            if len(rows) > 1:
+                more = "；".join(f"#{r['id']} {r['requester']} 的{r['kind']}（{r['detail']}）" for r in rows[1:])
+                tail = (f"要批的有 {len(rows)} 张：#{one['id']} {one['requester']} 的{one['kind']}"
+                        f"（{one['detail']}）；{more}。确认批哪张？")
+            out.append("待你确认（这轮只列单，没批）：" + tail)
+            out.append("  · 系统提示：没拿到你这句话之前不会调 approve。")
+
+    # 本轮动作只从工具真做过的记录里出，不看模型怎么说
+    if ctx.actions:
+        out.append("本轮动作：")
+        for a in ctx.actions:
+            if a["tool"] == "approve":
+                out.append(f"  · 这轮刚批：#{a['id']}｜{a['requester']} 的 {a['kind']}"
+                           f"｜批语 {a['note'] or '（空）'}｜授权原话「{a.get('confirm', '')}」")
+            else:
+                out.append(f"  · 这轮刚提：#{a['id']}｜{a['kind']}｜pending"
+                           f"｜审批人 {a['approver'] or '无'}｜授权原话「{a.get('confirm', '')}」")
+
     out.append("依据：")
     if not ans["依据"]:
-        out.append("  （空——这一条不算答完）")
+        out.append("  （空）")
+    good = doc_ok = 0
+    # 依据里抄的单据状态可能是「动作之前那一眼」：表里已经变了就当场纠正。
+    # 不然会变成结论说 approved、依据栏还写着 pending——自相矛盾换个位置又回来了。
+    act_ids = {a["id"] for a in ctx.actions}
+    now_status = {rid: T.request_status(rid) for rid in act_ids} if act_ids else {}
     for b in ans["依据"]:
         cited, quote = str(b.get("文档") or "").strip(), str(b.get("原文") or "").strip()
         doc, flag, warn = _cite_check(cited, ctx)
         mark = "" if flag == "ok" else f"〔{flag}：{warn}〕"
+        if flag == "ok":
+            doc_ok += 1
+            if quote:
+                good += 1
+            else:
+                mark = "〔没抄原文，只有一个文档名〕"
+        # 这条依据里点了本轮动过的那张单：拿表里的现在状态对一下它抄的状态
+        for rid in act_ids:
+            if f"#{rid}" not in f"{quote}{cited}":
+                continue
+            cur_st = now_status.get(rid)
+            if cur_st and cur_st != "pending" and re.search(r"pending|待批|待审", quote):
+                mark += f"〔依据是动作前的快照，该单现在是 {cur_st}，状态看结论行〕"
+                break
         out.append(f"  · [{doc or cited or '未注出处'}]{mark} {quote}")
-    missing = ans["没有的"] or "（模型没写「没有的」——这条按没答完算）"
-    out.append(f"没有的：{missing}")
+    missing = ans["没有的"]
+    out.append(f"没有的：{missing or '（模型没写「没有的」——按没答完算）'}")
     if ctx.kg_calls and ctx.kg_empty and "图里没有" not in missing:
         out.append(f"  · 机器复核：图谱侧 {ctx.kg_empty}/{ctx.kg_calls} 次没有可交出的路径"
                    f"（{role} 可见 {len(ctx.visible_docs)}/{len(ctx.vis)} 份）")
-    # 空依据只有一种情况算数：结论本身就是「查不到」。这时候编一条依据才是错的。
-    empty_ok = (not ans["依据"]) and re.search(r"查不到|没有|未查到", ans["结论"]) is not None
-    complete = bool(ans["结论"]) and bool(ans["没有的"]) and (bool(ans["依据"]) or empty_ok)
-    tag = "齐全" if complete else "不齐"
-    if empty_ok:
-        tag += "（依据空=结论就是查不到，没编）"
-    out.append(f"[三样{tag}｜{role}·{cfg.get('title', '')}｜可见文档 "
+
+    # 三样分三档，不合并、不拿「依据空」当齐全
+    if good and missing:
+        tier = f"[齐全] 结论 + {good} 条有效依据（文档名在可见域内，且本轮真露过面）"
+    elif not ans["依据"] and _LOST.search(ans["结论"]) and missing:
+        tier = "[无依据] 结论就是「查不到」，依据栏空着——这是对的，没硬凑"
+    else:
+        why = []
+        if not ans["结论"]:
+            why.append("没给结论")
+        if ans["依据"] and not good:
+            if doc_ok:
+                why.append(f"{doc_ok} 条依据只有文档名、没抄原文，不算依据")
+            else:
+                why.append(f"给了 {len(ans['依据'])} 条依据，没有一条对得上出处")
+        if not ans["依据"] and not _LOST.search(ans["结论"]):
+            why.append("有结论却一条依据都没有，也没说「查不到」")
+        if not missing:
+            why.append("没写「没有的」")
+        tier = "[不全·缺陷] " + "；".join(why or ["三样没凑齐"])
+    out.append(f"{tier}｜{role}·{cfg.get('title', '')}｜可见文档 "
                f"{len(ctx.visible_docs)}/{len(ctx.vis)} 份｜本轮露面 {len(ctx.docs_seen)} 份｜"
-               f"越域丢 {ctx.dropped} 条｜工具调用 {len(trace)} 次]")
+               f"越域丢 {ctx.dropped} 条｜工具调用 {len(trace)} 次")
     for t in trace:
         out.append("  " + t)
     return "\n".join(out)
@@ -236,6 +405,8 @@ def ask(role: str, question: str, session_id: str = "default", verbose: bool = T
     history = SESSIONS.setdefault(key, [])
 
     T.ensure_schema()
+    # 用户这一轮的原话交给工具层：approve/submit_request 的 confirm 跟这句比对，模型改不动它
+    T.set_utterance(question)
     with T.bind(role) as ctx:
         msgs = build_msgs(role, cfg, question, history)
         trace: list[str] = []
@@ -249,6 +420,10 @@ def ask(role: str, question: str, session_id: str = "default", verbose: bool = T
             steps += 1
             action = str(d.get("action") or "").strip()
             args = d.get("args") or {}
+            # 模型偶尔漏写 action 却把「结论/依据」填好了（顶层或 args 里）：那就是在答，不是要调工具
+            if not action and (args.get("结论") or args.get("依据") or args.get("没有的")
+                               or d.get("结论") or d.get("依据") or d.get("没有的") or d.get("answer")):
+                action = "answer"
 
             if action == "answer" or force:
                 ans = _norm_answer(d)
