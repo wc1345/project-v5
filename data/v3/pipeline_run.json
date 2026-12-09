@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-09 15:49:59",
+  "stages": [
+    {
+      "id": "induce",
+      "status": "ok",
+      "sec": 439.0
+    }
+  ],
+  "counts": {
+    "blocks": 43,
+    "triples": 368,
+    "rel_names": 202,
+    "rel_classes": 20,
+    "ent_classes": 14,
+    "unmerged": 0,
+    "pg_chunks": 43,
+    "pg_with_vis": 43
+  },
+  "failed": null
+}

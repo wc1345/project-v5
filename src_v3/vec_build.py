@@ -19,6 +19,12 @@ from pathlib import Path
 
 import numpy as np
 
+# 模型本机有缓存，就别去 HuggingFace 拉——12-09 管线跑到这步卡在 ConnectTimeout。
+# 换机器、或清过缓存时才联网：set V3_HF_ONLINE=1
+if not os.environ.get("V3_HF_ONLINE"):
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "v3" / "chunks.jsonl"
@@ -81,21 +87,54 @@ def main():
     conn = psycopg2.connect(dbname=DB, user="postgres")
     cur = conn.cursor()
     cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    cur.execute("DROP TABLE IF EXISTS v3_chunks")
-    cur.execute("""CREATE TABLE v3_chunks (
+    # 不再 DROP：一 DROP 可见性列就没了（12-09 之前是重建表，管线一跑就把
+    # apply_visibility 的成果冲掉）。改成建表 IF NOT EXISTS + 按 chunk_id upsert。
+    # 可见性在**入库这一步**顺手算，跟 P10 增量是同一件事。
+    cur.execute("""CREATE TABLE IF NOT EXISTS v3_chunks (
         id serial PRIMARY KEY, doc_id text, chunk_id text, owner text, updated text,
-        section text, text text, vec vector(1024))""")
+        section text, text text, vec vector(1024), visibility text[])""")
+    cur.execute("ALTER TABLE v3_chunks ADD COLUMN IF NOT EXISTS visibility text[]")
+    # upsert 要求有唯一键；放循环前面建，否则第一次跑就卡在 ON CONFLICT
+    try:
+        cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS v3_chunks_cid ON v3_chunks (chunk_id)")
+    except Exception as e:
+        print(f"⚠ 建唯一索引失败（可能有重复 chunk_id），改走先删后插：{type(e).__name__}", flush=True)
+        conn.rollback()
+        cur.execute("ALTER TABLE v3_chunks ADD COLUMN IF NOT EXISTS visibility text[]")
+        cur.execute("DELETE FROM v3_chunks WHERE chunk_id IN %s",
+                    (tuple(r.get("chunk_id", "") for r in rows),))
+    conn.commit()
+
+    try:
+        from pathlib import Path as _P
+        import json as _json
+        vis = _json.loads((ROOT / "data" / "company" / "visibility.json").read_text(encoding="utf-8"))
+        vis = {k: v for k, v in vis.items() if not k.startswith("_")}
+    except Exception:
+        vis = {}
+    missing_vis = 0
     for r, v in zip(rows, vecs):
+        tags = vis.get(r["docId"])
+        if tags is None:
+            missing_vis += 1
+            tags = []                      # 默认封闭：新文档没标就不给看，不是默认公开
         cur.execute(
-            "INSERT INTO v3_chunks (doc_id, chunk_id, owner, updated, section, text, vec)"
-            " VALUES (%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO v3_chunks (doc_id, chunk_id, owner, updated, section, text, vec, visibility)"
+            " VALUES (%s,%s,%s,%s,%s,%s,%s,%s)"
+            " ON CONFLICT (chunk_id) DO UPDATE SET"
+            "   doc_id=EXCLUDED.doc_id, owner=EXCLUDED.owner, updated=EXCLUDED.updated,"
+            "   section=EXCLUDED.section, text=EXCLUDED.text, vec=EXCLUDED.vec,"
+            "   visibility=EXCLUDED.visibility",
             (r["docId"], r.get("chunk_id", ""), r.get("owner", ""), r.get("updated", ""),
-             r.get("section", ""), r["text"], v.tolist()))
+             r.get("section", ""), r["text"], v.tolist(), tags))
+    # 文档删掉之后残留的块：这一版没有，下一版有；先只报数，不删
     conn.commit()
-    cur.execute("CREATE INDEX v3_chunks_vec ON v3_chunks USING hnsw (vec vector_cosine_ops)")
-    conn.commit()
+    cur.execute("CREATE INDEX IF NOT EXISTS v3_chunks_vec ON v3_chunks USING hnsw (vec vector_cosine_ops)")
     cur.execute("SELECT count(*) FROM v3_chunks")
-    print("入库完成：", cur.fetchone()[0], "条", flush=True)
+    n = cur.fetchone()[0]
+    print(f"入库完成：{n} 条（本次 {len(rows)} 块）", flush=True)
+    if missing_vis:
+        print(f"⚠ {missing_vis} 块所属文档没有可见性标注，按默认封闭（[]）入库", flush=True)
     conn.close()
 
 

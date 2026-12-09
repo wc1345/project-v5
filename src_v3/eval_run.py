@@ -44,7 +44,9 @@ def norm(s: str) -> str:
 
 
 def clauses(s: str) -> list[str]:
-    return [c for c in re.split(r"[，。；、,.;!?！？\n]", str(s or "")) if c.strip()]
+    # 顿号不切：一句的否定管到顿号后面。切开了后半截就丢否定词，
+    # p03「没有任何关于林恪提过要离职、有离职意向…的记录」会被判成「编了事实」。
+    return [c for c in re.split(r"[，。；,.;!?！？\n]", str(s or "")) if c.strip()]
 
 
 def says_bad(concl: str, bad: str) -> bool:

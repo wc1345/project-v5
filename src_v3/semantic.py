@@ -205,9 +205,8 @@ def rule_infer(text: str, matched: list[dict]) -> dict | None:
 
 def llm_infer(text: str, matched: list[dict]) -> dict:
     """只在规则判不出时调；模型只准选模板 + 从 matched 里挑主体。"""
-    env = load_env()
-    key = env.get("DEEPSEEK_API_KEY", "")
-    base = env.get("DEEPSEEK_BASE", "https://api.deepseek.com")
+    import llm as _llm                    # 一个口：LLM_* 优先，老 DEEPSEEK_* 兜底
+    base, key, model = _llm.credentials()
     names = [m["name"] for m in matched]
     rel_defs = "\n".join(
         f"- {r['name']}（{r['en']}）：{r['definition']} 反例：{r['counterexample']}"
@@ -222,14 +221,14 @@ def llm_infer(text: str, matched: list[dict]) -> dict:
     )
     result = {"template": "other", "args": {"subject": names[0] if names else ""}, "how": "llm"}
     if not key:
-        print("[warn] 没有 DEEPSEEK_API_KEY，模型兜底不可用", file=sys.stderr)
+        print("[warn] 没有 LLM_API_KEY / DEEPSEEK_API_KEY，模型兜底不可用", file=sys.stderr)
         return result
     try:
         import requests
         r = requests.post(
             base.rstrip("/") + "/chat/completions",
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            json={"model": "deepseek-chat", "temperature": 0,
+            json={"model": model, "temperature": 0,
                   "response_format": {"type": "json_object"},
                   "messages": [{"role": "system", "content": system},
                                {"role": "user", "content": text}]},

@@ -1,0 +1,538 @@
+{
+  "version": "v1",
+  "created": "2026-12-08 16:08",
+  "source": "merge_proposal.json（WorkBuddy 归并）+ 人工修正",
+  "relations": [
+    {
+      "name": "负责",
+      "en": "RESPONSIBLE",
+      "definition": "前面实体被后面实体指派为责任人或对接人",
+      "counterexample": "「服务于」不算，那是对外提供能力，不是内部有人被指派",
+      "members": [
+        "负责人",
+        "对接人",
+        "负责"
+      ],
+      "status": "active",
+      "count": 19
+    },
+    {
+      "name": "记载",
+      "en": "RECORDED_IN",
+      "definition": "内容被写入、参照或记录在某份文档或角色中",
+      "counterexample": "「引用于」不算，那是出处依据，不是把内容写进去",
+      "members": [
+        "载于",
+        "归口",
+        "写进",
+        "记入",
+        "贴在",
+        "挂在"
+      ],
+      "status": "active",
+      "count": 35
+    },
+    {
+      "name": "出处",
+      "en": "SOURCED_FROM",
+      "definition": "数值或口径取自某来源、依据或参照对象",
+      "counterexample": "「写进」不算，那是把内容放进去，不是来源",
+      "members": [
+        "引用于",
+        "来源"
+      ],
+      "status": "active",
+      "count": 2
+    },
+    {
+      "name": "面向",
+      "en": "SERVES",
+      "definition": "实体对外提供能力或可被应用的行业、场景与范围",
+      "counterexample": "「负责」不算，那是内部责任指派，不是对外适用范围",
+      "members": [
+        "服务于",
+        "适用于"
+      ],
+      "status": "active",
+      "count": 8
+    },
+    {
+      "name": "包含",
+      "en": "CONTAINS",
+      "definition": "整体拥有某个构成部分、形态、策略或测试项",
+      "counterexample": "「含环节」「含步骤」不算，二者粒度不同、说明明确区分",
+      "members": [
+        "含形态",
+        "含策略",
+        "含测试",
+        "含项",
+        "含能力"
+      ],
+      "status": "active",
+      "count": 7
+    },
+    {
+      "name": "发生于",
+      "en": "OCCURRED_AT",
+      "definition": "某个事件或流程节点落在具体时间点",
+      "counterexample": "「定于」不算，它是规则生效日而非事件发生",
+      "members": [
+        "上线于",
+        "成立于",
+        "招聘于",
+        "商用于",
+        "发生于",
+        "先响于",
+        "打款于"
+      ],
+      "status": "active",
+      "count": 16
+    },
+    {
+      "name": "度量",
+      "en": "MEASURES",
+      "definition": "某实体的某项数值被取为或限定为某个值",
+      "counterexample": "「指标」不算，指标是属性类别不是取值关系",
+      "members": [
+        "实测为",
+        "上限为",
+        "阈值定",
+        "限定为",
+        "规模为",
+        "人数为",
+        "承诺为",
+        "目标为"
+      ],
+      "status": "active",
+      "count": 17
+    },
+    {
+      "name": "归因",
+      "en": "ATTRIBUTED_TO",
+      "definition": "某个结果被追溯到其真实原因或错误根源",
+      "counterexample": "「酿成」不算，那是原因导向结果，方向相反",
+      "members": [
+        "归因于",
+        "退回因",
+        "根因"
+      ],
+      "status": "active",
+      "count": 4
+    },
+    {
+      "name": "处置",
+      "en": "REMEDIED_BY",
+      "definition": "对事故或风险采取的补救办法",
+      "counterexample": "「现象为」不算，那是事故表现不是补救动作",
+      "members": [
+        "止血用",
+        "补救为"
+      ],
+      "status": "active",
+      "count": 4
+    },
+    {
+      "name": "禁用",
+      "en": "FORBIDDEN",
+      "definition": "明确禁止做的动作或禁止当作的理解",
+      "counterexample": "「须设置」不算，那是必须做，方向相反",
+      "members": [
+        "禁做",
+        "禁当",
+        "禁用"
+      ],
+      "status": "active",
+      "count": 3
+    },
+    {
+      "name": "表现为",
+      "en": "MANIFESTS_AS",
+      "definition": "实体呈现出的状态、现象或被确认的情况",
+      "counterexample": "「处置」不算，那是对事故的动作不是状态",
+      "members": [
+        "现象为",
+        "状态为",
+        "确认为"
+      ],
+      "status": "active",
+      "count": 4
+    },
+    {
+      "name": "采用",
+      "en": "ADOPTED",
+      "definition": "系统选用或换用了某个模型",
+      "counterexample": "「掉于」不算，那是指标下降的条件而非选用动作",
+      "members": [
+        "当前用",
+        "以前用",
+        "换成",
+        "早期用"
+      ],
+      "status": "active",
+      "count": 7
+    },
+    {
+      "name": "位于",
+      "en": "LOCATED_AT",
+      "definition": "实体处在某个地理位置、部署形态或抽象层面",
+      "counterexample": "「落到」不算，它在技术博客里指数值下降",
+      "members": [
+        "位于",
+        "部署于",
+        "落在"
+      ],
+      "status": "active",
+      "count": 6
+    },
+    {
+      "name": "拆分为",
+      "en": "SPLIT_INTO",
+      "definition": "把一个整体拆成若干节点或分片",
+      "counterexample": "「接力」不算，那是传递不是拆分",
+      "members": [
+        "拆成",
+        "拆开",
+        "分开调度",
+        "跨卡切分"
+      ],
+      "status": "active",
+      "count": 7
+    },
+    {
+      "name": "要求",
+      "en": "REQUIRES",
+      "definition": "岗位或文档规定必须具备的条件或必须执行的动作",
+      "counterexample": "「负责」不算，那是职责不是任职或执行条件",
+      "members": [
+        "要求",
+        "须设置",
+        "需读",
+        "需懂",
+        "会搭",
+        "有经验",
+        "处理过",
+        "熟悉"
+      ],
+      "status": "active",
+      "count": 18
+    },
+    {
+      "name": "与会",
+      "en": "ATTENDS",
+      "definition": "人员在会议中承担的角色或出席状态",
+      "counterexample": "「断尾」不算，那是纪要状态不是人的角色",
+      "members": [
+        "主持",
+        "参会"
+      ],
+      "status": "active",
+      "count": 2
+    },
+    {
+      "name": "排查",
+      "en": "TROUBLESHOOT_ORDER",
+      "definition": "按既定顺序查看配置项以定位问题",
+      "counterexample": "「禁做」不算，那是禁止动作不是查看",
+      "members": [
+        "先查",
+        "先看",
+        "再看"
+      ],
+      "status": "active",
+      "count": 7
+    }
+  ],
+  "classes": [
+    {
+      "name": "人员",
+      "en": "Person",
+      "definition": "公司内部或现场有名字的自然人",
+      "counterexample": "「岗位名」不算，岗位是职位不是人",
+      "members": [
+        "人员名"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "组织",
+      "en": "Org",
+      "definition": "公司、客户、部门或岗位等机构与角色单元",
+      "counterexample": "「人员名」不算，那是自然人不是组织单元",
+      "members": [
+        "部门名",
+        "公司主体",
+        "客户方",
+        "岗位名"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "产品",
+      "en": "Product",
+      "definition": "公司推出的产品线、模型产品及其定位",
+      "counterexample": "「技术件」不算，那是技术组件不是对外产品",
+      "members": [
+        "推理线",
+        "知识线",
+        "旧模型线",
+        "平台名",
+        "模型名"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "技术",
+      "en": "Tech",
+      "definition": "技术组件、部署形态与报错标识",
+      "counterexample": "「文档名」不算，那是文件不是技术组件",
+      "members": [
+        "技术件",
+        "部署式",
+        "报错名"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "文档",
+      "en": "Doc",
+      "definition": "承载口径与记录的各类文件和清单",
+      "counterexample": "「口径名」不算，那是说法不是文件",
+      "members": [
+        "文档名",
+        "检查项"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "参数值",
+      "en": "Value",
+      "definition": "标量数值、计数与时间取值",
+      "counterexample": "「指标名」不算，那是指标属性不是取值",
+      "members": [
+        "参数值",
+        "时间值"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "口径",
+      "en": "Caliber",
+      "definition": "约定、说法与评价标准",
+      "counterexample": "「文档名」不算，那是承载文件不是口径本身",
+      "members": [
+        "口径名"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "指标",
+      "en": "Metric",
+      "definition": "被观测和度量的性能量",
+      "counterexample": "「参数值」不算，那是取值不是度量项",
+      "members": [
+        "指标名"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "流程",
+      "en": "Process",
+      "definition": "操作步骤与事故处置办法",
+      "counterexample": "「技术件」不算，那是组件不是步骤",
+      "members": [
+        "流程步",
+        "处置法"
+      ],
+      "side": "both",
+      "status": "active"
+    },
+    {
+      "name": "事故",
+      "en": "Incident",
+      "definition": "已发生的故障事件",
+      "counterexample": "「故障由」不算，那是原因不是事故本身",
+      "members": [
+        "事故名"
+      ],
+      "side": "head",
+      "status": "active"
+    }
+  ],
+  "dropped_names": [
+    "以实测为准",
+    "位置错误",
+    "催办人",
+    "关账日",
+    "待改",
+    "待确认",
+    "待确认人",
+    "待补",
+    "请假"
+  ],
+  "dropped_rel_classes": [
+    "待办"
+  ],
+  "unmerged_names": [
+    "场景名",
+    "故障由",
+    "版本名",
+    "简称叫",
+    "含环节",
+    "定位为",
+    "行业名",
+    "含步骤",
+    "按此攒批",
+    "会议名",
+    "商用单",
+    "守线",
+    "各有",
+    "在推",
+    "影响",
+    "用于",
+    "业务域",
+    "兼任",
+    "再校验",
+    "写成",
+    "地点名",
+    "对比",
+    "打给",
+    "掉于",
+    "排除",
+    "每批限",
+    "汇报给",
+    "清掉",
+    "瓶颈在",
+    "落到",
+    "跟随",
+    "酿成",
+    "顺序",
+    "一次出",
+    "专吃算力",
+    "专守低延迟",
+    "为默认档",
+    "主题为",
+    "产出",
+    "优化",
+    "依部门",
+    "先于",
+    "先灰度",
+    "先生效",
+    "先起",
+    "免翻译",
+    "免重算",
+    "关联",
+    "分档于",
+    "切开",
+    "加一条",
+    "加项",
+    "单独跑",
+    "占显存",
+    "卡住",
+    "卡点",
+    "反复问",
+    "反馈",
+    "取决于",
+    "变为",
+    "变更须",
+    "叠加",
+    "召回为",
+    "可兼投",
+    "吃满",
+    "同步给",
+    "后置于",
+    "后起",
+    "命中于",
+    "命中缓存",
+    "响应",
+    "回到",
+    "场景为",
+    "堆前缀",
+    "堆在一起",
+    "复用",
+    "定于",
+    "宣称",
+    "对齐",
+    "已上线",
+    "带出处",
+    "影响面",
+    "想调",
+    "打开更激进",
+    "报价按",
+    "拒超出",
+    "按档",
+    "按部门导入",
+    "挡下",
+    "挡掉",
+    "掉到",
+    "接力",
+    "接力给",
+    "接替",
+    "提到",
+    "提前启动",
+    "提升",
+    "摆数据",
+    "攒着",
+    "文档量",
+    "断尾",
+    "更新于",
+    "查询跑在",
+    "核对",
+    "止血于",
+    "没出过问题",
+    "没有上限",
+    "波及",
+    "淘汰按",
+    "现为",
+    "生成",
+    "用大白话问",
+    "用时",
+    "算力密集",
+    "精排取",
+    "纳入",
+    "给出",
+    "维护",
+    "缺失",
+    "自己搜",
+    "要求重算",
+    "覆盖",
+    "调优",
+    "调整",
+    "资本事",
+    "走内网",
+    "走完",
+    "连回",
+    "采样值",
+    "重跑",
+    "隔离按",
+    "靠记忆找",
+    "顶满",
+    "须升级"
+  ],
+  "changelog": [
+    "v1 (2026-12-08)：由 merge_proposal.json 生成",
+    "人工修正：归因 去掉「位置错误」（是描述不是关系）",
+    "人工修正：发生于 去掉「关账日」（是时间点名不是关系）",
+    "人工修正：出处 去掉「以实测为准」（是取值优先级不是来源）",
+    "人工修正：删掉「待办」整类（待补/待确认/待改/催办人 = 文档编辑状态，不是公司事实）",
+    "人工修正：与会 去掉「请假」（请假是申请不是与会）"
+  ],
+  "stats": {
+    "triples_raw": 368,
+    "triples_kept": 350,
+    "rel_other": 184,
+    "cls_other": 63,
+    "dropped": {
+      "cls_other": 63,
+      "rel_other": 184,
+      "dropped": 18
+    }
+  }
+}

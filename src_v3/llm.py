@@ -39,6 +39,26 @@ BASE = _ENV.get("LLM_BASE", "").rstrip("/") + "/v1"
 KEY = _ENV.get("LLM_API_KEY", "")
 
 
+def credentials() -> tuple[str, str, str]:
+    """(base, key, model)：一条链只用一处配置。
+
+    优先 LLM_*（47.109.16.128 那套），没有才回落到老的 DEEPSEEK_*。
+    12-09 之前 agent_v3 自己写死读 DEEPSEEK_*，结果「出题走新口、答题走老口」，
+    账单分不清哪笔是哪件活——都收在这里，别再各写各的。
+    """
+    base = (_ENV.get("LLM_BASE") or _ENV.get("DEEPSEEK_BASE") or "").rstrip("/")
+    if base and not base.endswith("/v1") and "api.deepseek.com" not in base:
+        base += "/v1"
+    key = _ENV.get("LLM_API_KEY") or _ENV.get("DEEPSEEK_API_KEY", "")
+    if _ENV.get("LLM_MODEL"):
+        model = _ENV["LLM_MODEL"]
+    elif _ENV.get("LLM_API_KEY"):
+        model = DEFAULT_MODEL
+    else:
+        model = "deepseek-chat"
+    return base, key, model
+
+
 def chat(
     messages: list[dict[str, Any]],
     model: str = DEFAULT_MODEL,

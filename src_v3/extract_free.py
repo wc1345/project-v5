@@ -81,23 +81,25 @@ def api_call(text: str, api_key: str, base: str, model: str) -> list[dict]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--model", default="deepseek-chat")
+    ap.add_argument("--model", default=os.environ.get("LLM_MODEL") or "deepseek-chat")
     ap.add_argument("--out", default="")
     ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
 
-    api_key = os.environ.get("DEEPSEEK_API_KEY")
-    base = os.environ.get("DEEPSEEK_BASE", "https://api.deepseek.com")
+    api_key = os.environ.get("LLM_API_KEY") or os.environ.get("DEEPSEEK_API_KEY")
+    base = os.environ.get("LLM_BASE") or os.environ.get("DEEPSEEK_BASE", "https://api.deepseek.com")
     if not api_key:
         env = ROOT.parent / ".env"
         if env.exists():
             for line in env.read_text(encoding="utf-8").splitlines():
-                if line.startswith("DEEPSEEK_API_KEY="):
+                if line.startswith("LLM_API_KEY=") and not api_key:
                     api_key = line.split("=", 1)[1].strip()
-                elif line.startswith("DEEPSEEK_BASE="):
+                elif line.startswith("LLM_BASE=") and "LLM_BASE" not in os.environ:
                     base = line.split("=", 1)[1].strip()
+                elif line.startswith("DEEPSEEK_API_KEY=") and not api_key:
+                    api_key = line.split("=", 1)[1].strip()
     if not api_key:
-        print("没有 DEEPSEEK_API_KEY")
+        print("没有 LLM_API_KEY / DEEPSEEK_API_KEY")
         return 1
 
     rows = [json.loads(l) for l in CHUNKS.read_text(encoding="utf-8").splitlines() if l.strip()]

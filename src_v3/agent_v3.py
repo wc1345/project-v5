@@ -35,8 +35,8 @@ MAX_STEPS = 5
 KEEP_TURNS = 3                            # 会话里只带最近三轮，别把上下文喂爆
 
 ENV = T.load_env()
-API_KEY = ENV.get("DEEPSEEK_API_KEY", "")
-API_BASE = ENV.get("DEEPSEEK_BASE", "https://api.deepseek.com")
+import llm                                  # noqa: E402  一个口：LLM_* 优先，老 DEEPSEEK_* 兜底
+API_BASE, API_KEY, API_MODEL = llm.credentials()
 
 # 会话池：键是 (角色, session_id)，值是该会话的轮次列表。
 SESSIONS: dict[tuple[str, str], list[dict]] = {}
@@ -84,6 +84,10 @@ SYS = """你是{name}，{title}。你在一家做企业 AI 基础设施的公司
 8. 结论行只说这一刻的状态。批没批、提没提，不要写进「结论」——系统会单独列一行「本轮动作」。
    一句话里不许出现「待批……已批准」这种前后两种状态的写法。
 9. 查不到「制度原文」不影响执行——制度原文有没有，只在「没有的」里说明，不拿它当拒绝的理由。
+10. **角色口径优先于你自己的判断。** 你的身份决定你按哪份材料说话，哪怕你看出另一份更稳妥。
+    比如客户成功岗对客讲的一律是《销售FAQ-对客口径》；发现它和产品说明的合同数字对不上，
+    就把冲突写进「没有的」提示回来核，不许自己裁定哪份为准、也不许改成另一套口径。
+    你要是自作主张替这个角色换口径，这个角色就废了——它存在的意义就是话说得统一。
 """
 
 
@@ -120,7 +124,7 @@ def call_model(role: str, cfg: dict, msgs: list[dict], force: bool) -> dict:
                           '{"thought":"一句话","action":"answer","args":{"结论":"...",'
                           '"依据":[{"文档":"...","原文":"..."}],"没有的":"..."}}\n'
                           "证据不够就在「没有的」里说清楚没查到什么。"})
-    body = {"model": "deepseek-chat", "messages": body_msgs, "temperature": 0,
+    body = {"model": API_MODEL, "messages": body_msgs, "temperature": 0,
             "response_format": {"type": "json_object"}}
     import requests
     r = requests.post(API_BASE.rstrip("/") + "/chat/completions",
