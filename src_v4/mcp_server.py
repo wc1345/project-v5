@@ -132,7 +132,13 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--no-warm", action="store_true", help="跳过精排模型预热（第一次查询会慢）")
+    ap.add_argument("--log", default="", help="把 stdout/stderr 写进这个文件（开机自启用 pythonw 时没有控制台）")
     args = ap.parse_args()
+
+    if args.log:
+        # pythonw 没有控制台，日志得自己写；行缓冲，崩了也留得下最后一句
+        f = open(args.log, "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = f
 
     ROLES = T.load_roles()
     if args.role not in ROLES:
