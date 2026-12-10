@@ -1,0 +1,32 @@
+{
+  "API_Reference": [
+    "all"
+  ],
+  "code_review": [
+    "exec",
+    "dept:研发",
+    "dept:SRE"
+  ],
+  "commit_history_2026Q4": [
+    "exec",
+    "dept:研发",
+    "dept:SRE"
+  ],
+  "营收对账单_2026-10": [
+    "exec",
+    "dept:财务"
+  ],
+  "合同签署页_齐鲁重装_CT-2026-002": [
+    "exec",
+    "dept:销售"
+  ],
+  "客户风险确认函_恒远制造": [
+    "exec",
+    "dept:客户成功"
+  ],
+  "验收单_天工机床_CT-2026-001": [
+    "exec",
+    "dept:客户成功",
+    "dept:销售"
+  ]
+}

@@ -71,18 +71,23 @@ def anchors(q: str) -> list[str]:
     return uniq[:MAX_ANCHORS]
 
 
-def _literal(cur, table: str, anc: list[str], cap: int = ANCHOR_CAP) -> list[dict]:
+def _literal(cur, table: str, anc: list[str], cap: int = ANCHOR_CAP,
+             visible: list[str] | None = None) -> list[dict]:
     """逐个锚点 LIKE。命中超过 cap 的算泛词，整条不要。
 
-    同一块被多个写法命中时，记下命中的是哪个锚点原文（lit_by），
-    后面排查「为什么这块进来了」有用。
+    可见性在这里也要挡一道：字面那一路如果不挡，问「CT-2026-002」就能把
+    销售合同页捞出来，向量那路挡了等于没挡。
     """
     got: dict[str, dict] = {}
+    where = ""
+    if visible is not None:
+        where = " AND visibility && %s::text[]"
 
     def try_one(a: str):
-        cur.execute(
-            f"SELECT doc_id, chunk_id, section, text FROM {table} "
-            f"WHERE text ILIKE %s LIMIT %s", (f"%{a}%", cap + 1))
+        sql = (f"SELECT doc_id, chunk_id, section, text FROM {table} "
+               f"WHERE text ILIKE %s{where} LIMIT %s")
+        params = [f"%{a}%"] + ([visible] if visible is not None else []) + [cap + 1]
+        cur.execute(sql, params)
         rows = cur.fetchall()
         if not rows or len(rows) > cap:
             return
@@ -126,7 +131,8 @@ def need_rerank(coarse: list[dict], gap: float = 0.05) -> bool:
 
 
 def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True,
-           rerank: bool | str = False, coarse: int | None = None):
+           rerank: bool | str = False, coarse: int | None = None,
+           visible: list[str] | None = None):
     """返回 [{doc_id, chunk_id, section, text, score, how}]。
 
     score 是 RRF 分（不是余弦，跨查询不可比，也不能当置信度）；`how` 标这块
@@ -136,6 +142,12 @@ def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True,
       False  只粗排
       True   一定精排（先取 coarse 条，默认 10）
       "auto" 按需——粗排第一名够突出就直接给，不够才精排
+
+    visible:
+      None   不过滤（评测、内部工具用）
+      ["all","exec"]  这类标签集合，条件压进 SQL 的 WHERE，**不是查完再挑**。
+      查完再挑的话，模型手里已经拿到过不该看的块了，它可能已经写进答案，
+      再删就晚了。空列表 = 什么都看不见，返回空。
     """
     import psycopg2
     from vec_search import embed_query
@@ -143,6 +155,8 @@ def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True,
     table = table or TABLE
     if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
         raise ValueError(f"表名不合法：{table!r}")
+    if visible is not None and not visible:
+        return []
 
     want_rr = rerank is True or rerank == "auto"
     limit = coarse if coarse is not None else (10 if want_rr else k)
@@ -151,12 +165,13 @@ def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True,
     conn = psycopg2.connect(dbname=DB, user="postgres")
     try:
         cur = conn.cursor()
-        cur.execute(
-            f"SELECT doc_id, chunk_id, section, text, 1 - (vec <=> %s::vector) AS score "
-            f"FROM {table} ORDER BY vec <=> %s::vector LIMIT %s",
-            (vec, vec, max(limit, 10)))
+        where = " WHERE visibility && %s::text[]" if visible is not None else ""
+        sql = (f"SELECT doc_id, chunk_id, section, text, 1 - (vec <=> %s::vector) AS score "
+               f"FROM {table}{where} ORDER BY vec <=> %s::vector LIMIT %s")
+        params = [vec] + ([visible] if visible is not None else []) + [vec, max(limit, 10)]
+        cur.execute(sql, params)
         vrows = cur.fetchall()
-        lit = _literal(cur, table, anc) if anc else []
+        lit = _literal(cur, table, anc, visible=visible) if anc else []
 
         # RRF：两路各按名次给分，同一块累加
         fused: dict[str, dict] = {}
