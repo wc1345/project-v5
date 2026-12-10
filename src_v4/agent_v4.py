@@ -29,7 +29,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
-import kg_v4                                # noqa: E402
+import kg_v4
+from mcp_client import DEFAULT_URL, ToolClient                                # noqa: E402
 import search_v4                            # noqa: E402
 
 ROLES_PATH = HERE / "roles_v4.json"
@@ -83,9 +84,12 @@ SYS = """你是{name}，{title}。
 你能查的图谱事实是公司知识图谱上已经登记的（人事、组织、合同、指标、缺陷、评审）。
 图上的事实带出处，可直接引用；图上没有的，不要说「没有」，说「图里没登记」。
 
-两个工具：
+{catalog}
+
+三个工具（都通过 MCP 调用，可见范围由服务端按你的身份拦，你改不了）：
 - search_docs: 参数 {{"q": "检索词"}}。返回原文片段，每条带文档名。检索按语义+字面混合，编号（CT-2026-002、RSK-0001、PR#192）直接写进 q 命中率最高。
 - ask_kg: 参数 {{"name": "实体名", "what": "收窄词（可选）", "reverse": false}}。查某实体的事实。查「谁签了这份合同」用 reverse=true；查「齐鲁重装签了多少钱」要两跳：先 reverse 拿合同编号，再拿编号查「金额」。
+- describe: 无参数。图现在有哪些类、哪些谓词、你能看哪几份文档。不确定有没有这类东西可查时先用它。
 
 规矩：
 1. **先查再答。** 没查过就说「没有」是错的。图上也没有、文档里也没有，才说「查不到」。
@@ -110,27 +114,49 @@ def _seen_text(role: str, cfg: dict) -> tuple[str, str]:
     return s, h
 
 
-def _tool_search(q: str, tags: list[str], k: int = 4) -> str:
-    hits = search_v4.search(q, k=k, table="v4_chunks", rerank="auto", visible=tags)
+def _fmt_search(d: dict) -> str:
+    hits = d.get("hits") or []
+    note = d.get("note", "")
     if not hits:
-        return "（检索无结果：你可见的文档里没有匹配的内容）"
-    out = []
+        return f"（{note}）"
+    out = [note]
     for i, h in enumerate(hits, 1):
-        txt = (h["text"] or "").strip().replace("\n", " ")
-        out.append(f"[{i}] {h['doc_id']}｜{h['section']}\n    {txt[:400]}")
+        txt = (h.get("text") or "").strip().replace("\n", " ")
+        out.append(f"[{i}] {h.get('doc')}｜{h.get('section') or ''}\n    {txt[:400]}")
     return "\n".join(out)
 
 
-def _tool_kg(name: str, what: str | None = None, reverse: bool = False,
-             visible: list[str] | None = None) -> str:
-    ents = kg_v4.find_entity(name, limit=3)
-    if not ents:
-        return f"（图里没有叫「{name}」的实体）"
-    rows = kg_v4.facts(name, what, reverse=reverse, limit=15, visible=visible)
-    head = "、".join(f"{e['name']}[{e['label']}]" for e in ents)
+def _fmt_kg(d: dict) -> str:
+    rows = d.get("facts") or []
+    note = d.get("note", "")
     if not rows:
-        return f"（找到 {head}，但没有匹配的事实）"
-    return f"实体：{head}\n" + kg_v4.fmt(rows)
+        return f"（{note}）"
+    ents = "、".join(f"{e['name']}[{e['label'].replace('V4_', '')}]" for e in d.get("entities") or [])
+    head = f"实体：{ents}\n" if ents else ""
+    return f"{head}{note}\n" + "\n".join(
+        f"  {r['subject']} —{r['rel']}→ {r['object']}　（{r['source']}）" for r in rows)
+
+
+def _fmt_describe(d: dict) -> str:
+    cls = "｜".join(f"{c['cls']} {c['n']}" for c in (d.get("classes") or [])[:14])
+    rel = "｜".join(f"{p['rel']} {p['n']}" for p in (d.get("predicates") or [])[:25])
+    seen = "｜".join(f"{k}({v})" for k, v in (d.get("docs_visible") or {}).items())
+    hid = "｜".join(d.get("docs_hidden") or [])
+    out = [f"实体类：{cls}", f"常见谓词（可当 what 用）：{rel}", f"你能看到的文档：{seen}"]
+    if hid:
+        out.append(f"看不到的文档：{hid}")
+    out.append(d.get("note", ""))
+    return "\n".join(x for x in out if x)
+
+
+def _catalog_text(d: dict) -> str:
+    """把 describe 的结果压成提示词里那两行。图长大它就变，不用改代码。"""
+    cls = "｜".join(f"{c['cls']} {c['n']}" for c in (d.get("classes") or [])[:14])
+    rel = "｜".join(f"{p['rel']} {p['n']}" for p in (d.get("predicates") or [])[:28])
+    return (f"**图里现在有这些类（数字是条数）：**\n{cls}\n\n"
+            f"**常见的谓词（原话，可以直接当 what 用）：**\n{rel}\n\n"
+            "这两行是**现查的**，库里有新的它就变。所以没列到的≠没有。"
+            "拿不准就先调 describe 看一眼，再决定说「没有」。")
 
 
 TOOL_SPEC = {
@@ -164,42 +190,71 @@ def call_model(msgs: list[dict], force: bool = False) -> dict:
                 "args": {"结论": "（模型输出不合格式，这一轮作废）", "依据": [], "没有的": "模型没按格式回"}}
 
 
-def ask(role: str, question: str, verbose: bool = True) -> dict:
+def ask(role: str, question: str, verbose: bool = True, url: str = DEFAULT_URL) -> dict:
     roles = load_roles()
     if role not in roles:
         raise SystemExit(f"没有这个角色：{role}（有 {'、'.join(roles)}）")
     cfg = roles[role]
-    tags = cfg.get("visibility") or ["all"]
-    seen, hidden = _seen_text(role, cfg)
-    msgs = [{"role": "system", "content": SYS.format(
-        name=role, title=cfg.get("title", ""), persona=cfg.get("persona", ""),
-        today=datetime.now().strftime("%Y-%m-%d"), seen=seen, hidden=hidden)}]
-    msgs.append({"role": "user", "content": f"问题：{question}"})
 
-    trace: list[str] = []
-    ans = None
-    for step in range(MAX_STEPS):
-        force = step == MAX_STEPS - 1
-        d = call_model(msgs, force=force)
-        act = d.get("action") or "answer"
-        args = d.get("args") or {}
-        if act == "answer" or force:
-            ans = args
-            break
-        if act == "search_docs":
-            res = _tool_search(str(args.get("q") or question), tags)
-        elif act == "ask_kg":
-            res = _tool_kg(str(args.get("name") or ""),
-                           args.get("what") or None,
-                           str(args.get("reverse")).lower() == "true",
-                           visible=tags)
-        else:
-            res = f"（没有这个工具：{act}）"
-        trace.append(f"{act}({json.dumps(args, ensure_ascii=False)[:60]})")
-        if verbose:
-            print(f"  · {trace[-1]}")
-        msgs.append({"role": "assistant", "content": json.dumps(d, ensure_ascii=False)})
-        msgs.append({"role": "user", "content": f"工具结果：\n{res}"})
+    try:
+        cli = ToolClient(url=url, role=role).connect()
+    except Exception as e:
+        raise SystemExit(f"连不上 MCP 服务 {url}：{type(e).__name__}: {e}\n"
+                         f"先把服务起起来（双击 run_mcp.bat，或 python -m src_v4.mcp_server）")
+
+    try:
+        # 文档清单和图的样子都问工具，不读文件：文件会落后于库
+        cat = cli.call("describe")
+        vis = cat.get("docs_visible") or {}
+        seen = "\n".join(f"- {d}（{n} 块）" for d, n in vis.items()) or "- （无）"
+        hd = cat.get("docs_hidden") or []
+        hidden = ("\n**你看不到的（存在，但你没权限）：**\n"
+                  + "\n".join(f"- {d}" for d in hd)) if hd else ""
+        msgs = [{"role": "system", "content": SYS.format(
+            name=role, title=cfg.get("title", ""), persona=cfg.get("persona", ""),
+            today=datetime.now().strftime("%Y-%m-%d"), seen=seen, hidden=hidden,
+            catalog=_catalog_text(cat))}]
+        msgs.append({"role": "user", "content": f"问题：{question}"})
+
+        trace: list[str] = []
+        ans = None
+        for step in range(MAX_STEPS):
+            force = step == MAX_STEPS - 1
+            d = call_model(msgs, force=force)
+            act = d.get("action") or "answer"
+            args = d.get("args") or {}
+            if act == "answer":
+                ans = args
+                break
+            if force:
+                # 到了上限它还在调工具：这一步不执行工具，硬要一次答案。
+                # 之前这里直接把工具参数当答案，于是答出来是「（没出结果）」——
+                # 工具参数里没有「结论」这个键。
+                msgs.append({"role": "assistant", "content": json.dumps(d, ensure_ascii=False)})
+                msgs.append({"role": "user", "content":
+                             "不许再调工具。用已经拿到的材料，直接给答案 JSON。"})
+                ans = call_model(msgs, force=False).get("args") or {}
+                trace.append("(到上限，强制作答)")
+                break
+            if act == "search_docs":
+                res = _fmt_search(cli.call("search_docs",
+                                           {"q": str(args.get("q") or question), "k": 4}))
+            elif act == "ask_kg":
+                res = _fmt_kg(cli.call("ask_kg", {
+                    "name": str(args.get("name") or ""),
+                    "what": str(args.get("what") or ""),
+                    "reverse": str(args.get("reverse")).lower() == "true"}))
+            elif act == "describe":
+                res = _fmt_describe(cli.call("describe"))
+            else:
+                res = f"（没有这个工具：{act}）"
+            trace.append(f"{act}({json.dumps(args, ensure_ascii=False)[:60]})")
+            if verbose:
+                print(f"  · {trace[-1]}")
+            msgs.append({"role": "assistant", "content": json.dumps(d, ensure_ascii=False)})
+            msgs.append({"role": "user", "content": f"工具结果：\n{res}"})
+    finally:
+        cli.close()
 
     ans = ans or {"结论": "（没出结果）", "依据": [], "没有的": "步数用完"}
     return {"role": role, "question": question, "结论": ans.get("结论", ""),
