@@ -1,0 +1,242 @@
+"""V4 角色化 agent：两个工具，一个循环。
+
+跟 V3 的 agent_v3.py 不共用代码，因为 V3 那套工具背后是审批、申请单、七层可见性链，
+V4 现在一个都没有——硬接会接出一个「看起来在跑、其实每步都在等前置条件」的东西。
+这里只做 V4 现在真有的两件事：检索原文、查图谱事实。
+
+跟 V3 一样的地方（这两条是踩过坑得来的，别改回去）：
+  ① 每步的对话累积在 msgs 里，不重建。重建 = 模型每步从零开始，会原地重复检索同一句。
+  ② 到步数上限就 force 一次，逼它用已查到的证据作答，不许再调工具。
+
+V4 新增的一条：
+  ③ 角色看不到哪些文档，要**写进提示词**。V3 是靠答案尾部的「没有的」事后补，
+     模型已经按看得到的材料说满了。V4 让它一开始就知道边界。
+
+用法：
+  python src_v4/agent_v4.py 陈屿 "营收对账单十月毛利是多少"
+  python src_v4/agent_v4.py 许白 "营收对账单十月毛利是多少"
+  python src_v4/agent_v4.py --all "齐鲁重装这单签了多少钱"
+"""
+import json
+import os
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
+
+import kg_v4                                # noqa: E402
+import search_v4                            # noqa: E402
+
+ROLES_PATH = HERE / "roles_v4.json"
+VIS_PATH = ROOT / "data" / "v4" / "visibility_v4.json"
+MAX_STEPS = 4
+KEEP_TURNS = 2
+
+
+def load_env() -> dict:
+    out = {}
+    p = ROOT.parent / ".env"
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip()
+    return out
+
+
+ENV = load_env()
+API_BASE = ENV.get("LLM_BASE", "").strip()
+API_KEY = ENV.get("LLM_API_KEY", "").strip()
+API_MODEL = ENV.get("LLM_MODEL", "deepseek-chat").strip()
+
+
+def load_roles() -> dict:
+    return json.loads(ROLES_PATH.read_text(encoding="utf-8"))
+
+
+def load_visibility() -> dict:
+    return json.loads(VIS_PATH.read_text(encoding="utf-8"))
+
+
+def docs_for(tags: list[str]) -> list[str]:
+    """这个角色能看见哪些文档。靠标签交集，跟检索里那条 SQL 是同一个判据——
+    两处各写一套迟早打架，所以这里只用来告诉模型边界，真正拦人还是 SQL。"""
+    vis = load_visibility()
+    return sorted(d for d, ts in vis.items() if set(ts) & set(tags))
+
+
+SYS = """你是{name}，{title}。
+
+{persona}
+
+今天是 {today}。
+
+**你能看到的文档只有这些：**
+{seen}
+{hidden}
+你能查的图谱事实是公司知识图谱上已经登记的（人事、组织、合同、指标、缺陷、评审）。
+图上的事实带出处，可直接引用；图上没有的，不要说「没有」，说「图里没登记」。
+
+两个工具：
+- search_docs: 参数 {{"q": "检索词"}}。返回原文片段，每条带文档名。检索按语义+字面混合，编号（CT-2026-002、RSK-0001、PR#192）直接写进 q 命中率最高。
+- ask_kg: 参数 {{"name": "实体名", "what": "收窄词（可选）", "reverse": false}}。查某实体的事实。查「谁签了这份合同」用 reverse=true；查「齐鲁重装签了多少钱」要两跳：先 reverse 拿合同编号，再拿编号查「金额」。
+
+规矩：
+1. **先查再答。** 没查过就说「没有」是错的。图上也没有、文档里也没有，才说「查不到」。
+2. 结论在前，依据在后。每条依据都要能指到出处（文档名 + 原话，或图上那条事实）。
+3. **看不见 ≠ 不存在。** 上面「你看不到的」那几份，你答不出来是正常的，照实说「我可见的资料里没有」，别猜。
+4. 数字、日期、金额照原文抄，不换算、不四舍五入、不四舍五入后再说「约」。
+5. 两份材料对不上时，把冲突摆出来，不替谁裁定。
+
+每一步只输出一个 JSON，不要别的字：
+调工具：{{"thought": "为什么查这个", "action": "search_docs", "args": {{"q": "..."}}}}
+作答：  {{"thought": "一句话", "action": "answer", "args": {{"结论": "...", "依据": [{{"文档": "...", "原文": "..."}}], "没有的": "..."}}}}
+"""
+
+
+def _seen_text(role: str, cfg: dict) -> tuple[str, str]:
+    tags = cfg.get("visibility") or ["all"]
+    seen = docs_for(tags)
+    all_docs = sorted(load_visibility())
+    hidden = [d for d in all_docs if d not in seen]
+    s = "\n".join(f"- {d}" for d in seen) or "- （无）"
+    h = "\n**你看不到的（存在，但你没权限）：**\n" + "\n".join(f"- {d}" for d in hidden) if hidden else ""
+    return s, h
+
+
+def _tool_search(q: str, tags: list[str], k: int = 4) -> str:
+    hits = search_v4.search(q, k=k, table="v4_chunks", rerank="auto", visible=tags)
+    if not hits:
+        return "（检索无结果：你可见的文档里没有匹配的内容）"
+    out = []
+    for i, h in enumerate(hits, 1):
+        txt = (h["text"] or "").strip().replace("\n", " ")
+        out.append(f"[{i}] {h['doc_id']}｜{h['section']}\n    {txt[:400]}")
+    return "\n".join(out)
+
+
+def _tool_kg(name: str, what: str | None = None, reverse: bool = False) -> str:
+    ents = kg_v4.find_entity(name, limit=3)
+    if not ents:
+        return f"（图里没有叫「{name}」的实体）"
+    rows = kg_v4.facts(name, what, reverse=reverse, limit=15)
+    head = "、".join(f"{e['name']}[{e['label']}]" for e in ents)
+    if not rows:
+        return f"（找到 {head}，但没有匹配的事实）"
+    return f"实体：{head}\n" + kg_v4.fmt(rows)
+
+
+TOOL_SPEC = {
+    "search_docs": {"desc": "检索原文片段（可见范围已按角色过滤）", "args": {"q": "检索词"}},
+    "ask_kg": {"desc": "查图谱事实", "args": {"name": "实体名", "what": "收窄词", "reverse": "false"}},
+}
+
+
+def call_model(msgs: list[dict], force: bool = False) -> dict:
+    import requests
+    body_msgs = list(msgs)
+    if force:
+        body_msgs.append({"role": "user", "content":
+                          "步数到上限了。这一步只能输出 action=answer，用已经查到的证据作答，不要再调工具。"})
+    body = {"model": API_MODEL, "messages": body_msgs, "temperature": 0,
+            "response_format": {"type": "json_object"}}
+    r = requests.post(API_BASE.rstrip("/") + "/chat/completions",
+                      headers={"Authorization": f"Bearer {API_KEY}",
+                               "Content-Type": "application/json"},
+                      json=body, timeout=90)
+    r.raise_for_status()
+    txt = r.json()["choices"][0]["message"]["content"] or ""
+    txt = re.sub(r"<think[\s\S]*?</think\s*>", "", txt).strip()
+    txt = re.sub(r"^```(?:json)?|```$", "", txt, flags=re.M).strip()
+    if os.environ.get("V4_DEBUG"):
+        print(f"    [raw] {txt[:300]}", file=sys.stderr)
+    try:
+        return json.loads(txt)
+    except Exception:
+        return {"thought": "输出不是 JSON", "action": "answer",
+                "args": {"结论": "（模型输出不合格式，这一轮作废）", "依据": [], "没有的": "模型没按格式回"}}
+
+
+def ask(role: str, question: str, verbose: bool = True) -> dict:
+    roles = load_roles()
+    if role not in roles:
+        raise SystemExit(f"没有这个角色：{role}（有 {'、'.join(roles)}）")
+    cfg = roles[role]
+    tags = cfg.get("visibility") or ["all"]
+    seen, hidden = _seen_text(role, cfg)
+    msgs = [{"role": "system", "content": SYS.format(
+        name=role, title=cfg.get("title", ""), persona=cfg.get("persona", ""),
+        today=datetime.now().strftime("%Y-%m-%d"), seen=seen, hidden=hidden)}]
+    msgs.append({"role": "user", "content": f"问题：{question}"})
+
+    trace: list[str] = []
+    ans = None
+    for step in range(MAX_STEPS):
+        force = step == MAX_STEPS - 1
+        d = call_model(msgs, force=force)
+        act = d.get("action") or "answer"
+        args = d.get("args") or {}
+        if act == "answer" or force:
+            ans = args
+            break
+        if act == "search_docs":
+            res = _tool_search(str(args.get("q") or question), tags)
+        elif act == "ask_kg":
+            res = _tool_kg(str(args.get("name") or ""),
+                           args.get("what") or None,
+                           str(args.get("reverse")).lower() == "true")
+        else:
+            res = f"（没有这个工具：{act}）"
+        trace.append(f"{act}({json.dumps(args, ensure_ascii=False)[:60]})")
+        if verbose:
+            print(f"  · {trace[-1]}")
+        msgs.append({"role": "assistant", "content": json.dumps(d, ensure_ascii=False)})
+        msgs.append({"role": "user", "content": f"工具结果：\n{res}"})
+
+    ans = ans or {"结论": "（没出结果）", "依据": [], "没有的": "步数用完"}
+    return {"role": role, "question": question, "结论": ans.get("结论", ""),
+            "依据": ans.get("依据") or [], "没有的": ans.get("没有的", ""), "trace": trace}
+
+
+def render(r: dict) -> str:
+    out = [f"【{r['role']}】{r['question']}", f"结论：{r['结论']}"]
+    if r["依据"]:
+        out.append("依据：")
+        for i, ev in enumerate(r["依据"], 1):
+            if isinstance(ev, dict):
+                doc = ev.get("文档") or ev.get("doc") or ""
+                txt = ev.get("原文") or ev.get("text") or ""
+                out.append(f"  [{i}] {doc}｜{txt}")
+            else:
+                out.append(f"  [{i}] {ev}")
+    if r["没有的"]:
+        out.append(f"没有的：{r['没有的']}")
+    return "\n".join(out)
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    if not argv:
+        print(__doc__)
+        return 1
+    if not API_BASE or not API_KEY:
+        print("LLM_BASE / LLM_API_KEY 没配，先看 .env")
+        return 1
+    if "--all" in argv:
+        q = " ".join(a for a in argv if a != "--all")
+        for role in load_roles():
+            print(render(ask(role, q)) + "\n" + "-" * 60 + "\n")
+        return 0
+    role, q = argv[0], " ".join(argv[1:])
+    print(render(ask(role, q)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
