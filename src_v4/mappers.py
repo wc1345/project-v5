@@ -73,7 +73,7 @@ def _open_text(path: str) -> str:
     raise SystemExit(f"读不出编码：{path}")
 
 
-def read_sheet(path: str) -> Sheet:
+def read_sheet(path: str, array_key: str = "") -> Sheet:
     ext = path.rsplit(".", 1)[-1].lower()
     name = os.path.basename(path)
     if ext == "xlsx":
@@ -105,13 +105,16 @@ def read_sheet(path: str) -> Sheet:
     if ext == "json":
         data = json.loads(_open_text(path))
         if isinstance(data, dict):
-            # {"records": [...]} 或 {"items": [...]}
-            for k in ("records", "items", "rows", "data"):
+            # 顶层是对象时，记录藏在哪个键下面。配置里给了 array_key 就只认它，
+            # 不然按常见名猜（V4 的销售漏斗是 {"stages": [...]}，招聘计划是 {"positions": [...]}）
+            keys = [array_key] if array_key else \
+                ("records", "items", "rows", "data", "stages", "positions", "list")
+            for k in keys:
                 if isinstance(data.get(k), list):
                     data = data[k]
                     break
         if not isinstance(data, list) or not data:
-            raise SystemExit(f"{name}：json 里没找到记录数组")
+            raise SystemExit(f"{name}：json 里没找到记录数组（试过 {keys}）")
         headers = list(data[0].keys())
         return Sheet(path, name, headers, data)
 
@@ -178,6 +181,11 @@ class Mapping:
     edges: list[EdgeRule] = field(default_factory=list)   # 指向别的实体的边
     owner_col: str = ""            # 「谁负责」这类带归属的列
     notes: str = ""
+    # 下面三个是 12-10 补的：V4 真数据里有几种表不是「一列主键」的形状
+    id_cols: list = field(default_factory=list)   # 复合主键：月份+产品线 拼起来才是唯一
+    id_from_row: bool = False      # 明细账（GPU 账单）没有业务主键，用行号
+    array_key: str = ""            # json 顶层对象里，记录数组的键名
+    ignore_cols: list = field(default_factory=list)  # 故意不抽的列（脏名字留证），不算漏覆盖
 
 
 def load_mappings() -> dict[str, Mapping]:
@@ -201,7 +209,10 @@ def load_mappings() -> dict[str, Mapping]:
                 root_class=m["root_class"], id_col=m["id_col"], name_col=m["name_col"],
                 rel_zh=m.get("rel_zh", "包含"), value_cols=vcols,
                 edges=edges, owner_col=m.get("owner_col", ""),
-                notes=m.get("notes", ""))
+                notes=m.get("notes", ""),
+                id_cols=m.get("id_cols", []) or [], id_from_row=bool(m.get("id_from_row")),
+                array_key=m.get("array_key", "") or "",
+                ignore_cols=m.get("ignore_cols", []) or [])
     return out
 
 
@@ -219,14 +230,20 @@ def map_sheet(mp: Mapping, sh: Sheet, doc_id: str) -> tuple[list[dict], list[str
     triples: list[dict] = []
     warns: list[str] = []
 
-    missing = [c for c in [mp.id_col, mp.name_col, *(c for c, _ in mp.value_cols),
+    missing = [c for c in [mp.id_col, mp.name_col, *mp.id_cols,
+                           *(c for c, _ in mp.value_cols),
                            *(e.from_col for e in mp.edges if e.from_col)]
                if c and c not in sh.headers]
     if missing:
         raise SystemExit(f"[{mp.key}] {sh.name} 缺列：{missing}\n实际列：{sh.headers}")
 
     for i, row in enumerate(sh.rows, start=2):   # 2 = 第一行数据（1 是表头）
-        key = norm(row.get(mp.id_col))
+        if mp.id_from_row:
+            key = f"{sh.name}#{i}"               # 明细账没有业务主键：行号就是它的身份
+        elif mp.id_cols:
+            key = "|".join(norm(row.get(c)) or "" for c in mp.id_cols)   # 复合键
+        else:
+            key = norm(row.get(mp.id_col))
         name = norm(row.get(mp.name_col))
         if not key or not name:
             warns.append(f"{sh.name}#row={i} 主键或名字是空的，跳过")
@@ -278,7 +295,7 @@ def map_sheet(mp: Mapping, sh: Sheet, doc_id: str) -> tuple[list[dict], list[str
 
 def check_coverage(mp: Mapping, sh: Sheet) -> list[str]:
     """哪些列一条规则都没用上——没覆盖就报出来，别静默丢。"""
-    used = {mp.id_col, mp.name_col, mp.owner_col}
+    used = {mp.id_col, mp.name_col, mp.owner_col, *mp.id_cols, *mp.ignore_cols}
     used |= {c for c, _ in mp.value_cols}
     used |= {e.from_col for e in mp.edges}
     used |= {e.target_col for e in mp.edges if e.target_col}
@@ -328,7 +345,7 @@ def main() -> int:
     if a.list:
         for k, m in maps.items():
             try:
-                sh = read_sheet(find_sheet(m, [a.roots]))
+                sh = read_sheet(find_sheet(m, [a.roots]), m.array_key)
                 print(f"  {k:12s} {m.title:14s} {len(sh):4d} 行  {sh.name}")
             except SystemExit as e:
                 print(f"  {k:12s} {m.title:14s} ⚠ {e}")
@@ -345,7 +362,7 @@ def main() -> int:
             raise SystemExit(f"没有这个映射：{k}（有：{list(maps)}）")
         mp = maps[k]
         path = find_sheet(mp, [a.roots])
-        sh = read_sheet(path)
+        sh = read_sheet(path, mp.array_key)
         doc_id = f"x:{sh.name}"
         unused = check_coverage(mp, sh)
         if unused:

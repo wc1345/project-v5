@@ -1,0 +1,73 @@
+{
+  "_说明": "每个文件一条映射：哪些列是主键/名字，哪些摊成属性值（每列自己的谓词），哪些是外键。改这个文件不用改代码。",
+  "_谓词为什么按列给": "所有属性共用一个『状态为』会把频次统计撑虚（950 次里一半是邮箱），归并那步分不出真假。按列给，每个谓词的频次就等于该列非空行数，语义也站得住。",
+  "mappings": [
+    {
+      "key": "员工花名册",
+      "title": "员工花名册",
+      "match": "员工花名册",
+      "root_class": "人员",
+      "id_col": "emp_code",
+      "name_col": "name",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {"col": "email", "rel": "邮箱为"},
+        {"col": "phone", "rel": "电话为"},
+        {"col": "position", "rel": "职位为"},
+        {"col": "salary_grade", "rel": "职级为"},
+        {"col": "hire_date", "rel": "入职于"},
+        {"col": "status", "rel": "状态为"}
+      ],
+      "edges": [
+        {"rel_zh": "属于", "target_class": "组织", "from_col": "dept_code"},
+        {"rel_zh": "属于", "target_class": "组织", "from_col": "team_code"}
+      ],
+      "notes": "dept_code 是编码不是名字，先照实连，部门名靠组织架构图（文本通道）解析"
+    },
+    {
+      "key": "客户清单",
+      "title": "客户清单",
+      "match": "客户清单",
+      "root_class": "组织",
+      "id_col": "cust_code",
+      "name_col": "name",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {"col": "industry", "rel": "行业为"},
+        {"col": "scale", "rel": "规模为"},
+        {"col": "revenue_level", "rel": "营收档为"},
+        {"col": "region", "rel": "位于"},
+        {"col": "source", "rel": "来源渠道是"},
+        {"col": "first_contact", "rel": "首触于"}
+      ],
+      "edges": [],
+      "owner_col": "owner_emp",
+      "notes": "owner_emp 存的是 emp_code 不是人名，这正是跨源对齐要处理的地方"
+    },
+    {
+      "key": "合同清单",
+      "title": "合同清单",
+      "match": "合同清单",
+      "root_class": "合同",
+      "id_col": "cont_code",
+      "name_col": "title",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {"col": "cont_type", "rel": "类型为"},
+        {"col": "template", "rel": "用模板"},
+        {"col": "total_amount", "rel": "金额为"},
+        {"col": "currency", "rel": "币种为"},
+        {"col": "payment_terms", "rel": "账期为"},
+        {"col": "sign_date", "rel": "签署于"},
+        {"col": "effective_date", "rel": "生效于"},
+        {"col": "expiry_date", "rel": "到期于"},
+        {"col": "status", "rel": "状态为"}
+      ],
+      "edges": [
+        {"rel_zh": "签署方", "target_class": "组织", "from_col": "cust_code"}
+      ],
+      "owner_col": "owner_emp",
+      "notes": "「合同」这个类本体里还没有——V4 一进来本体就得长，这是 P10 的活"
+    }
+  ]
+}

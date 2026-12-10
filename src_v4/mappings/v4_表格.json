@@ -1,73 +1,512 @@
 {
-  "_说明": "每个文件一条映射：哪些列是主键/名字，哪些摊成属性值（每列自己的谓词），哪些是外键。改这个文件不用改代码。",
-  "_谓词为什么按列给": "所有属性共用一个『状态为』会把频次统计撑虚（950 次里一半是邮箱），归并那步分不出真假。按列给，每个谓词的频次就等于该列非空行数，语义也站得住。",
+  "_说明": "V4 真数据（data/v4/raw，17 个文件）里 12 份有结构的表。一份文件一条映射；改列名只改这里，不动代码。",
+  "_类名口径": "root_class / target_class 只许用 V3 本体 data/v3/ontology.json 里的 10 个实体类：人员 组织 产品 技术 文档 参数值 口径 指标 流程 事故。表里出现而本体没有的东西（合同、缺陷、资产、迭代、岗位…）先挂到最接近的老类上，类名本身由归并那步去长——这是 P10 的题，不在映射器里发明。",
+  "_谓词口径": "rel 尽量用本体关系类的成员词（负责/载于/发生于/状态为/目标为/位于/含项…），能用就用现成的；用不上就照实写列的含义，留给归并。共用一个『状态为』会把频次统计撑虚，所以按列给。",
   "mappings": [
     {
       "key": "员工花名册",
       "title": "员工花名册",
       "match": "员工花名册",
       "root_class": "人员",
-      "id_col": "emp_code",
-      "name_col": "name",
+      "id_col": "工号",
+      "name_col": "姓名",
       "rel_zh": "属性为",
       "value_cols": [
-        {"col": "email", "rel": "邮箱为"},
-        {"col": "phone", "rel": "电话为"},
-        {"col": "position", "rel": "职位为"},
-        {"col": "salary_grade", "rel": "职级为"},
-        {"col": "hire_date", "rel": "入职于"},
-        {"col": "status", "rel": "状态为"}
+        {
+          "col": "职级",
+          "rel": "职级为"
+        },
+        {
+          "col": "入职日期",
+          "rel": "发生于"
+        },
+        {
+          "col": "状态",
+          "rel": "状态为"
+        },
+        {
+          "col": "工作地点",
+          "rel": "位于"
+        }
       ],
       "edges": [
-        {"rel_zh": "属于", "target_class": "组织", "from_col": "dept_code"},
-        {"rel_zh": "属于", "target_class": "组织", "from_col": "team_code"}
+        {
+          "rel_zh": "属于",
+          "target_class": "组织",
+          "from_col": "部门"
+        },
+        {
+          "rel_zh": "汇报于",
+          "target_class": "人员",
+          "from_col": "直属上级",
+          "as_value": true
+        }
       ],
-      "notes": "dept_code 是编码不是名字，先照实连，部门名靠组织架构图（文本通道）解析"
+      "notes": "86 行，6 个部门。部门列直接是中文部门名，跟组织架构图同名，不用等编码对照表。直属上级写的是人名不是工号，只能按名字连——这一条会落空，是实体解析要接的活。"
     },
     {
       "key": "客户清单",
       "title": "客户清单",
       "match": "客户清单",
       "root_class": "组织",
-      "id_col": "cust_code",
-      "name_col": "name",
+      "id_col": "客户编号",
+      "name_col": "客户名称",
       "rel_zh": "属性为",
       "value_cols": [
-        {"col": "industry", "rel": "行业为"},
-        {"col": "scale", "rel": "规模为"},
-        {"col": "revenue_level", "rel": "营收档为"},
-        {"col": "region", "rel": "位于"},
-        {"col": "source", "rel": "来源渠道是"},
-        {"col": "first_contact", "rel": "首触于"}
+        {
+          "col": "行业",
+          "rel": "行业为"
+        },
+        {
+          "col": "签约日期",
+          "rel": "发生于"
+        },
+        {
+          "col": "状态",
+          "rel": "状态为"
+        },
+        {
+          "col": "文档量",
+          "rel": "文档量为"
+        }
       ],
-      "edges": [],
-      "owner_col": "owner_emp",
-      "notes": "owner_emp 存的是 emp_code 不是人名，这正是跨源对齐要处理的地方"
+      "edges": [
+        {
+          "rel_zh": "负责",
+          "target_class": "人员",
+          "from_col": "主责销售",
+          "as_value": true
+        },
+        {
+          "rel_zh": "负责",
+          "target_class": "人员",
+          "from_col": "客户成功负责人",
+          "as_value": true
+        }
+      ],
+      "notes": "客户是组织（本体定义：公司、客户、部门都算组织）。26 个客户编号是合同/风险/跟进三处外键的唯一来源。"
+    },
+    {
+      "key": "客户风险台账",
+      "title": "客户风险台账",
+      "match": "客户风险台账",
+      "root_class": "事故",
+      "id_col": "risk_id",
+      "name_col": "description",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "risk_type",
+          "rel": "类型为"
+        },
+        {
+          "col": "severity",
+          "rel": "严重度为"
+        },
+        {
+          "col": "found_date",
+          "rel": "发生于"
+        },
+        {
+          "col": "status",
+          "rel": "状态为"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "属于",
+          "target_class": "组织",
+          "from_col": "cust_id"
+        }
+      ],
+      "notes": "英文列名（WorkBuddy 只在这份和缺陷清单用了英文表头），照原样配。cust_name 故意不抽：那是脏写法（恒远制造/恒远/恒远制造集团），要留到对齐时比。",
+      "ignore_cols": [
+        "cust_name"
+      ]
+    },
+    {
+      "key": "跟进记录",
+      "title": "跟进记录",
+      "match": "跟进记录",
+      "root_class": "事故",
+      "id_col": "id",
+      "name_col": "summary",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "date",
+          "rel": "发生于"
+        },
+        {
+          "col": "channel",
+          "rel": "渠道为"
+        },
+        {
+          "col": "next_action",
+          "rel": "下一步为"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "属于",
+          "target_class": "组织",
+          "from_col": "cust"
+        },
+        {
+          "rel_zh": "负责",
+          "target_class": "人员",
+          "from_col": "owner",
+          "as_value": true
+        }
+      ],
+      "notes": "它是跟进记录不是事故，但本体里没有「活动」这类，先挂事故（已发生的事件）。summary 里出现「陈总」这种称呼——脏写法留证。",
+      "ignore_cols": [
+        "cust_name"
+      ]
+    },
+    {
+      "key": "销售漏斗",
+      "title": "销售漏斗",
+      "match": "销售漏斗",
+      "root_class": "组织",
+      "id_col": "name",
+      "name_col": "name",
+      "array_key": "stages",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "count",
+          "rel": "数量为"
+        },
+        {
+          "col": "amount",
+          "rel": "金额为"
+        },
+        {
+          "col": "conversion_rate",
+          "rel": "转化率为"
+        }
+      ],
+      "notes": "顶层是对象、记录在 stages 下，所以配 array_key。没有客户粒度，只出「阶段→数」这类聚合事实。"
+    },
+    {
+      "key": "Sprint规划",
+      "title": "Sprint规划",
+      "match": "Sprint规划",
+      "root_class": "流程",
+      "id_col": "Sprint",
+      "name_col": "Sprint",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "起止日期",
+          "rel": "期间为"
+        },
+        {
+          "col": "目标",
+          "rel": "目标为"
+        },
+        {
+          "col": "主要事项",
+          "rel": "含项"
+        },
+        {
+          "col": "状态",
+          "rel": "状态为"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "属于",
+          "target_class": "组织",
+          "from_col": "团队"
+        }
+      ],
+      "notes": "Sprint 是一段时间的计划，挂流程。团队列是部门名，跟花名册同名能连。主要事项是长句，用「含项」（本体 CONTAINS 的成员词）。"
+    },
+    {
+      "key": "缺陷清单",
+      "title": "缺陷清单",
+      "match": "缺陷清单",
+      "root_class": "事故",
+      "id_col": "bug_id",
+      "name_col": "title",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "severity",
+          "rel": "严重度为"
+        },
+        {
+          "col": "status",
+          "rel": "状态为"
+        },
+        {
+          "col": "found_date",
+          "rel": "发生于"
+        },
+        {
+          "col": "fixed_date",
+          "rel": "修复于"
+        },
+        {
+          "col": "target_version",
+          "rel": "目标版本为"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "属于产品",
+          "target_class": "产品",
+          "from_col": "product",
+          "as_value": true
+        },
+        {
+          "rel_zh": "属于",
+          "target_class": "组织",
+          "from_col": "dept"
+        },
+        {
+          "rel_zh": "负责",
+          "target_class": "人员",
+          "from_col": "owner",
+          "as_value": true
+        }
+      ],
+      "notes": "71 条，10-22 那条（BUG-0047 前缀缓存没上限→OOM）在这里，对应 commit 10-23 加 LRU 上限。product 列写的是「稳流/知栈」，跟合同的 SteadyServe/KnowHub 是同一批产品的不同写法。"
     },
     {
       "key": "合同清单",
       "title": "合同清单",
       "match": "合同清单",
-      "root_class": "合同",
-      "id_col": "cont_code",
-      "name_col": "title",
+      "root_class": "文档",
+      "id_col": "合同号",
+      "name_col": "合同号",
       "rel_zh": "属性为",
       "value_cols": [
-        {"col": "cont_type", "rel": "类型为"},
-        {"col": "template", "rel": "用模板"},
-        {"col": "total_amount", "rel": "金额为"},
-        {"col": "currency", "rel": "币种为"},
-        {"col": "payment_terms", "rel": "账期为"},
-        {"col": "sign_date", "rel": "签署于"},
-        {"col": "effective_date", "rel": "生效于"},
-        {"col": "expiry_date", "rel": "到期于"},
-        {"col": "status", "rel": "状态为"}
+        {
+          "col": "版本",
+          "rel": "版本为"
+        },
+        {
+          "col": "合同金额(万元)",
+          "rel": "金额为"
+        },
+        {
+          "col": "SLA",
+          "rel": "承诺为"
+        },
+        {
+          "col": "开始日期",
+          "rel": "发生于"
+        },
+        {
+          "col": "结束日期",
+          "rel": "到期于"
+        },
+        {
+          "col": "状态",
+          "rel": "状态为"
+        }
       ],
       "edges": [
-        {"rel_zh": "签署方", "target_class": "组织", "from_col": "cust_code"}
+        {
+          "rel_zh": "签署方",
+          "target_class": "组织",
+          "from_col": "客户编号"
+        },
+        {
+          "rel_zh": "签署人",
+          "target_class": "人员",
+          "from_col": "签署人",
+          "as_value": true
+        },
+        {
+          "rel_zh": "属于产品",
+          "target_class": "产品",
+          "from_col": "产品",
+          "as_value": true
+        }
       ],
-      "owner_col": "owner_emp",
-      "notes": "「合同」这个类本体里还没有——V4 一进来本体就得长，这是 P10 的活"
+      "notes": "合同号是 CT-2026-xxx，本体里没有「合同」这个类，挂文档（承载约定与金额的清单）。SLA 用「承诺为」——本体 MEASURES 的成员词。客户名称列不抽，脏写法留证。",
+      "ignore_cols": [
+        "客户名称"
+      ]
+    },
+    {
+      "key": "月度营收",
+      "title": "月度营收",
+      "match": "月度营收",
+      "root_class": "参数值",
+      "id_col": "",
+      "id_cols": [
+        "月份",
+        "产品线"
+      ],
+      "name_col": "产品线",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "合同收入(万元)",
+          "rel": "合同收入为"
+        },
+        {
+          "col": "确认收入(万元)",
+          "rel": "确认收入为"
+        },
+        {
+          "col": "毛利(万元)",
+          "rel": "毛利为"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "属于产品",
+          "target_class": "产品",
+          "from_col": "产品线",
+          "as_value": true
+        },
+        {
+          "rel_zh": "期间为",
+          "target_class": "参数值",
+          "from_col": "月份",
+          "as_value": true
+        }
+      ],
+      "notes": "一个月两行（两条产品线），单列做主键会撞，配复合键 月份+产品线。收入是数，主体挂参数值。"
+    },
+    {
+      "key": "资产盘点",
+      "title": "资产盘点",
+      "match": "资产盘点",
+      "root_class": "技术",
+      "id_col": "资产编号",
+      "name_col": "名称",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "类别",
+          "rel": "类别为"
+        },
+        {
+          "col": "数量",
+          "rel": "数量为"
+        },
+        {
+          "col": "购置日期",
+          "rel": "发生于"
+        },
+        {
+          "col": "存放地点",
+          "rel": "位于"
+        },
+        {
+          "col": "状态",
+          "rel": "状态为"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "使用人",
+          "target_class": "人员",
+          "from_col": "使用人",
+          "as_value": true
+        }
+      ],
+      "notes": "GPU 服务器、存储节点这类硬件挂技术（本体：技术组件与部署形态）。使用人是人名，按名字连。"
+    },
+    {
+      "key": "GPU账单",
+      "title": "GPU账单",
+      "match": "GPU账单",
+      "root_class": "参数值",
+      "id_col": "",
+      "id_from_row": true,
+      "name_col": "用途",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "日期",
+          "rel": "发生于"
+        },
+        {
+          "col": "资源类型",
+          "rel": "资源类型为"
+        },
+        {
+          "col": "卡数",
+          "rel": "卡数为"
+        },
+        {
+          "col": "时长(小时)",
+          "rel": "时长为"
+        },
+        {
+          "col": "单价(元/卡时)",
+          "rel": "单价为"
+        },
+        {
+          "col": "金额(元)",
+          "rel": "金额为"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "使用卡型",
+          "target_class": "技术",
+          "from_col": "卡型",
+          "as_value": true
+        }
+      ],
+      "notes": "80 行明细账，没有业务主键，用行号当身份（可复现：同一文件同一行永远同一个 id）。这是「钱」那条题的唯一来源。"
+    },
+    {
+      "key": "招聘计划",
+      "title": "招聘计划",
+      "match": "招聘计划",
+      "root_class": "组织",
+      "id_col": "jd_id",
+      "name_col": "title",
+      "array_key": "positions",
+      "rel_zh": "属性为",
+      "value_cols": [
+        {
+          "col": "headcount",
+          "rel": "人数为"
+        },
+        {
+          "col": "level",
+          "rel": "职级为"
+        },
+        {
+          "col": "status",
+          "rel": "状态为"
+        },
+        {
+          "col": "opened_at",
+          "rel": "发生于"
+        }
+      ],
+      "edges": [
+        {
+          "rel_zh": "属于",
+          "target_class": "组织",
+          "from_col": "dept"
+        },
+        {
+          "rel_zh": "负责",
+          "target_class": "人员",
+          "from_col": "owner",
+          "as_value": true
+        },
+        {
+          "rel_zh": "载于",
+          "target_class": "文档",
+          "from_col": "jd_doc",
+          "as_value": true
+        }
+      ],
+      "notes": "岗位挂组织（本体：组织含岗位）。headcount 用「人数为」——MEASURES 的成员词。jd_doc 指向文档名，文本通道里有同名文件时能连上。"
     }
   ]
 }
