@@ -101,11 +101,41 @@ def _literal(cur, table: str, anc: list[str], cap: int = ANCHOR_CAP) -> list[dic
     return list(got.values())
 
 
-def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True):
+def need_rerank(coarse: list[dict], gap: float = 0.05) -> bool:
+    """粗排第一名够不够突出，够就不必花那几秒精排。
+
+    12-10 在 18 题上量的：按「第 1 名与第 2 名的余弦相对差」切开，
+    ≥5% 的 9 题粗排全对，<5% 的 7 题里含全部 2 个错题。所以 5% 是干净的界。
+
+    两个坑：
+    - **不能拿 RRF 分做判据**。RRF 是名次算出来的，第 1 名永远比第 2 名高
+      1.6%，跟两块真实差多少无关（15 道题测出来全是 1.6%）。
+    - **`lit` 进来的块 cos 是 0**（它压根不在向量 top10 里），那是假象。
+      字面精确命中是最强的信号，直接放行。
+    """
+    if not coarse:
+        return False
+    top = coarse[0]
+    if top.get("how") in ("lit", "lit+vec"):
+        return False
+    s1 = top.get("cos") or 0.0
+    s2 = (coarse[1].get("cos") or 0.0) if len(coarse) > 1 else 0.0
+    if s2 <= 0:
+        return False
+    return (s1 - s2) / s1 < gap
+
+
+def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True,
+           rerank: bool | str = False, coarse: int | None = None):
     """返回 [{doc_id, chunk_id, section, text, score, how}]。
 
-    score 是 RRF 分（不是余弦，跨查询不可比）；`how` 标这块是怎么进来的：
-    lit+vec 两路都中 / lit 只有字面 / vec 只有向量。
+    score 是 RRF 分（不是余弦，跨查询不可比，也不能当置信度）；`how` 标这块
+    是怎么进来的：lit+vec 两路都中 / lit 只有字面 / vec 只有向量。
+
+    rerank:
+      False  只粗排
+      True   一定精排（先取 coarse 条，默认 10）
+      "auto" 按需——粗排第一名够突出就直接给，不够才精排
     """
     import psycopg2
     from vec_search import embed_query
@@ -114,6 +144,8 @@ def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True):
     if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
         raise ValueError(f"表名不合法：{table!r}")
 
+    want_rr = rerank is True or rerank == "auto"
+    limit = coarse if coarse is not None else (10 if want_rr else k)
     anc = anchors(q) if hybrid else []
     vec = embed_query(q)
     conn = psycopg2.connect(dbname=DB, user="postgres")
@@ -122,7 +154,7 @@ def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True):
         cur.execute(
             f"SELECT doc_id, chunk_id, section, text, 1 - (vec <=> %s::vector) AS score "
             f"FROM {table} ORDER BY vec <=> %s::vector LIMIT %s",
-            (vec, vec, max(k * 2, 10)))
+            (vec, vec, max(limit, 10)))
         vrows = cur.fetchall()
         lit = _literal(cur, table, anc) if anc else []
 
@@ -142,12 +174,26 @@ def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True):
             f["rrf"] += LIT_W / (RRF_K + 1)
             f["how"] = "lit+vec" if f["how"] == "vec" else "lit"
 
-        out = sorted(fused.values(), key=lambda x: (-x["rrf"], -(x["cos"] or 0)))[:k]
+        out = sorted(fused.values(), key=lambda x: (-x["rrf"], -(x["cos"] or 0)))[:limit]
         for o in out:
             o["score"] = round(o.pop("rrf"), 5)
             if o["cos"] is None:
                 o["cos"] = 0.0
-        return out
+        if rerank == "auto":
+            if need_rerank(out):
+                from rerank import rerank as _rerank
+                res = _rerank(q, out, top_k=k)
+                for h in res:
+                    h["rr"] = True
+                return res
+            return out[:k]          # 粗排够突出，直接给，一次模型不调
+        if rerank is True:
+            from rerank import rerank as _rerank
+            res = _rerank(q, out, top_k=k)
+            for h in res:
+                h["rr"] = True
+            return res
+        return out[:k]
     finally:
         conn.close()
 

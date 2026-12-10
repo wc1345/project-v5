@@ -29,17 +29,25 @@ TABLE = os.environ.get("VEC_TABLE", "v4_chunks")
 
 
 def main() -> int:
-    k = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+    argv = [a for a in sys.argv[1:] if not a.startswith("--")]
+    rr_mode = "auto" if "--auto" in sys.argv else ("on" if "--rerank" in sys.argv else "off")
+    k = int(argv[0]) if argv and argv[0].isdigit() else 5
     qs = [json.loads(l) for l in open(EVAL, encoding="utf-8") if l.strip()]
     print(f"{len(qs)} 道题，表 {TABLE}，取前 {k}\n")
 
     by_mode: dict[str, list] = {}
     mrr_all = 0.0
+    cost = 0.0
+    rr_n = 0
     hit = {1: 0, 3: 0, 5: 0}
     rows = []
 
     for i, q in enumerate(qs, 1):
-        hits = vec_search.search(q["q"], k=max(k, 5), table=TABLE)
+        import time as _t; _t0=_t.time()
+        hits = vec_search.search(q["q"], k=max(k, 5), table=TABLE,
+                                 rerank={"off": False, "on": True}.get(rr_mode, rr_mode))
+        cost += _t.time()-_t0
+        if hits and hits[0].get("rr"): rr_n += 1
         docs = [h["doc_id"] for h in hits]
         rank = next((j for j, d in enumerate(docs, 1) if d == q["doc"]), None)
         r = 1.0 / rank if rank else 0.0
@@ -62,6 +70,7 @@ def main() -> int:
           f"hit@3 {hit[3]}/{n} = {hit[3]/n:.1%}　"
           f"hit@5 {hit[5]}/{n} = {hit[5]/n:.1%}　"
           f"MRR {mrr_all/n:.3f}")
+    print(f"\n总耗时 {cost:.1f}s（平均 {cost/n:.2f}s/题）｜精排触发 {rr_n}/{n} 题")
     print("\n按问法拆：")
     for mode, rs in by_mode.items():
         print(f"  {mode}　{len(rs)} 题　MRR {sum(rs)/len(rs):.3f}　"
