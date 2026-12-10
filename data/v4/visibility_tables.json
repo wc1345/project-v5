@@ -1,0 +1,63 @@
+{
+  "客户清单_2026H2.xlsx": [
+    "exec",
+    "dept:销售",
+    "dept:客户成功"
+  ],
+  "客户风险台账.csv": [
+    "exec",
+    "dept:客户成功",
+    "dept:销售"
+  ],
+  "跟进记录_2026Q4.json": [
+    "exec",
+    "dept:客户成功",
+    "dept:销售"
+  ],
+  "Sprint规划_2026Q4.xlsx": [
+    "exec",
+    "dept:研发",
+    "dept:SRE",
+    "dept:客户成功"
+  ],
+  "缺陷清单_2026Q4.csv": [
+    "exec",
+    "dept:研发",
+    "dept:SRE"
+  ],
+  "合同清单_2026H2.xlsx": [
+    "exec",
+    "dept:销售"
+  ],
+  "销售漏斗_2026Q4.json": [
+    "exec",
+    "dept:销售"
+  ],
+  "员工花名册_2026-12.xlsx": [
+    "all"
+  ],
+  "招聘计划_2026Q4.json": [
+    "exec",
+    "dept:研发",
+    "dept:SRE",
+    "dept:客户成功"
+  ],
+  "组织架构_2026-12.mermaid": [
+    "all"
+  ],
+  "GPU账单_2026-11.csv": [
+    "exec",
+    "dept:财务",
+    "dept:SRE"
+  ],
+  "月度营收_2026.xlsx": [
+    "exec",
+    "dept:财务"
+  ],
+  "资产盘点_2026-12.xlsx": [
+    "all"
+  ],
+  "架构图_v3.mermaid": [
+    "all"
+  ]
+}
