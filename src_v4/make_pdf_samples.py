@@ -66,12 +66,23 @@ def main() -> int:
     scan_doc.save(scan_pdf)
     scan_doc.close()
 
-    for pth in (text_pdf, scan_pdf):
+    # ③ 混合：一份文件里第 1 页有文字层、第 2 页是图。
+    # 按整份平均会判错（有字那页或图那页必丢一边），所以必须按页判。
+    mix = pymupdf.open()
+    p1 = mix.new_page()
+    p1.insert_textbox(pymupdf.Rect(60, 60, 540, 780), PAGE, fontsize=11,
+                      fontname="china-s", lineheight=1.5)
+    p2 = mix.new_page(width=pix.width * 72 / 150, height=pix.height * 72 / 150)
+    p2.insert_image(p2.rect, stream=img)
+    mix_pdf = os.path.join(OUT, "mixed_pages.pdf")
+    mix.save(mix_pdf)
+    mix.close()
+
+    for pth in (text_pdf, scan_pdf, mix_pdf):
         print(f"  {os.path.basename(pth):16s} {os.path.getsize(pth):>7d} 字节")
     print(f"\n写好了，放在 {OUT}")
-    print("（_samples 不是 raw，别把这两个混进真数据）")
+    print("（_samples 不是 raw，别把这三个混进真数据）")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

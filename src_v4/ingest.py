@@ -169,19 +169,29 @@ def probe_pdf(path: str) -> Item:
     except Exception as e:                      # noqa: BLE001
         return Item(path, os.path.basename(path), ".pdf", "unknown", "reject", f"打不开：{e}")
     pages = len(doc)
-    chars = 0
+    per_page_chars = []
     imgs = 0
     for page in doc:
-        chars += len(page.get_text("text").strip())
+        per_page_chars.append(len(page.get_text("text").strip()))
         imgs += len(page.get_images(full=True))
     doc.close()
+    chars = sum(per_page_chars)
     per = chars / pages if pages else 0
-    detail = {"pages": pages, "chars": chars, "chars_per_page": round(per, 1), "images": imgs}
-    if per >= PDF_CHARS_PER_PAGE:
+    # 逐页判，不按整份平均：一份 PDF 里可以有「前两页是图、后面是文字」，
+    # 平均下来会把它判成一种，另一部分就静默丢了（12-10 发现的坑）。
+    empty = [i + 1 for i, n in enumerate(per_page_chars) if n < PDF_CHARS_PER_PAGE]
+    detail = {"pages": pages, "chars": chars, "chars_per_page": round(per, 1),
+              "images": imgs, "pages_without_text": empty,
+              "per_page_chars": per_page_chars[:60]}
+    if not empty:
         return Item(path, os.path.basename(path), ".pdf", "pdf_text", "extract",
                     f"有文字层：{pages} 页 / {chars} 字（{per:.0f} 字每页）", detail=detail)
-    return Item(path, os.path.basename(path), ".pdf", "pdf_scan", "ocr",
-                f"没有文字层：{pages} 页只有 {chars} 字，图上 {imgs} 张 → 要 OCR", detail=detail)
+    if len(empty) == pages:
+        return Item(path, os.path.basename(path), ".pdf", "pdf_scan", "ocr",
+                    f"没有文字层：{pages} 页只有 {chars} 字，图上 {imgs} 张 → 要 OCR", detail=detail)
+    return Item(path, os.path.basename(path), ".pdf", "pdf_mixed", "extract+ocr",
+                f"混合：{pages} 页里第 {empty} 页没有文字层，其余有 → 有字的抽、没字的等 OCR",
+                detail=detail)
 
 
 def classify(path: str, mappings: list[tuple[str, str]]) -> Item:
@@ -239,7 +249,7 @@ def report(items: list[Item], root: str) -> int:
     print(f"扫了 {root}")
     print(f"共 {len(items)} 个文件\n")
 
-    order = ["table", "text", "log", "pdf_text", "pdf_scan", "image", "unknown"]
+    order = ["table", "text", "log", "pdf_text", "pdf_mixed", "pdf_scan", "image", "unknown"]
     by: dict[str, list[Item]] = {}
     for it in items:
         by.setdefault(it.kind, []).append(it)
@@ -268,7 +278,7 @@ def report(items: list[Item], root: str) -> int:
         print(f"\n⚠ {len(bad)} 个文件认不出，没有硬塞进任何通道：")
         for i in bad:
             print(f"    {i.name}  {i.why}")
-    scan_ = by.get("pdf_scan", []) + by.get("image", [])
+    scan_ = by.get("pdf_scan", []) + by.get("image", [])         + [i for i in by.get("pdf_mixed", []) if i.detail.get("pages_without_text")]
     if scan_:
         print(f"\n⚠ {len(scan_)} 个要 OCR（本轮只报，不吃）：")
         for i in scan_:
@@ -277,9 +287,9 @@ def report(items: list[Item], root: str) -> int:
 
 
 def extract_pdf_text(path: str) -> tuple[str, dict]:
-    """把有文字层的 PDF 抽成纯文本。表格单独数一下有几张。
+    """把 PDF 里有文字的那几页抽成纯文本。没文字的页报出来，不装作抽到了。
 
-    用 pdfplumber 而不是 pymupdf 抽正文：它的版面分析更细，表格能拆出来。
+    用 pdfplumber 抽正文：版面分析比 pymupdf 细，表格能拆出来。
     但表格只报数、不改形状——「PDF 里的表」是另一道题，先不在这里解决。
     """
     try:
@@ -288,21 +298,24 @@ def extract_pdf_text(path: str) -> tuple[str, dict]:
         raise SystemExit("没有 pdfplumber：pip install pdfplumber")
     out = []
     tables = 0
+    empty_pages = []
     with pdfplumber.open(path) as pdf:
         for i, page in enumerate(pdf.pages, start=1):
             t = page.extract_text() or ""
+            if not t.strip():
+                empty_pages.append(i)      # 这一页是图，抽不到字——要说出来
             out.append(t)
             try:
                 tables += len(page.extract_tables())
             except Exception:        # noqa: BLE001 —— 抽表失败不该连累正文
                 pass
-    return "\n\n".join(s for s in out if s.strip()), {"tables": tables}
+    return "\n\n".join(s for s in out if s.strip()), {"tables": tables, "empty_pages": empty_pages}
 
 
 def run_extract_pdf(items: list[Item], dest: str) -> int:
     """pdf_text → data/v4/text/*.txt，之后跟 md 一样进切块和抽取。"""
     import re
-    targets = [i for i in items if i.kind == "pdf_text"]
+    targets = [i for i in items if i.kind in ("pdf_text", "pdf_mixed")]
     if not targets:
         print("没有 pdf_text 类的文件，不用抽。")
         return 0
@@ -323,8 +336,12 @@ def run_extract_pdf(items: list[Item], dest: str) -> int:
         dst = os.path.join(dest, stem + ".txt")
         with open(dst, "w", encoding="utf-8") as f:
             f.write(text)
-        print(f"  ✓ {it.name} → {os.path.basename(dst)}  {len(text)} 字"
-              + (f"，{info['tables']} 张表（只记数，不改形状）" if info["tables"] else ""))
+        note = ""
+        if info["tables"]:
+            note += f"，{info['tables']} 张表（只记数，不改形状）"
+        if info["empty_pages"]:
+            note += f"，第 {info['empty_pages']} 页没有文字层（要 OCR，这批没吃）"
+        print(f"  ✓ {it.name} → {os.path.basename(dst)}  {len(text)} 字{note}")
         ok += 1
     print(f"\n抽了 {ok}/{len(targets)} 份 → {dest}")
     return 0 if ok == len(targets) else 1
