@@ -53,6 +53,7 @@ ONTOLOGY = V4 / "ontology_v4.json"
 TRIPLES_V1 = V4 / "triples_v1_v4.jsonl"
 REGISTRY = V4 / "en_registry_v4.json"
 OCR_REPORT = V4 / "ocr_report.json"
+VECS = V4 / "v4_vecs.npz"
 
 
 # ────────────────────────── 账本 ──────────────────────────
@@ -260,8 +261,12 @@ def main() -> int:
     print(f"\n[抽取] 共 {len(all_chunks)} 块，已抽过 {len(done & set(all_chunks))} 块，"
           f"这次要抽 {len(todo)} 块")
     if todo:
-        rc = run("src_v3/extract_free.py", "--chunks", str(CHUNKS),
-                 "--out", str(TRIPLES_TEXT), "--resume", "--workers", str(a.workers))
+        # --force 时不传 --resume：.done 里记着「这块抽过」，传了就会被全部拦掉，
+        # 看起来重跑了，其实一条没抽（12-10 --force 真撞过，抽取秒退）。
+        ex_args = ["--chunks", str(CHUNKS), "--out", str(TRIPLES_TEXT)]
+        if not a.force:
+            ex_args.append("--resume")
+        rc = run("src_v3/extract_free.py", *ex_args, "--workers", str(a.workers))
         if rc != 0:
             return 1
         # 抽过的块记进账本。**抽 0 条的也要记**——不然下次 --resume 会把它当没跑过，
@@ -273,6 +278,15 @@ def main() -> int:
     # ⑦ 合并（全量，1 秒）
     if run("src_v4/merge.py", "--out", str(TRIPLES_ALL)) != 0:
         return 1
+
+    # ⑦' 向量入库：切块完成就能入，跟归并无关（99 块 7 秒，不值得做增量）
+    if todo or a.force:
+        print(f"\n[向量] 编码 {len(all_chunks)} 块 → pgvector 表 v4_chunks")
+        if run("src_v3/vec_build.py", "--chunks", str(CHUNKS), "--out", str(VECS),
+               "--table", "v4_chunks", "--visibility-default", "all") != 0:
+            return 1
+    else:
+        print("\n[向量] 没有新块，跳过")
 
     # ⑧ 归并：关系名集合变了才花钱
     now_rels = rel_names(TRIPLES_ALL)

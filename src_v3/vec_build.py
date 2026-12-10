@@ -13,6 +13,7 @@
 """
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -40,8 +41,10 @@ def encode_all(texts):
     from transformers import AutoModel, AutoTokenizer
 
     t0 = time.time()
-    tok = AutoTokenizer.from_pretrained(MODEL)
-    model = AutoModel.from_pretrained(MODEL)
+    # local_files_only：缓存里已有模型，联网只是查有没有新版本。
+    # 没网的时候这一查会卡到超时（12-10 检索那边就这么卡死的），入库不该依赖网络。
+    tok = AutoTokenizer.from_pretrained(MODEL, local_files_only=True)
+    model = AutoModel.from_pretrained(MODEL, local_files_only=True)
     model.eval()
     print(f"模型加载 {time.time()-t0:.1f}s", flush=True)
 
@@ -70,18 +73,36 @@ def main():
     limit = int(args[args.index("--limit") + 1]) if "--limit" in args else None
     from_cache = "--from-cache" in args
 
-    rows = [json.loads(l) for l in open(SRC, encoding="utf-8") if l.strip()]
+    def opt(name, default):
+        return args[args.index(name) + 1] if name in args else default
+
+    src = Path(opt("--chunks", str(SRC)))
+    vecfile = Path(opt("--out", str(VECFILE)))
+    table = opt("--table", "v3_chunks")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
+        print(f"表名不合法：{table!r}")
+        return 1
+    # V4 没有可见性标注（那是 V3 的六层体系，V4 这批数据没带）。
+    # V3 的规矩是「没标就默认封闭」，照搬会让 V4 检索永远返回空，
+    # 所以给一个显式开关，用 all 时必须自己知道自己在干什么。
+    vis_default = opt("--visibility-default", "closed")
+    if vis_default not in ("all", "closed"):
+        print(f"--visibility-default 只能是 all 或 closed，收到 {vis_default!r}")
+        return 1
+
+    rows = [json.loads(l) for l in open(src, encoding="utf-8") if l.strip()]
     if limit:
         rows = rows[:limit]
-    print(f"块 {len(rows)} 条", flush=True)
+    print(f"块 {len(rows)} 条（{src}）", flush=True)
 
     if from_cache:
-        vecs = np.load(VECFILE)["vecs"]
+        vecs = np.load(vecfile)["vecs"]
         print("从缓存读向量", vecs.shape, flush=True)
     else:
         vecs = encode_all([r["text"] for r in rows])
-        np.savez_compressed(VECFILE, vecs=vecs)
-        print(f"向量 {vecs.shape}，写到 {VECFILE}", flush=True)
+        vecfile.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(vecfile, vecs=vecs)
+        print(f"向量 {vecs.shape}，写到 {vecfile}", flush=True)
 
     import psycopg2
     conn = psycopg2.connect(dbname=DB, user="postgres")
@@ -90,23 +111,22 @@ def main():
     # 不再 DROP：一 DROP 可见性列就没了（12-09 之前是重建表，管线一跑就把
     # apply_visibility 的成果冲掉）。改成建表 IF NOT EXISTS + 按 chunk_id upsert。
     # 可见性在**入库这一步**顺手算，跟 P10 增量是同一件事。
-    cur.execute("""CREATE TABLE IF NOT EXISTS v3_chunks (
+    cur.execute(f"""CREATE TABLE IF NOT EXISTS {table} (
         id serial PRIMARY KEY, doc_id text, chunk_id text, owner text, updated text,
         section text, text text, vec vector(1024), visibility text[])""")
-    cur.execute("ALTER TABLE v3_chunks ADD COLUMN IF NOT EXISTS visibility text[]")
+    cur.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS visibility text[]")
     # upsert 要求有唯一键；放循环前面建，否则第一次跑就卡在 ON CONFLICT
     try:
-        cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS v3_chunks_cid ON v3_chunks (chunk_id)")
+        cur.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_cid ON {table} (chunk_id)")
     except Exception as e:
         print(f"⚠ 建唯一索引失败（可能有重复 chunk_id），改走先删后插：{type(e).__name__}", flush=True)
         conn.rollback()
-        cur.execute("ALTER TABLE v3_chunks ADD COLUMN IF NOT EXISTS visibility text[]")
-        cur.execute("DELETE FROM v3_chunks WHERE chunk_id IN %s",
+        cur.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS visibility text[]")
+        cur.execute(f"DELETE FROM {table} WHERE chunk_id IN %s",
                     (tuple(r.get("chunk_id", "") for r in rows),))
     conn.commit()
 
     try:
-        from pathlib import Path as _P
         import json as _json
         vis = _json.loads((ROOT / "data" / "company" / "visibility.json").read_text(encoding="utf-8"))
         vis = {k: v for k, v in vis.items() if not k.startswith("_")}
@@ -117,9 +137,12 @@ def main():
         tags = vis.get(r["docId"])
         if tags is None:
             missing_vis += 1
-            tags = []                      # 默认封闭：新文档没标就不给看，不是默认公开
+            # V3 的规矩是「没标就默认封闭」：新文档没标就不给看，不是默认公开。
+            # V4 这批数据根本没带可见性，照搬会让检索永远返回空，所以那一版
+            # 用 --visibility-default all 显式开门，跑完会打一行警告。
+            tags = ["all"] if vis_default == "all" else []
         cur.execute(
-            "INSERT INTO v3_chunks (doc_id, chunk_id, owner, updated, section, text, vec, visibility)"
+            f"INSERT INTO {table} (doc_id, chunk_id, owner, updated, section, text, vec, visibility)"
             " VALUES (%s,%s,%s,%s,%s,%s,%s,%s)"
             " ON CONFLICT (chunk_id) DO UPDATE SET"
             "   doc_id=EXCLUDED.doc_id, owner=EXCLUDED.owner, updated=EXCLUDED.updated,"
@@ -129,12 +152,13 @@ def main():
              r.get("section", ""), r["text"], v.tolist(), tags))
     # 文档删掉之后残留的块：这一版没有，下一版有；先只报数，不删
     conn.commit()
-    cur.execute("CREATE INDEX IF NOT EXISTS v3_chunks_vec ON v3_chunks USING hnsw (vec vector_cosine_ops)")
-    cur.execute("SELECT count(*) FROM v3_chunks")
+    cur.execute(f"CREATE INDEX IF NOT EXISTS {table}_vec ON {table} USING hnsw (vec vector_cosine_ops)")
+    cur.execute(f"SELECT count(*) FROM {table}")
     n = cur.fetchone()[0]
     print(f"入库完成：{n} 条（本次 {len(rows)} 块）", flush=True)
     if missing_vis:
-        print(f"⚠ {missing_vis} 块所属文档没有可见性标注，按默认封闭（[]）入库", flush=True)
+        mode = "全开（['all']）" if vis_default == "all" else "封闭（[]）"
+        print(f"⚠ {missing_vis} 块所属文档没有可见性标注，按 {mode} 入库", flush=True)
     conn.close()
 
 

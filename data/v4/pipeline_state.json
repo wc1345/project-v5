@@ -391,5 +391,26 @@
     "首单商用",
     "验收"
   ],
-  "runs": []
+  "runs": [
+    {
+      "at": "2026-12-10 14:13:21",
+      "added": [],
+      "changed": [],
+      "removed": [],
+      "chunks_new": 0,
+      "rels_new": 0,
+      "induce": false,
+      "accept": false
+    },
+    {
+      "at": "2026-12-10 14:46:58",
+      "added": [],
+      "changed": [],
+      "removed": [],
+      "chunks_new": 99,
+      "rels_new": 0,
+      "induce": true,
+      "accept": false
+    }
+  ]
 }

@@ -6,12 +6,14 @@
   E:/docling-venv/Scripts/python.exe src_v3/vec_search.py "首 token 的 SLA 是多少"
 """
 import os
+import re
 import sys
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ROOT = Path(__file__).resolve().parent.parent
 DB = os.environ.get("UL_DB", "selfnotes")
+TABLE = os.environ.get("VEC_TABLE", "v3_chunks")
 MODEL = "BAAI/bge-m3"
 
 _ENC = None
@@ -22,8 +24,10 @@ def _encoder():
     if _ENC is None:
         import torch
         from transformers import AutoModel, AutoTokenizer
-        tok = AutoTokenizer.from_pretrained(MODEL)
-        model = AutoModel.from_pretrained(MODEL)
+        # local_files_only：模型已经在本地缓存里（4.3G），联网只是去问有没有新版本。
+        # 不问也能用，问了在没网的时候就卡到超时——12-10 检索就是这么卡死的。
+        tok = AutoTokenizer.from_pretrained(MODEL, local_files_only=True)
+        model = AutoModel.from_pretrained(MODEL, local_files_only=True)
         model.eval()
         _ENC = (tok, model, torch)
     return _ENC
@@ -38,16 +42,23 @@ def embed_query(q: str):
     return v[0].tolist()
 
 
-def search(q: str, k: int = 5):
-    """返回 [{doc_id, chunk_id, section, text, score}]，score 是余弦相似度（1 - 距离）。"""
+def search(q: str, k: int = 5, table: str | None = None):
+    """返回 [{doc_id, chunk_id, section, text, score}]，score 是余弦相似度（1 - 距离）。
+
+    表名默认 v3_chunks（V3 的行），V4 传 v4_chunks。表名进 SQL 只能拼字符串，
+    所以先用正则挡一道，不接受带空格引号的写法。
+    """
     import psycopg2
+    table = table or TABLE
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
+        raise ValueError(f"表名不合法：{table!r}")
     vec = embed_query(q)
     conn = psycopg2.connect(dbname=DB, user="postgres")
     try:
         cur = conn.cursor()
         cur.execute(
-            "SELECT doc_id, chunk_id, section, text, 1 - (vec <=> %s::vector) AS score "
-            "FROM v3_chunks ORDER BY vec <=> %s::vector LIMIT %s",
+            f"SELECT doc_id, chunk_id, section, text, 1 - (vec <=> %s::vector) AS score "
+            f"FROM {table} ORDER BY vec <=> %s::vector LIMIT %s",
             (vec, vec, k),
         )
         return [{"doc_id": r[0], "chunk_id": r[1], "section": r[2], "text": r[3],
@@ -66,7 +77,14 @@ def format_hits(hits, max_chars: int = 600):
 
 
 if __name__ == "__main__":
-    q = " ".join(sys.argv[1:]) or "首 token 的 SLA 是多少"
-    for h in search(q, k=5):
+    argv = sys.argv[1:]
+    tb = None
+    if "--table" in argv:
+        i = argv.index("--table")
+        tb = argv[i + 1]
+        del argv[i:i + 2]
+    q = " ".join(argv) or "首 token 的 SLA 是多少"
+    print(f"（表 {tb or TABLE}）")
+    for h in search(q, k=5, table=tb):
         print(f"{h['score']:.3f}  {h['doc_id']} · {h['section']}")
         print("   ", (h["text"] or "")[:160].replace("\n", " "))
