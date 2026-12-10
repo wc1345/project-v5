@@ -10,15 +10,21 @@
 身份为什么不在工具签名里
 ------------------------
 放进签名等于让模型自己填。它填个「陈屿」，就看见了合同金额和毛利。
-这里用启动参数定：`--role 陈屿`。这个实例只代表陈屿一个人，
-工具里没有 role 参数，模型想换也换不了。
+所以身份走**请求头** `X-Role`：模型能填工具参数，填不了 header。
 
-这是 demo 的做法。将来接真登录，换成从 token 认，工具层不用动。
+一个服务管所有角色，不是一角色一实例。一实例一份 2.29 GB 模型，
+四个角色就是九 GB 内存——那不算隔离，那叫把机器吃光。
+
+没带 header 时按启动参数 `--role` 算，并在返回的自述里写明这次是默认身份，
+免得「忘了带」和「带错了」长得一样。
+
+这是 demo 的做法。将来接真登录，header 换成 token，工具层不用动。
 
 用法
 ----
-  python -m src_v4.mcp_server --role 陈屿 --port 8765
-  （或者双击 run_mcp.bat）
+  python -m src_v4.mcp_server                  # 默认身份 陈屿，端口 8765
+  python -m src_v4.mcp_server --port 8765
+  客户端连的时候带 header：X-Role: 许白
 
 传输：streamable-http（MCP 2.x 的新标准，sse 是旧的那套）
 """
@@ -29,11 +35,42 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from mcp.server.mcpserver import MCPServer        # noqa: E402
+from mcp.server.mcpserver import Context, MCPServer   # noqa: E402
 
-import tools_v4 as T                              # noqa: E402
+import tools_v4 as T                                  # noqa: E402
 
-ROLE = "陈屿"        # 启动参数覆盖；工具内部只认这个值
+DEFAULT_ROLE = "陈屿"        # 没带 X-Role 时按这个算
+ROLES: dict = {}
+
+
+def _role_of(ctx: Context | None) -> tuple[str, bool]:
+    """返回 (角色, 是不是默认值)。header 优先，认不出就退回默认并标记。"""
+    raw = ""
+    if ctx is not None:
+        try:
+            h = ctx.headers or {}
+            raw = (h.get("x-role") or h.get("X-Role") or "").strip()
+        except Exception:
+            raw = ""
+        # header 只收 ascii，中文角色名必须 URL 编码过来
+        # （httpx2 直接塞中文会抛 UnicodeEncodeError）
+        if raw:
+            try:
+                from urllib.parse import unquote
+                raw = unquote(raw)
+            except Exception:
+                pass
+    if raw and raw in ROLES:
+        return raw, False
+    if raw:
+        # 带了但不在白名单：不猜，退回默认并在自述里说明
+        return DEFAULT_ROLE, True
+    return DEFAULT_ROLE, True
+
+
+def _prefix(role: str, is_default: bool) -> str:
+    return "" if not is_default else f"（这次没带 X-Role，按默认身份 {role} 算）"
+
 
 mcp = MCPServer(
     name="v4-tools",
@@ -48,17 +85,20 @@ mcp = MCPServer(
 
 
 @mcp.tool()
-def search_docs(q: str, k: int = 4) -> dict:
+def search_docs(q: str, k: int = 4, ctx: Context | None = None) -> dict:
     """检索原文片段。返回 hits 数组，每条带 doc（文档名）、section、text。
 
     q 里直接写编号（CT-2026-002、RSK-0001、PR#192）命中率最高。
     返回的 note 说明命中几条、来自几份文档；空结果时说明在你可见的几份里没有。
     """
-    return T.tool_search(q, ROLE, k=k)
+    role, dft = _role_of(ctx)
+    out = T.tool_search(q, role, k=k)
+    out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
+    return out
 
 
 @mcp.tool()
-def ask_kg(name: str, what: str = "", reverse: bool = False) -> dict:
+def ask_kg(name: str, what: str = "", reverse: bool = False, ctx: Context | None = None) -> dict:
     """查知识图谱上某个实体的事实。返回 facts 数组，每条带出处。
 
     what 是收窄词，用原谓词（「职级」「金额」「汇报于」「毛利」），空着就查全部。
@@ -66,36 +106,44 @@ def ask_kg(name: str, what: str = "", reverse: bool = False) -> dict:
     两跳要分两次调：先 reverse 拿合同编号，再拿编号查「金额」。
     note 里的「另有 N 条超出你的可见范围」表示被权限挡了，不是没有。
     """
-    return T.tool_kg(name, ROLE, what=(what or None), reverse=reverse)
+    role, dft = _role_of(ctx)
+    out = T.tool_kg(name, role, what=(what or None), reverse=reverse)
+    out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
+    return out
 
 
 @mcp.tool()
-def describe() -> dict:
+def describe(ctx: Context | None = None) -> dict:
     """图和文档现在长什么样：有哪些实体类、哪些谓词、你能看哪几份文档。
 
-    这是目录，现查的。库里有新的它就变，所以没列到的≠没有。
+    这是目录，现查的。图里有新的它就变，所以没列到的≠没有。
     不确定「有没有这类东西可查」时先调它，比瞎猜强。
     """
-    return T.tool_describe(ROLE)
+    role, dft = _role_of(ctx)
+    out = T.tool_describe(role)
+    out["role"], out["note"] = role, out.get("note", "") + _prefix(role, dft)
+    return out
 
 
 def main() -> int:
-    global ROLE
+    global DEFAULT_ROLE, ROLES
     ap = argparse.ArgumentParser()
-    ap.add_argument("--role", default="陈屿", help=f"服务身份（可选：{'、'.join(T.load_roles())}）")
+    ap.add_argument("--role", default="陈屿", help="没带 X-Role 时的默认身份")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--no-warm", action="store_true", help="跳过精排模型预热（第一次查询会慢）")
     args = ap.parse_args()
 
-    if args.role not in T.load_roles():
-        print(f"没有这个角色：{args.role}（有 {'、'.join(T.load_roles())}）")
+    ROLES = T.load_roles()
+    if args.role not in ROLES:
+        print(f"没有这个角色：{args.role}（有 {'、'.join(ROLES)}）")
         return 1
-    ROLE = args.role
+    DEFAULT_ROLE = args.role
 
-    print(f"身份：{ROLE}　标签：{T.tags_of(ROLE)}")
+    print(f"默认身份：{DEFAULT_ROLE}　可认的角色：{'、'.join(ROLES)}")
+    print("客户端带头 X-Role: <角色名> 就按那个身份查；不带就按默认。")
     if not args.no_warm:
-        print("预热精排模型（2.29 GB，几十秒，之后一直热着）…")
+        print("预热精排模型（2.29 GB）…")
         try:
             import rerank
             rerank._model()
