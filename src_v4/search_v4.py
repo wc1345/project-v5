@@ -1,0 +1,170 @@
+"""V4 混合检索：向量 + 字面。
+
+12-10 实测（18 题）：纯向量 hit@5 94.4%、MRR 0.847，看着不差，
+但**编号类查询全废**：
+
+    RSK-0001    → 返回验收单      而 LIKE '%RSK-0001%' → 风险确认函
+    CT-2026-002 → 返回风险确认函   而 LIKE '%CT-2026-002%' → 合同签署页
+
+不是模型不行，是我只给了它一路。编号不携带语义、只有字面，向量恰好把
+字面丢了。同一次实测里「300 毫秒」vs「300ms」只差 0.02 且都命中，所以
+写法差异不是问题，**只有编号是真的丢**。
+
+做法：先从问题里认出「字面锚点」，有锚点就先用 LIKE 捞一遍；
+再用 RRF 把字面那一路和向量那一路的排名合成一个分——
+两路都靠前的块自然浮上来，不需要给某一路手调权重。
+
+    RRF(块) = Σ_每一路 1 / (60 + 该路上的名次)
+
+用法：
+  python src_v4/search_v4.py "RSK-0001 是什么"
+  python src_v4/search_v4.py --pure "RSK-0001 是什么"    # 关掉字面那一路，对比用
+"""
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src_v3"))
+
+DB = os.environ.get("UL_DB", "selfnotes")
+TABLE = os.environ.get("VEC_TABLE", "v4_chunks")
+
+# 字面锚点：只认「一眼就是标识符」的东西。宁可少认，不可多认——
+# 多认一个泛词（比如「2026」），字面那一路就会灌进一堆垃圾，RRF 反而抬高了它们。
+ANCHOR_PATTERNS = [
+    r"[A-Za-z]{2,}-\d{4}-\d{3,}",      # CT-2026-002
+    # 后面不许跟数字，也不许跟 -：否则 CT-2026-002 会被切出「CT-2026」这个
+    # 半截锚点，把 CT-2026-001 的验收单一起拽进来（12-10 实测踩过）。
+    r"[A-Za-z]{2,}-\d{3,}(?![\d-])",   # RSK-0001
+    r"PR\s*#?\s*\d+",                  # PR#192 / PR 192
+    r"\d+(?:\.\d+)?\s*(?:ms|毫秒|万元|万|元|%)",  # 420ms / 260万
+]
+
+# 中文单位 → 符号。库里写「300ms」，用户问「300 毫秒」，LIKE 直接对不上；
+# 同一个锚点多生成几个写法去试，比改用户的问法诚实。
+UNIT_VARIANTS = [("毫秒", "ms"), ("万元", "万"), ("秒", "s")]
+
+RRF_K = 60          # 标准取值，两路量级一致
+LIT_W = 1.5         # 字面那一路的权重：编号/数字是硬证据，语义相似是软证据。
+                    # 不加权的话，只靠字面命中的块（cos=0）会和向量第 1 名同分，
+                    # 谁在前全看排序稳定不稳定（12-10 实测：300ms 排到了第 2）。
+MAX_ANCHORS = 4
+ANCHOR_CAP = 8      # 一个锚点命中超过这么多块，就当它是泛词，整条丢掉
+
+
+def anchors(q: str) -> list[str]:
+    out: list[str] = []
+    for pat in ANCHOR_PATTERNS:
+        for m in re.finditer(pat, q):
+            s = m.group(0).strip()
+            if len(s) >= 4:
+                out.append(s)
+    # 去重保序；长的排前面（CT-2026-002 比 2026-002 更具体）
+    seen, uniq = set(), []
+    for s in sorted(out, key=len, reverse=True):
+        if s.lower() not in seen:
+            seen.add(s.lower())
+            uniq.append(s)
+    return uniq[:MAX_ANCHORS]
+
+
+def _literal(cur, table: str, anc: list[str], cap: int = ANCHOR_CAP) -> list[dict]:
+    """逐个锚点 LIKE。命中超过 cap 的算泛词，整条不要。
+
+    同一块被多个写法命中时，记下命中的是哪个锚点原文（lit_by），
+    后面排查「为什么这块进来了」有用。
+    """
+    got: dict[str, dict] = {}
+
+    def try_one(a: str):
+        cur.execute(
+            f"SELECT doc_id, chunk_id, section, text FROM {table} "
+            f"WHERE text ILIKE %s LIMIT %s", (f"%{a}%", cap + 1))
+        rows = cur.fetchall()
+        if not rows or len(rows) > cap:
+            return
+        for r in rows:
+            got.setdefault(r[1], {"doc_id": r[0], "chunk_id": r[1],
+                                  "section": r[2], "text": r[3], "lit_by": a})
+
+    for a in anc:
+        try_one(a)
+        # 换写法再试一次：300 毫秒 → 300ms、300毫秒
+        for cn, en in UNIT_VARIANTS:
+            if cn in a:
+                try_one(a.replace(cn, en))
+                try_one(a.replace(cn, "").strip() + en)
+                try_one(a.replace(" ", "").replace(cn, en))
+    return list(got.values())
+
+
+def search(q: str, k: int = 5, table: str | None = None, hybrid: bool = True):
+    """返回 [{doc_id, chunk_id, section, text, score, how}]。
+
+    score 是 RRF 分（不是余弦，跨查询不可比）；`how` 标这块是怎么进来的：
+    lit+vec 两路都中 / lit 只有字面 / vec 只有向量。
+    """
+    import psycopg2
+    from vec_search import embed_query
+
+    table = table or TABLE
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
+        raise ValueError(f"表名不合法：{table!r}")
+
+    anc = anchors(q) if hybrid else []
+    vec = embed_query(q)
+    conn = psycopg2.connect(dbname=DB, user="postgres")
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            f"SELECT doc_id, chunk_id, section, text, 1 - (vec <=> %s::vector) AS score "
+            f"FROM {table} ORDER BY vec <=> %s::vector LIMIT %s",
+            (vec, vec, max(k * 2, 10)))
+        vrows = cur.fetchall()
+        lit = _literal(cur, table, anc) if anc else []
+
+        # RRF：两路各按名次给分，同一块累加
+        fused: dict[str, dict] = {}
+        for rank, r in enumerate(vrows, 1):
+            fused[r[1]] = {"doc_id": r[0], "chunk_id": r[1], "section": r[2],
+                           "text": r[3], "rrf": 1.0 / (RRF_K + rank),
+                           "cos": round(float(r[4]), 4), "how": "vec"}
+        for r in lit:
+            f = fused.setdefault(r["chunk_id"], {
+                "doc_id": r["doc_id"], "chunk_id": r["chunk_id"], "section": r["section"],
+                "text": r["text"], "rrf": 0.0, "cos": None, "how": "lit"})
+            # 字面命中一律同分：谁更靠前交给向量分决定。
+            # 一开始按 SQL 返回顺序排名次，结果同是字面命中的两块顺序随机，
+            # 合同和营收对账单谁在前全看数据库心情（12-10 实测）。
+            f["rrf"] += LIT_W / (RRF_K + 1)
+            f["how"] = "lit+vec" if f["how"] == "vec" else "lit"
+
+        out = sorted(fused.values(), key=lambda x: (-x["rrf"], -(x["cos"] or 0)))[:k]
+        for o in out:
+            o["score"] = round(o.pop("rrf"), 5)
+            if o["cos"] is None:
+                o["cos"] = 0.0
+        return out
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    argv = sys.argv[1:]
+    pure = "--pure" in argv
+    if pure:
+        argv.remove("--pure")
+    tb = None
+    if "--table" in argv:
+        i = argv.index("--table")
+        tb = argv[i + 1]
+        del argv[i:i + 2]
+    q = " ".join(argv) or "首 token 的 SLA 是多少"
+    a = anchors(q)
+    print(f"（表 {tb or TABLE}｜字面锚点：{a or '无'}）")
+    for h in search(q, k=5, table=tb, hybrid=not pure):
+        print(f"{h['score']:.5f}  [{h['how']:8s} cos={h['cos']:.3f}]  {h['doc_id']} · {h['section']}")
+        print("      ", (h["text"] or "")[:120].replace("\n", " "))
