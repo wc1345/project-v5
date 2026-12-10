@@ -21,6 +21,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import json
 import re
 from collections import Counter
@@ -103,6 +104,36 @@ def en_for(kind: str, target: str, given: str, reg: dict) -> tuple[str, str]:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description="把归并提案落成本体，并产出归一后的三元组")
+    ap.add_argument("--prop", default="", help="归并提案（默认 V3 的 merge_proposal.json）")
+    ap.add_argument("--in", dest="inp", default="", help="原始三元组（默认 V3 的 triples_raw.jsonl）")
+    ap.add_argument("--out-ontology", default="", help="本体写到哪（默认 V3 的 ontology.json）")
+    ap.add_argument("--out-triples", default="", help="归一后的三元组写到哪（默认 V3 的 triples_v1.jsonl）")
+    ap.add_argument("--registry", default="",
+                    help="en 台账路径（默认 V3 的 en_registry.json）。"
+                         "V4 会传一份自己从 V3 复制过来的，两边各记各的、互不改写")
+    args = ap.parse_args()
+
+    # 这几个常量被 load_registry()/save_registry() 和文件写入直接引用，改全局才生效
+    global PROP, RAW, OUT_O, OUT_T, REG
+    if args.prop:
+        PROP = Path(args.prop)
+    if args.inp:
+        RAW = Path(args.inp)
+    if args.out_ontology:
+        OUT_O = Path(args.out_ontology)
+    if args.out_triples:
+        OUT_T = Path(args.out_triples)
+    if args.registry:
+        REG = Path(args.registry)
+
+    if not PROP.exists():
+        print(f"提案不存在：{PROP}")
+        return 2
+    if not RAW.exists():
+        print(f"输入不存在：{RAW}")
+        return 2
+
     prop = json.loads(PROP.read_text(encoding="utf-8"))
 
     rel_map: dict[str, str] = {}
@@ -177,8 +208,11 @@ def main() -> int:
         if rel_cls is None:
             stat["rel_other"] += 1
         out.append({
-            "chunk_id": r["chunk_id"],
-            "docId": r["docId"],
+            # 表格边没有 chunk_id（它来自某一行，不是某一段），用 docId 兜住。
+            # V4 的边还有 evidence_kind，一起带下去——校验器要靠它决定
+            # 是去正文里搜这句话，还是认「文件名#row=N」这种行号。
+            "chunk_id": r.get("chunk_id") or r.get("docId") or "",
+            "docId": r.get("docId", ""),
             "head": r["head"],
             "head_cls": cls_map.get(r["head_type"], "未归类"),
             "rel": r["rel"],
@@ -188,7 +222,8 @@ def main() -> int:
             "tail_cls": cls_map.get(r["tail_type"], "未归类"),
             "head_type_raw": r["head_type"],
             "tail_type_raw": r["tail_type"],
-            "evidence": r["evidence"],
+            "evidence": r.get("evidence", ""),
+            **({"evidence_kind": r["evidence_kind"]} if r.get("evidence_kind") else {}),
         })
         if cls_map.get(r["head_type"]) is None or cls_map.get(r["tail_type"]) is None:
             stat["cls_other"] += 1

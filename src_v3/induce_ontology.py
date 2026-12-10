@@ -62,6 +62,9 @@ REL_SYS = """你在给一家公司的知识图谱做本体归纳。
 规矩：
 1. `members` 要把给到的关系名**一个不落地交代掉**：要么归进某一类，要么放进 `unmerged`
    并写清为什么不归。同一个关系名只能出现在一处。
+   **members 里每一项必须是上面清单里的原字符串，一个字都不许改**——包括虚词、空格、
+   「含形态」「禁当」这种你看着别扭的写法，也照原样抄。清单里没有的名字不许自己造。
+   （这一段是硬要求：造出来的名字对不回原文，整份提案就作废。）
 2. `target` 是这一类的**干净名字**，2–4 个汉字；原始标签碎，不用跟它一样（比如成员「岗位名」归成类「岗位」）。
 3. `en` 是这类的英文名，大写蛇形，例如 RESPONSIBLE、RECORDED_IN。
 4. `definition` 一句话说清「什么连到什么」，别用「用于表示……关系」这种空话。
@@ -123,6 +126,45 @@ def collect() -> tuple[list[dict], list[dict]]:
     return rels, ents
 
 
+def snap_members(prop: dict, rel_names: set[str], ent_names: set[str]) -> list[str]:
+    """把提案里被改写过的成员名，按最像的对回原始清单。
+
+    为什么要这一步：模型归并时会把长关系名顺手缩短（「主持了周会」→「主持」），
+    看着更整齐，但那名字在原文里不存在，校验一查整份提案就作废。
+    12-10 第一次跑 V4 就是这样死的：55 个 members 全对不上。
+
+    只在「像到 0.72 以上」才认，认不出的一律不动——宁可让它报错，
+    也不许把两个本来不同的关系名硬捏成一个。
+    """
+    import difflib
+
+    notes: list[str] = []
+    for key, want in (("rel", rel_names), ("entity_type", ent_names)):
+        pool = sorted(want)
+        for g in prop.get(key) or []:
+            ms: list[str] = []
+            for m in g.get("members") or []:
+                if m in want:
+                    ms.append(m)
+                    continue
+                cand = difflib.get_close_matches(str(m), pool, n=1, cutoff=0.72)
+                if cand:
+                    ms.append(cand[0])
+                    notes.append(f"{key} 类{g.get('target')!r}：{m!r} → {cand[0]!r}")
+                else:
+                    ms.append(m)      # 原样留着，交给校验
+            g["members"] = ms
+    for u in prop.get("unmerged") or []:
+        nm = u.get("name")
+        if nm and nm not in rel_names and nm not in ent_names:
+            cand = difflib.get_close_matches(str(nm), sorted(rel_names | ent_names),
+                                             n=1, cutoff=0.72)
+            if cand:
+                notes.append(f"候选池：{nm!r} → {cand[0]!r}")
+                u["name"] = cand[0]
+    return notes
+
+
 def verify(prop: dict, rels: list[dict], ents: list[dict]) -> list[str]:
     """代码这边的硬检查。
 
@@ -178,7 +220,22 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="只校验已有提案")
     ap.add_argument("--out", default="", help="写到别处（试跑用，不覆盖生效提案）")
+    ap.add_argument("--in", dest="inp", default="",
+                    help="输入的三元组（默认 V3 的；V4 传 data/v4/triples_all.jsonl）")
+    ap.add_argument("--ont", default="",
+                    help="拿哪份本体当旧本体参考（默认 V3 的；V4 第一次也读它，能沿用就沿用）")
     args = ap.parse_args()
+
+    # collect()/load_prior() 读的是模块级 RAW/ONT，得改全局才生效
+    global RAW, ONT
+    if args.inp:
+        RAW = Path(args.inp)
+    if args.ont:
+        ONT = Path(args.ont)
+    if not RAW.exists():
+        print(f"输入不存在：{RAW}")
+        return 2
+
     out = Path(args.out) if args.out else OUT
 
     rels, ents = collect()
@@ -215,6 +272,18 @@ def main() -> int:
             {"role": "user", "content": ent_user},
         ], max_tokens=8000)
         prop["entity_type"] = got_e.get("entity_type") or []
+
+    # 模型爱把「主持了周会」简化成「主持」——名字一改就对不回原文，整份提案会被判死。
+    # 落盘前先在给定清单里找最像的那个；改了什么全部打出来，不悄悄改。
+    # 真找不到最像的还是原样留着，让校验去报——不替模型圆。
+    if not args.check:
+        fixed = snap_members(prop, {r["name"] for r in rels}, {e["name"] for e in ents})
+        if fixed:
+            print(f"\n成员名回填 {len(fixed)} 处（模型改写了，按最像的对回原文）：")
+            for s in fixed[:12]:
+                print(" ", s)
+            if len(fixed) > 12:
+                print(f"  …还有 {len(fixed) - 12} 处")
 
     bad = verify(prop, rels, ents)
     if bad:
