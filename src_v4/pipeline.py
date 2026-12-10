@@ -165,6 +165,7 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="全部重来，包括 OCR 和抽取")
     ap.add_argument("--only-ocr", action="store_true", help="只补 OCR（新扫描件到了）")
     ap.add_argument("--no-induce", action="store_true", help="跑到合并就停，不花归并那笔钱")
+    ap.add_argument("--graph", action="store_true", help="只重建图，本体不动")
     ap.add_argument("--accept", action="store_true",
                     help="归并提案已看过，落成本体（会动 ontology_v4.json）")
     ap.add_argument("--dry", action="store_true", help="只报要做什么，一个步骤都不跑")
@@ -192,7 +193,7 @@ def main() -> int:
         print(f"  - {k}  （产出不自动删，要清就自己清 parts）")
 
     nothing_new = not (added or changed) and not a.force
-    if nothing_new and not a.accept and not a.only_ocr:
+    if nothing_new and not a.accept and not a.only_ocr and not a.graph:
         print("\n没有新文件、也没有改动 → 上游都不用重跑。")
         if PROPOSAL.exists():
             print(f"归并提案在：{PROPOSAL.relative_to(ROOT)}（没变化就不重花那 14 分钟）")
@@ -289,13 +290,21 @@ def main() -> int:
     elif not need_induce:
         print("       没有新关系名，提案沿用上次的（要重跑加 --force）")
 
-    # ⑨ 落本体：只在你说了 --accept 之后
+    # ⑨ 落本体 + 入图：只在你说了 --accept 之后
     if a.accept:
         print("\n[落本体] 提案已确认，开始写 ontology")
         if run("src_v3/apply_ontology.py",
                "--prop", str(PROPOSAL), "--in", str(TRIPLES_ALL),
                "--out-ontology", str(ONTOLOGY), "--out-triples", str(TRIPLES_V1),
                "--registry", str(REGISTRY)) != 0:
+            return 1
+        # 入图幂等（节点按 key MERGE），重跑不会翻倍，所以跟 accept 一起走
+        print("\n[入图] 写 Neo4j（前缀 V4_，不碰 V1-V3）")
+        if run("src_v4/build_graph_v4.py") != 0:
+            return 1
+    elif a.graph:
+        print("\n[入图] 只重建图，本体不动")
+        if run("src_v4/build_graph_v4.py") != 0:
             return 1
     elif PROPOSAL.exists():
         print(f"\n停在归并提案：{PROPOSAL.relative_to(ROOT)}")
