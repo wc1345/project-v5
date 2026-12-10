@@ -32,7 +32,8 @@ sys.path.insert(0, str(HERE))
 import kg_v4                    # noqa: E402
 import agent_v4                 # noqa: E402
 
-INDEX = HERE / "web" / "index.html"
+WEB_DIR = HERE / "web"
+INDEX = WEB_DIR / "index.html"
 ROLES_PATH = HERE / "roles_v4.json"
 
 
@@ -120,6 +121,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(500, b"index.html missing", "text/plain")
                 return
             self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+            return
+        # 静态文件（vis-network.min.js）。之前漏了这条，页面引的脚本是 404，
+        # 图那块容器一直是空的——但控制台不报错，看着就像"没做"。
+        if u.path.endswith((".js", ".css")):
+            f = (WEB_DIR / u.path.lstrip("/")).resolve()
+            if WEB_DIR.resolve() in f.parents and f.is_file():
+                ct = "application/javascript" if f.suffix == ".js" else "text/css"
+                self._send(200, f.read_bytes(), ct + "; charset=utf-8")
+                return
+            self._send(404, b"not found", "text/plain")
             return
         if u.path == "/api/graph":
             q = urllib.parse.parse_qs(u.query)

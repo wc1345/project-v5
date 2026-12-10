@@ -51,6 +51,18 @@ def load_roles() -> dict:
     return json.loads(ROLES_PATH.read_text(encoding="utf-8"))
 
 
+_ONT_PATH = HERE.parent / "data" / "v4" / "ontology_v4.json"
+
+
+def class_zh() -> dict:
+    """英文类名 → 中文类名（人员/组织/文档…）。读不到就返回空，显示英文不影响正确性。"""
+    try:
+        d = json.loads(_ONT_PATH.read_text(encoding="utf-8"))
+        return {c["en"]: c["name"] for c in d.get("classes", []) if c.get("en")}
+    except Exception:
+        return {}
+
+
 def tags_of(role: str) -> list[str]:
     roles = load_roles()
     if role not in roles:
@@ -172,7 +184,8 @@ def tool_describe(role: str) -> dict:
                 "note": "图连不上，这次目录没取到。不等于图是空的。"}
 
     return {"tool": "describe", "role": role, "visible_tags": tags,
-            "classes": [{"cls": x["c"].replace("V4_", ""), "n": x["n"]} for x in cls],
+            "classes": [{"cls": (zh := class_zh()).get(e, e), "en": e, "n": x["n"]}
+                        for x in cls for e in [x["c"].replace("V4_", "")]],
             "predicates": [{"rel": x["r"], "n": x["n"]} for x in rel],
             "docs_visible": visible, "docs_hidden": hidden,
             "note": (f"{len(cls)} 个类、{len(rel)} 种谓词、"
