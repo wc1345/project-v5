@@ -332,7 +332,9 @@ def audit(triples: list[dict]) -> dict:
 # ---------------------------------------------------------------- CLI
 def main() -> int:
     ap = argparse.ArgumentParser(description="V4 结构化通道：表格 → 三元组")
-    ap.add_argument("--roots", default=r"E:\raw\raw", help="去哪找数据文件")
+    ap.add_argument("--roots", default=r"E:\项目\1\data\v4\raw",
+                    help="去哪找数据文件。默认 V4 真数据；参考数据 E:\\raw\\raw 要显式传——"
+                         "12-10 用错默认目录，差点把参考数据当成 V4 在跑")
     ap.add_argument("--mapping", action="append", default=[], help="只处理某个映射")
     ap.add_argument("--all", action="store_true", help="处理全部映射")
     ap.add_argument("--check", action="store_true", help="只查配置覆盖，不写文件")
@@ -357,21 +359,58 @@ def main() -> int:
         return 2
 
     all_t, all_w, total_rows = [], [], 0
+    skipped: list[tuple[str, str]] = []
     for k in keys:
         if k not in maps:
             raise SystemExit(f"没有这个映射：{k}（有：{list(maps)}）")
         mp = maps[k]
-        path = find_sheet(mp, [a.roots])
-        sh = read_sheet(path, mp.array_key)
-        doc_id = f"x:{sh.name}"
-        unused = check_coverage(mp, sh)
-        if unused:
-            print(f"[{k}] ⚠ 这些列没被任何规则用上：{unused}")
-        t, w = map_sheet(mp, sh, doc_id)
+        # 单个文件坏掉不能拖死整条管线：记下来，继续下一个。
+        # （12-10：以前这里是裸 SystemExit，来一张列名变了的表就全停）
+        try:
+            path = find_sheet(mp, [a.roots])
+        except SystemExit as e:
+            skipped.append((k, str(e)))
+            continue
+        try:
+            sh = read_sheet(path, mp.array_key)
+            unused = check_coverage(mp, sh)
+            if unused:
+                print(f"[{k}] ⚠ 这些列没被任何规则用上：{unused}")
+            t, w = map_sheet(mp, sh, doc_id := f"x:{sh.name}")
+        except SystemExit as e:
+            skipped.append((k, str(e).replace("\n", " ")))
+            continue
         all_t += t
         all_w += w
         total_rows += len(sh)
         print(f"[{k}] {sh.name}: {len(sh)} 行 → {len(t)} 条")
+
+    # 没配映射的表：不报出来就等于静默丢数据。--all 时把「洞」数清。
+    holes: list[str] = []
+    if a.all:
+        patterns = [m.match for m in maps.values() if m.match]
+        for dirpath, _d, names in os.walk(a.roots):
+            for n in sorted(names):
+                ext = os.path.splitext(n)[1].lower()
+                if ext not in (".xlsx", ".xlsm", ".csv", ".json"):
+                    continue
+                if not any(p in n for p in patterns):
+                    holes.append(os.path.join(dirpath, n))
+    if holes:
+        print(f"\n⚠ 有 {len(holes)} 个表文件没有任何映射，会被跳过（数据等于丢了）：")
+        for h in holes:
+            print(f"    {os.path.basename(h)}")
+        print("    补法：python src_v4/draft_mapping.py --file <路径> 出草稿，看一眼再存进 mappings/")
+    if skipped:
+        missing = [(k, w) for k, w in skipped if "没找到匹配" in w]
+        broken = [(k, w) for k, w in skipped if "没找到匹配" not in w]
+        if missing:
+            print(f"\n· {len(missing)} 条映射在这个目录里没找到对应文件（跳过）："
+                  f"{', '.join(k for k, _ in missing)}")
+        if broken:
+            print(f"\n⚠ {len(broken)} 条映射没跑成（文件在，但配不上，其余照跑）：")
+            for k, why in broken:
+                print(f"    [{k}] {why}")
 
     if a.audit:
         r = audit(all_t)
