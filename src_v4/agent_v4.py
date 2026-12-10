@@ -121,11 +121,12 @@ def _tool_search(q: str, tags: list[str], k: int = 4) -> str:
     return "\n".join(out)
 
 
-def _tool_kg(name: str, what: str | None = None, reverse: bool = False) -> str:
+def _tool_kg(name: str, what: str | None = None, reverse: bool = False,
+             visible: list[str] | None = None) -> str:
     ents = kg_v4.find_entity(name, limit=3)
     if not ents:
         return f"（图里没有叫「{name}」的实体）"
-    rows = kg_v4.facts(name, what, reverse=reverse, limit=15)
+    rows = kg_v4.facts(name, what, reverse=reverse, limit=15, visible=visible)
     head = "、".join(f"{e['name']}[{e['label']}]" for e in ents)
     if not rows:
         return f"（找到 {head}，但没有匹配的事实）"
@@ -190,7 +191,8 @@ def ask(role: str, question: str, verbose: bool = True) -> dict:
         elif act == "ask_kg":
             res = _tool_kg(str(args.get("name") or ""),
                            args.get("what") or None,
-                           str(args.get("reverse")).lower() == "true")
+                           str(args.get("reverse")).lower() == "true",
+                           visible=tags)
         else:
             res = f"（没有这个工具：{act}）"
         trace.append(f"{act}({json.dumps(args, ensure_ascii=False)[:60]})")

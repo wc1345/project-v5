@@ -118,7 +118,7 @@ def find_entity(name: str, limit: int = 5) -> list[dict]:
 
 
 def facts(name: str, what: str | None = None, reverse: bool = False,
-          limit: int = 20) -> list[dict]:
+          limit: int = 20, visible: list[str] | None = None) -> list[dict]:
     """查某个实体的事实。
 
     what 收窄：先试 raw_rel 模糊匹配，再试结构类型的中文名。
@@ -132,6 +132,10 @@ def facts(name: str, what: str | None = None, reverse: bool = False,
     probe = b if reverse else a
     cond = f"{_label_filter(a)} AND {probe}.name CONTAINS $name"
     params = {"name": name, "limit": limit}
+    if visible is not None:
+        # 可见性挂在边上，压进 WHERE。删完再筛等于模型手里已经拿到过。
+        cond += " AND any(t IN coalesce(r.visibility,['all']) WHERE t IN $visible)"
+        params["visible"] = list(visible)
     if what:
         # 两种说法都认：「职级」这种原话，和「隶属于」这种结构名
         struct_en = [en for en, cn in STRUCT.items() if what in cn]
