@@ -1,0 +1,71 @@
+[
+  {
+    "file": "合同签署页_齐鲁重装_CT-2026-002.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "source": "ocr",
+        "chars": 375,
+        "mean_conf": 0.99,
+        "low": []
+      }
+    ]
+  },
+  {
+    "file": "客户风险确认函_恒远制造.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "source": "ocr",
+        "chars": 531,
+        "mean_conf": 0.996,
+        "low": []
+      },
+      {
+        "page": 2,
+        "source": "ocr",
+        "chars": 312,
+        "mean_conf": 0.992,
+        "low": []
+      }
+    ]
+  },
+  {
+    "file": "营收对账单_2026-10.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "source": "text",
+        "chars": 644,
+        "mean_conf": null,
+        "low": []
+      },
+      {
+        "page": 2,
+        "source": "ocr",
+        "chars": 387,
+        "mean_conf": 0.993,
+        "low": []
+      },
+      {
+        "page": 3,
+        "source": "ocr",
+        "chars": 284,
+        "mean_conf": 0.977,
+        "low": []
+      }
+    ]
+  },
+  {
+    "file": "验收单_天工机床_CT-2026-001.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "source": "ocr",
+        "chars": 558,
+        "mean_conf": 0.995,
+        "low": []
+      }
+    ]
+  }
+]
