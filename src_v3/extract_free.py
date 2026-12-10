@@ -82,27 +82,52 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--model", default=os.environ.get("LLM_MODEL") or "deepseek-chat")
+    ap.add_argument("--chunks", default="", help="切块文件（默认 V3 的 data/v3/chunks.jsonl）")
     ap.add_argument("--out", default="")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--workers", type=int, default=1, help="并发数；网关限流就调小")
     args = ap.parse_args()
 
-    api_key = os.environ.get("LLM_API_KEY") or os.environ.get("DEEPSEEK_API_KEY")
-    base = os.environ.get("LLM_BASE") or os.environ.get("DEEPSEEK_BASE", "https://api.deepseek.com")
-    if not api_key:
+    # key 和 base 必须成对取。以前是「谁先读到用谁」，.env 里 DEEPSEEK_API_KEY
+    # 排在 LLM_API_KEY 前面，于是拿官方站的 key 去打自建网关 → 401（12-10 撞上）。
+    def resolve() -> tuple[str, str]:
+        for kname, bname, default in (("LLM_API_KEY", "LLM_BASE", "https://api.deepseek.com"),
+                                      ("DEEPSEEK_API_KEY", "DEEPSEEK_BASE", "https://api.deepseek.com")):
+            key = os.environ.get(kname) or ""
+            base = os.environ.get(bname) or ""
+            if key:
+                return key, base or default
         env = ROOT.parent / ".env"
-        if env.exists():
-            for line in env.read_text(encoding="utf-8").splitlines():
-                if line.startswith("LLM_API_KEY=") and not api_key:
-                    api_key = line.split("=", 1)[1].strip()
-                elif line.startswith("LLM_BASE=") and "LLM_BASE" not in os.environ:
-                    base = line.split("=", 1)[1].strip()
-                elif line.startswith("DEEPSEEK_API_KEY=") and not api_key:
-                    api_key = line.split("=", 1)[1].strip()
+        if not env.exists():
+            return "", ""
+        vals: dict[str, str] = {}
+        for line in env.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.strip().startswith("#"):
+                k, v = line.split("=", 1)
+                vals[k.strip()] = v.strip()
+        for kname, bname, default in (("LLM_API_KEY", "LLM_BASE", "https://api.deepseek.com"),
+                                      ("DEEPSEEK_API_KEY", "DEEPSEEK_BASE", "https://api.deepseek.com")):
+            if vals.get(kname):
+                return vals[kname], vals.get(bname) or default
+        return "", ""
+
+    api_key, base = resolve()
     if not api_key:
         print("没有 LLM_API_KEY / DEEPSEEK_API_KEY")
         return 1
 
-    rows = [json.loads(l) for l in CHUNKS.read_text(encoding="utf-8").splitlines() if l.strip()]
+    # 模型名也要从 .env 读：自建网关只认它自己列出来的名字，
+    # 传 deepseek-chat 会 404（12-10 撞上，跟 key 无关）。
+    if not os.environ.get("LLM_MODEL") and args.model == "deepseek-chat":
+        envf = ROOT.parent / ".env"
+        if envf.exists():
+            for line in envf.read_text(encoding="utf-8").splitlines():
+                if line.startswith("LLM_MODEL="):
+                    args.model = line.split("=", 1)[1].strip()
+                    break
+
+    chunks_path = Path(args.chunks) if args.chunks else CHUNKS
+    rows = [json.loads(l) for l in chunks_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     if args.limit:
         rows = rows[: args.limit]
 
@@ -121,30 +146,60 @@ def main() -> int:
         lines = out_path.read_text(encoding="utf-8").splitlines()
         print(f"续跑：已有 {len(done)} 个块")
 
-    print(f"抽 {len(rows)} 块，模型 {args.model}")
+    print(f"抽 {len(rows)} 块，模型 {args.model}，并发 {args.workers}")
     total = 0
     t0 = time.time()
-    for i, c in enumerate(rows, 1):
-        cid = c["chunk_id"]
-        if cid in done:
-            continue
+    todo = [c for c in rows if c["chunk_id"] not in done]
+
+    def one(c: dict) -> tuple[str, list[dict], str]:
+        """返回 (chunk_id, 三元组, 错误)。异常不往外抛，一块坏了不拖死整批。"""
         try:
-            triples = api_call(c["text"], api_key, base, args.model)
-        except Exception as e:  # noqa: BLE001
-            print(f"  [{i}/{len(rows)}] 失败 {cid} :: {e}")
-            continue
-        n = 0
-        for t in triples:
-            if not isinstance(t, dict):
+            return c["chunk_id"], api_call(c["text"], api_key, base, args.model), ""
+        except Exception as e:                     # noqa: BLE001
+            return c["chunk_id"], [], str(e)[:120]
+
+    if args.workers > 1:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            futs = {pool.submit(one, c): c for c in todo}
+            done_n = 0
+            for fut in as_completed(futs):
+                cid, triples, err = fut.result()
+                done_n += 1
+                c = futs[fut]
+                if err:
+                    print(f"  [{done_n}/{len(todo)}] 失败 {cid} :: {err}")
+                    continue
+                n = 0
+                for t in triples:
+                    if not isinstance(t, dict):
+                        continue
+                    if not (t.get("head") and t.get("rel") and t.get("tail")):
+                        continue
+                    t["chunk_id"] = cid
+                    t["docId"] = c["docId"]
+                    lines.append(json.dumps(t, ensure_ascii=False))
+                    n += 1
+                total += n
+                print(f"  [{done_n}/{len(todo)}] {n:>2} 条  {cid} · {c['section'][:30]}")
+    else:
+        for i, c in enumerate(todo, 1):
+            cid, triples, err = one(c)
+            if err:
+                print(f"  [{i}/{len(todo)}] 失败 {cid} :: {err}")
                 continue
-            if not (t.get("head") and t.get("rel") and t.get("tail")):
-                continue
-            t["chunk_id"] = cid
-            t["docId"] = c["docId"]
-            lines.append(json.dumps(t, ensure_ascii=False))
-            n += 1
-        total += n
-        print(f"  [{i}/{len(rows)}] {n:>2} 条  {cid} · {c['section'][:30]}")
+            n = 0
+            for t in triples:
+                if not isinstance(t, dict):
+                    continue
+                if not (t.get("head") and t.get("rel") and t.get("tail")):
+                    continue
+                t["chunk_id"] = cid
+                t["docId"] = c["docId"]
+                lines.append(json.dumps(t, ensure_ascii=False))
+                n += 1
+            total += n
+            print(f"  [{i}/{len(todo)}] {n:>2} 条  {cid} · {c['section'][:30]}")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
