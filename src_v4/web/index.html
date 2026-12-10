@@ -44,6 +44,9 @@
   .legend { padding: 6px 16px; font-size: 12px; color: #6b7280; border-top: 1px solid #e3e5e8; background: #fff; }
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #c9d4ea; border-top-color: #2f6feb; border-radius: 50%; animation: r .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
   @keyframes r { to { transform: rotate(360deg); } }
+  .step { padding: 3px 0; font-size: 13px; color: #3d4450; }
+  .step .tick { color: #2f6feb; margin-right: 6px; }
+  .step .why { color: #8a919c; margin-left: 8px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -95,8 +98,9 @@ async function boot() {
   sel.onchange = () => $('tag').textContent = '';
 }
 
-function render(r) {
-  if (r.error) { $('answer').innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
+function renderAnswer(r) {
+  const box = $('result') || $('answer');
+  if (r.error) { box.innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
   const parts = [];
   parts.push(`<div class="card"><h3>结论</h3><div class="concl">${esc(r['结论']) || '<span class=hint>（空）</span>'}</div></div>`);
   const evs = r['依据'] || [];
@@ -107,26 +111,63 @@ function render(r) {
     }).join('') + '</div>');
   }
   if (r['没有的']) parts.push(`<div class="card"><h3>没有的 / 查不到的</h3><div class="none">${esc(r['没有的'])}</div></div>`);
-  $('answer').innerHTML = parts.join('');
+  box.innerHTML = parts.join('');
 }
 
-$('ask').onclick = async () => {
+let es = null;
+
+function stepLine(d) {
+  const nm = d.tool === 'describe' ? '看图和文档清单'
+           : d.tool === 'search_docs' ? `检索「${(d.args && d.args.q) || ''}」`
+           : d.tool === 'ask_kg' ? `查图「${(d.args && d.args.name) || ''}」`
+           : d.tool;
+  return `<div class="step"><span class="tick">·</span> ${esc(nm)}<span class="why">${esc(d.thought || '')}</span></div>`;
+}
+
+$('ask').onclick = () => {
   const q = $('q').value.trim();
   if (!q) return;
+  if (es) { es.close(); es = null; }
+  const role = $('role').value;
   const btn = $('ask');
   btn.disabled = true;
-  $('answer').innerHTML = '<p class="hint"><span class="spin"></span>在查了，要几秒到几十秒（它会先调工具再答）。</p>';
-  try {
-    const res = await fetch('/api/ask', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({role: $('role').value, q})
-    });
-    render(await res.json());
-  } catch (e) {
-    $('answer').innerHTML = `<div class="err">${esc(e)}</div>`;
-  } finally {
-    btn.disabled = false;
-  }
+  $('answer').innerHTML =
+    '<div class="card"><h3>它在做什么</h3><div id="steps"><p class="hint"><span class="spin"></span>连上了，等第一步…</p></div></div>' +
+    '<div id="result"></div>';
+
+  const url = '/api/ask_stream?role=' + encodeURIComponent(role) + '&q=' + encodeURIComponent(q);
+  es = new EventSource(url);
+
+  function close() { if (es) { es.close(); es = null; } btn.disabled = false; }
+
+  es.onmessage = ev => {
+    let d;
+    try { d = JSON.parse(ev.data); } catch (_) { return; }
+    if (d.type === 'step') {
+      const box = $('steps');
+      if (!box) return;
+      const first = box.querySelector('p.hint');
+      if (first) first.remove();
+      box.insertAdjacentHTML('beforeend', stepLine(d));
+    } else if (d.type === 'answer') {
+      // 答案先落地，再等 done 关连接——顺序反了会看到结论闪一下
+      const r = $('result');
+      if (r) r.innerHTML = '';
+      renderAnswer(d.data);
+      close();
+    } else if (d.type === 'error') {
+      const r = $('result');
+      if (r) r.innerHTML = `<div class="err">${esc(d.msg)}</div>`;
+      close();
+    } else if (d.type === 'done') {
+      close();
+    }
+  };
+  es.onerror = () => {
+    // EventSource 自己会重连，这里不要它重连——一次提问只跑一次
+    if (es && es.readyState === EventSource.CLOSED) return;
+    close();
+  };
 };
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('ask').click(); });
 

@@ -191,7 +191,21 @@ def call_model(msgs: list[dict], force: bool = False) -> dict:
                 "args": {"结论": "（模型输出不合格式，这一轮作废）", "依据": [], "没有的": "模型没按格式回"}}
 
 
-def ask(role: str, question: str, verbose: bool = True, url: str = DEFAULT_URL) -> dict:
+def ask(role: str, question: str, verbose: bool = True, url: str = DEFAULT_URL,
+        on_step=None) -> dict:
+    """问一个问题。
+
+    on_step: 可选回调，每走一步喂一个 dict（{"type": "step"/"answer"/"error", ...}）。
+    前端用它做流式显示——总时长不变，但人能看到它在查什么，不用干等一个转圈。
+    回调里抛异常只代表"对方不想听了"（比如浏览器关了），不该打断查询，所以吞掉。
+    """
+    def _emit(kind: str, **kw) -> None:
+        if on_step:
+            try:
+                on_step({"type": kind, **kw})
+            except Exception:
+                pass
+
     roles = load_roles()
     if role not in roles:
         raise SystemExit(f"没有这个角色：{role}（有 {'、'.join(roles)}）")
@@ -205,6 +219,7 @@ def ask(role: str, question: str, verbose: bool = True, url: str = DEFAULT_URL) 
 
     try:
         # 文档清单和图的样子都问工具，不读文件：文件会落后于库
+        _emit("step", tool="describe", thought="先看图和文档清单，确认自己能查什么")
         cat = cli.call("describe")
         vis = cat.get("docs_visible") or {}
         seen = "\n".join(f"- {d}（{n} 块）" for d, n in vis.items()) or "- （无）"
@@ -252,14 +267,18 @@ def ask(role: str, question: str, verbose: bool = True, url: str = DEFAULT_URL) 
             trace.append(f"{act}({json.dumps(args, ensure_ascii=False)[:60]})")
             if verbose:
                 print(f"  · {trace[-1]}")
+            _emit("step", tool=act, args=args, thought=d.get("thought") or "",
+                  n=step + 1, hit=res[:200])
             msgs.append({"role": "assistant", "content": json.dumps(d, ensure_ascii=False)})
             msgs.append({"role": "user", "content": f"工具结果：\n{res}"})
     finally:
         cli.close()
 
     ans = ans or {"结论": "（没出结果）", "依据": [], "没有的": "步数用完"}
-    return {"role": role, "question": question, "结论": ans.get("结论", ""),
-            "依据": ans.get("依据") or [], "没有的": ans.get("没有的", ""), "trace": trace}
+    out = {"role": role, "question": question, "结论": ans.get("结论", ""),
+           "依据": ans.get("依据") or [], "没有的": ans.get("没有的", ""), "trace": trace}
+    _emit("answer", data=out)
+    return out
 
 
 def render(r: dict) -> str:

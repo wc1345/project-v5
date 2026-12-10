@@ -132,6 +132,43 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send(404, b"not found", "text/plain")
             return
+        if u.path == "/api/ask_stream":
+            q = urllib.parse.parse_qs(u.query)
+            name = (q.get("role") or [""])[0]
+            question = (q.get("q") or [""])[0].strip()
+            if name not in load_roles():
+                self._json({"error": f"没有这个角色：{name}"}, 400)
+                return
+            if not question:
+                self._json({"error": "问题不能为空"}, 400)
+                return
+            # SSE。总时长不变，但每一步先推出去，人能看到它在查什么。
+            released = False             # 客户端断开后别再白推
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+
+            def push(obj) -> None:
+                nonlocal released
+                if released:
+                    return
+                try:
+                    self.wfile.write(("data: " + json.dumps(obj, ensure_ascii=False) + chr(10) + chr(10)).encode())
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    released = True
+
+            try:
+                agent_v4.ask(name, question, verbose=False, on_step=push)
+            except SystemExit as e:
+                push({"type": "error", "msg": str(e)})
+            except Exception as e:
+                push({"type": "error", "msg": f"{type(e).__name__}: {e}"})
+            finally:
+                push({"type": "done"})
+            return
         if u.path == "/api/graph":
             q = urllib.parse.parse_qs(u.query)
             name = (q.get("name") or [""])[0].strip()
