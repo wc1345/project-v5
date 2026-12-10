@@ -29,14 +29,24 @@ ROOT = r"E:\项目\1"
 V4 = os.path.join(ROOT, "data", "v4")
 
 SOURCES = [
-    ("table", os.path.join(V4, "triples_struct_1210.jsonl")),
+    ("table", os.path.join(V4, "triples_struct.jsonl")),
     ("graph", os.path.join(V4, "triples_graph.jsonl")),
     ("text", os.path.join(V4, "triples_text.jsonl")),
 ]
 DEFAULT_OUT = os.path.join(V4, "triples_all.jsonl")
 
+# 表格那一路的文件名换过一次（triples_struct_1210.jsonl → triples_struct.jsonl）。
+# 新名字不在就用旧名字，老数据也还能合。
+_LEGACY = {"triples_struct.jsonl": "triples_struct_1210.jsonl"}
+
 
 def load(path: str, source: str) -> list[dict]:
+    if not os.path.isfile(path):
+        old = _LEGACY.get(os.path.basename(path))
+        if old:
+            alt = os.path.join(os.path.dirname(path), old)
+            if os.path.isfile(alt):
+                path = alt
     if not os.path.isfile(path):
         return []
     out = []

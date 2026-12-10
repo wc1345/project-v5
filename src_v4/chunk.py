@@ -184,8 +184,14 @@ def main() -> int:
     a = ap.parse_args()
 
     chunks, skipped = collect()
-    for i, c in enumerate(chunks, start=1):
-        c["chunk_id"] = f"{c['docId']}#{i}"
+    # chunk_id 用「文档内序号」，不用全局流水号。
+    # 用全局序号的话，raw 里多一份文件，后面所有块编号整体挪位，
+    # 增量就认不出「这块抽过没有」，已经抽过的结果也对不到块上（12-10 撞上：
+    # 99 个已抽块只匹配上 95 个，就是被这个挪位弄的）。
+    seq: dict[str, int] = {}
+    for c in chunks:
+        seq[c["docId"]] = seq.get(c["docId"], 0) + 1
+        c["chunk_id"] = f"{c['docId']}#{seq[c['docId']]}"
 
     by_doc: dict[str, int] = {}
     for c in chunks:

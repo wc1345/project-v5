@@ -134,6 +134,14 @@ def main() -> int:
     out_path = Path(args.out) if args.out else OUT
     done: set[str] = set()
     lines: list[str] = []
+    # 抽过的块记在一个旁挂文件里（同名 + .done），一行一个 chunk_id。
+    # 不能只靠 out 文件：抽 0 条的块在 out 里没有行，--resume 就以为它没跑过，
+    # 每轮重跑一遍（12-10 白烧过 15 个块）。
+    done_file = out_path.with_name(out_path.name + ".done")
+    if args.resume and done_file.exists():
+        for line in done_file.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                done.add(line.strip())
     if args.resume and out_path.exists():
         for line in out_path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
@@ -150,6 +158,10 @@ def main() -> int:
     total = 0
     t0 = time.time()
     todo = [c for c in rows if c["chunk_id"] not in done]
+
+    def mark_done(cid: str) -> None:
+        with open(done_file, "a", encoding="utf-8") as fh:
+            fh.write(cid + "\n")
 
     def one(c: dict) -> tuple[str, list[dict], str]:
         """返回 (chunk_id, 三元组, 错误)。异常不往外抛，一块坏了不拖死整批。"""
@@ -181,6 +193,7 @@ def main() -> int:
                     lines.append(json.dumps(t, ensure_ascii=False))
                     n += 1
                 total += n
+                mark_done(cid)
                 print(f"  [{done_n}/{len(todo)}] {n:>2} 条  {cid} · {c['section'][:30]}")
     else:
         for i, c in enumerate(todo, 1):
@@ -199,6 +212,7 @@ def main() -> int:
                 lines.append(json.dumps(t, ensure_ascii=False))
                 n += 1
             total += n
+            mark_done(cid)
             print(f"  [{i}/{len(todo)}] {n:>2} 条  {cid} · {c['section'][:30]}")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

@@ -120,6 +120,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="扫描件 PDF → 文本（逐页判，混合也能吃）")
     ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--report", default=DEFAULT_REPORT)
+    ap.add_argument("--only", default="",
+                    help="只认这几个文件（逗号分隔文件名）。增量跑时用，没变的不用重认")
     a = ap.parse_args()
 
     from rapidocr_onnxruntime import RapidOCR
@@ -130,9 +132,16 @@ def main() -> int:
         for n in sorted(names):
             if n.lower().endswith(".pdf"):
                 pdfs.append(os.path.join(dirpath, n))
+    if a.only:
+        want = {x.strip().lower() for x in a.only.split(",") if x.strip()}
+        keep = [p for p in pdfs if os.path.basename(p).lower() in want]
+        skip = [os.path.basename(p) for p in pdfs if p not in keep]
+        pdfs = keep
+        if skip:
+            print(f"跳过没变的 {len(skip)} 份：{'、'.join(skip)}")
     if not pdfs:
-        print("raw 里没有 PDF")
-        return 2
+        print("没有要认的 PDF")
+        return 0
 
     os.makedirs(OUT_DIR, exist_ok=True)
     report = []
@@ -164,8 +173,18 @@ def main() -> int:
                 print(f"    低置信 第{x['page']}页 「{lo['text']}」 {lo['conf']}")
         report.append({"file": name, **info})
 
+    # 报告要合并，不能覆盖：--only 只认了一两份，整份报告不能只剩这两份
+    merged: dict[str, dict] = {}
+    if os.path.isfile(a.report):
+        try:
+            for r in json.load(open(a.report, encoding="utf-8")):
+                merged[r.get("file", "")] = r
+        except (json.JSONDecodeError, OSError):
+            pass
+    for r in report:
+        merged[r["file"]] = r
     with open(a.report, "w", encoding="utf-8") as f:
-        json.dump(report, f, ensure_ascii=False, indent=2)
+        json.dump(list(merged.values()), f, ensure_ascii=False, indent=2)
     print(f"\n报告 → {a.report}")
     print(f"文本 → {OUT_DIR}")
     print("\n下一步：认出来的数字要跟原表核一遍再往下走。")
