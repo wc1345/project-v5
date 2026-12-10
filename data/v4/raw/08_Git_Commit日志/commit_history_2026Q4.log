@@ -1,0 +1,60 @@
+[2026-10-01] 郑野 <zhengye@keystone.ai> docs(ops): 值班手册补充凌晨处置流程
+[2026-10-02] 沈予 <shenyu@keystone.ai> perf(rag): 向量检索批量查询合并
+[2026-10-05] 沈予 <shenyu@keystone.ai> feat(rag): 增加检索结果去重
+[2026-10-05] 王砚 <wangyan@keystone.ai> fix(inference): 修正流式返回的末块丢失
+[2026-10-07] 王砚 <wangyan@keystone.ai> refactor(inference): 抽离批处理调度器
+[2026-10-07] 郑野 <zhengye@keystone.ai> fix(ops): 修正亲和性配置失效
+[2026-10-08] 郑野 <zhengye@keystone.ai> fix(ops): 修复滚动重启连接被重置
+[2026-10-09] 王砚 <wangyan@keystone.ai> fix(cache): 修复前缀哈希碰撞
+[2026-10-09] 许白 <xubai@keystone.ai> fix(ops): 修复健康检查高负载误报
+[2026-10-12] 沈予 <shenyu@keystone.ai> test(rag): 补充跨部门标题用例
+[2026-10-13] 沈予 <shenyu@keystone.ai> test(rag): 补充跨部门标题用例
+[2026-10-13] 许白 <xubai@keystone.ai> test(ops): 补充显存水位告警用例
+[2026-10-14] 沈予 <shenyu@keystone.ai> feat(rag): 增加检索结果去重
+[2026-10-15] 林恪 <linke@keystone.ai> feat(sched): 支持按 token 数动态分批
+[2026-10-16] 沈予 <shenyu@keystone.ai> feat(rag): 增加检索结果去重
+[2026-10-16] 沈予 <shenyu@keystone.ai> fix(rag): 修正部门父级过滤只匹配本级
+[2026-10-19] 沈予 <shenyu@keystone.ai> fix(rag): 修复空文档计入文档量
+[2026-10-20] 林恪 <linke@keystone.ai> perf(inference): 减少 prefill 与 decode 之间的握手次数
+[2026-10-21] 王砚 <wangyan@keystone.ai> feat(release): 发布 SteadyServe v2.0.0
+[2026-10-21] 郑野 <zhengye@keystone.ai> chore(ci): 部署流水线增加冒烟检查
+[2026-10-22] 沈予 <shenyu@keystone.ai> fix(rag): 修正部门父级过滤只匹配本级
+[2026-10-22] 许白 <xubai@keystone.ai> fix(cache): 修复缓存淘汰后指标未回落
+[2026-10-23] 许白 <xubai@keystone.ai> fix(cache): 给 KVCache 加 LRU 上限
+[2026-10-26] 林恪 <linke@keystone.ai> refactor(cache): 抽离缓存淘汰策略接口
+[2026-10-27] 沈予 <shenyu@keystone.ai> fix(rag): 修复空文档计入文档量
+[2026-10-28] 沈予 <shenyu@keystone.ai> fix(rag): 修复空文档计入文档量
+[2026-10-28] 沈予 <shenyu@keystone.ai> refactor(rag): 拆分切块与索引两段
+[2026-10-30] 周琳 <zhoulin@keystone.ai> perf(rag): 降低 rerank 批内等待
+[2026-11-02] 周琳 <zhoulin@keystone.ai> perf(rag): 降低 rerank 批内等待
+[2026-11-02] 王砚 <wangyan@keystone.ai> feat(inference): 支持 KV 缓存前缀复用
+[2026-11-04] 林恪 <linke@keystone.ai> docs(inference): 补充缓存接力的时序说明
+[2026-11-05] 王砚 <wangyan@keystone.ai> perf(cache): 命中路径减少一次拷贝
+[2026-11-05] 郑野 <zhengye@keystone.ai> chore(ops): 更新告警阈值配置
+[2026-11-06] 许白 <xubai@keystone.ai> fix(ops): 修复节点摘除延迟过长
+[2026-11-06] 郑野 <zhengye@keystone.ai> perf(ops): 备份任务错峰到非高峰
+[2026-11-08] 郑野 <zhengye@keystone.ai> fix(ops): 修复滚动重启连接被重置
+[2026-11-10] 沈予 <shenyu@keystone.ai> fix(rag): 修正部门父级过滤只匹配本级
+[2026-11-10] 王砚 <wangyan@keystone.ai> perf(cache): 命中路径减少一次拷贝
+[2026-11-11] 周琳 <zhoulin@keystone.ai> refactor(rag): 统一召回与精排的配置读取
+[2026-11-11] 林恪 <linke@keystone.ai> refactor(sched): 拆分调度器状态机
+[2026-11-12] 沈予 <shenyu@keystone.ai> feat(rag): 支持增量导入去重
+[2026-11-13] 周琳 <zhoulin@keystone.ai> fix(rag): 权限过滤前移到向量检索之前
+[2026-11-16] 林恪 <linke@keystone.ai> perf(inference): 减少 prefill 与 decode 之间的握手次数
+[2026-11-18] 沈予 <shenyu@keystone.ai> fix(rag): 修复空文档计入文档量
+[2026-11-18] 郑野 <zhengye@keystone.ai> fix(ops): 修正亲和性配置失效
+[2026-11-20] 周琳 <zhoulin@keystone.ai> feat(rag): 切块按标题层级重排
+[2026-11-20] 郑野 <zhengye@keystone.ai> chore(ci): 部署流水线增加冒烟检查
+[2026-11-23] 林恪 <linke@keystone.ai> refactor(cache): 抽离缓存淘汰策略接口
+[2026-11-24] 林恪 <linke@keystone.ai> feat(inference): 引入 PD 分离调度骨架
+[2026-11-24] 林恪 <linke@keystone.ai> fix(sched): 修复队列饥饿导致的超时
+[2026-11-25] 许白 <xubai@keystone.ai> chore(ops): 收敛低峰期误触发告警
+[2026-11-26] 许白 <xubai@keystone.ai> perf(ops): 降低指标上报延迟
+[2026-11-26] 郑野 <zhengye@keystone.ai> chore(ops): 更新告警阈值配置
+[2026-11-30] 郑野 <zhengye@keystone.ai> fix(ops): 修正亲和性配置失效
+[2026-12-02] 林恪 <linke@keystone.ai> feat(sched): 支持按 token 数动态分批
+[2026-12-04] 沈予 <shenyu@keystone.ai> refactor(rag): 拆分切块与索引两段
+[2026-12-07] 沈予 <shenyu@keystone.ai> feat(rag): 增加检索结果去重
+[2026-12-08] 周琳 <zhoulin@keystone.ai> refactor(rag): 统一召回与精排的配置读取
+[2026-12-08] 林恪 <linke@keystone.ai> feat(sched): 支持按 token 数动态分批
+[2026-12-09] 沈予 <shenyu@keystone.ai> refactor(rag): 拆分切块与索引两段

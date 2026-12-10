@@ -1,0 +1,27 @@
+graph TD
+    GW["接入网关 Keystone-GW"]
+    AUTH["鉴权与配额"]
+    LB["稳流调度器 SS-Scheduler"]
+    P1["SteadyServe prefill 节点 #1"]
+    P2["SteadyServe prefill 节点 #2"]
+    D1["稳流 decode 节点 #1"]
+    D2["稳流 decode 节点 #2"]
+    KV["KVCache 复用层"]
+    DOWN["下游业务系统"]
+    MON["显存与延迟监控"]
+
+    GW --> AUTH
+    AUTH --> LB
+    LB --> P1
+    LB --> P2
+    P1 -- "KV 缓存接力" --> D1
+    P1 -- "KV 缓存接力" --> D2
+    P2 -- "KV 缓存接力" --> D1
+    D1 --> KV
+    D2 --> KV
+    KV -- "命中前缀直接复用" --> DOWN
+    D1 --> DOWN
+    D2 --> DOWN
+    P1 -. "显存水位告警" .-> MON
+    D1 -. "首 token P95 上报" .-> MON
+    KV -. "命中率采样" .-> MON

@@ -1,0 +1,24 @@
+graph TD
+    CEO["陈屿｜CEO（兼管产品）"]
+    PROD["产品｜顾岚"]
+    INF["推理内核｜林恪（CTO）"]
+    ALG["算法｜周琳"]
+    SRE["SRE｜郑野"]
+    CS["客户成功｜苏禾"]
+    MKT["市场｜罗敏"]
+
+    CEO --> PROD
+    CEO --> INF
+    CEO --> ALG
+    CEO --> SRE
+    CEO --> CS
+    CEO --> MKT
+
+    INF --> I1["王砚 P7｜PD 分离与缓存"]
+    INF --> I2["岑舟 P7｜张量并行"]
+    ALG --> A1["沈予 P6｜召回与 rerank"]
+    ALG --> A2["步青 P7｜切块与评估集"]
+    SRE --> S1["许白 P6｜线上值守"]
+    SRE --> S2["雷朔 P6｜容量与告警"]
+    CS --> C1["梁听 P5｜技术支持"]
+    CS --> C2["何湛 P6｜客户交付"]

@@ -19,3 +19,7 @@ __pycache__/
 *.npz
 _tmp*
 *.docx
+
+# V4 样例与派生物：不进库（样例是造的，6MB 的扫描件没必要入库）
+data/v4/_samples/
+data/v4/text/

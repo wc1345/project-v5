@@ -1,0 +1,72 @@
+{
+  "year": 2026,
+  "quarter": "Q4",
+  "positions": [
+    {
+      "jd_id": "JD-2026-012",
+      "title": "推理内核工程师",
+      "dept": "推理内核",
+      "headcount": 2,
+      "level": "P6-P7",
+      "status": "在招",
+      "opened_at": "2026-11-03",
+      "owner": "林恪",
+      "jd_doc": "10-招聘JD-推理内核工程师.md"
+    },
+    {
+      "jd_id": "JD-2026-013",
+      "title": "算法工程师（RAG 方向）",
+      "dept": "算法",
+      "headcount": 1,
+      "level": "P6-P7",
+      "status": "在招",
+      "opened_at": "2026-11-03",
+      "owner": "周琳",
+      "jd_doc": "11-招聘JD-算法工程师-RAG.md"
+    },
+    {
+      "jd_id": "JD-2026-014",
+      "title": "客户成功经理",
+      "dept": "客户成功",
+      "headcount": 2,
+      "level": "P5-P6",
+      "status": "在招",
+      "opened_at": "2026-11-10",
+      "owner": "苏禾",
+      "jd_doc": ""
+    },
+    {
+      "jd_id": "JD-2026-015",
+      "title": "SRE 值班工程师",
+      "dept": "SRE",
+      "headcount": 2,
+      "level": "P5-P6",
+      "status": "在招",
+      "opened_at": "2026-11-17",
+      "owner": "郑野",
+      "jd_doc": ""
+    },
+    {
+      "jd_id": "JD-2026-016",
+      "title": "产品经理（知识库方向）",
+      "dept": "产品",
+      "headcount": 1,
+      "level": "P6-P7",
+      "status": "在招",
+      "opened_at": "2026-11-24",
+      "owner": "顾岚",
+      "jd_doc": ""
+    },
+    {
+      "jd_id": "JD-2026-017",
+      "title": "市场内容运营",
+      "dept": "市场",
+      "headcount": 1,
+      "level": "P4-P5",
+      "status": "暂停",
+      "opened_at": "2026-10-20",
+      "owner": "罗敏",
+      "jd_doc": ""
+    }
+  ]
+}

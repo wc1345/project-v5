@@ -1,0 +1,42 @@
+{
+  "period": "2026-Q4",
+  "currency": "CNY",
+  "stages": [
+    {
+      "name": "Leads 线索",
+      "count": 186,
+      "amount": null,
+      "conversion_rate": 0
+    },
+    {
+      "name": "初筛 MQL",
+      "count": 74,
+      "amount": null,
+      "conversion_rate": 0.398
+    },
+    {
+      "name": "方案沟通",
+      "count": 31,
+      "amount": 31200000,
+      "conversion_rate": 0.419
+    },
+    {
+      "name": "商务谈判",
+      "count": 17,
+      "amount": 18600000,
+      "conversion_rate": 0.548
+    },
+    {
+      "name": "合同签署",
+      "count": 11,
+      "amount": 9800000,
+      "conversion_rate": 0.647
+    },
+    {
+      "name": "已回款",
+      "count": 8,
+      "amount": 6200000,
+      "conversion_rate": 0.727
+    }
+  ]
+}

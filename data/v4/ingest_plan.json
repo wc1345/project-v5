@@ -1,0 +1,369 @@
+{
+  "root": "E:\\项目\\1\\data\\v4\\raw",
+  "total": 17,
+  "counts": {
+    "text": 3,
+    "table": 12,
+    "log": 2
+  },
+  "items": [
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\01_客户业务\\客户清单_2026H2.xlsx",
+      "name": "客户清单_2026H2.xlsx",
+      "ext": ".xlsx",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：26 行",
+      "mapping": "客户清单",
+      "detail": {
+        "sheets": [
+          {
+            "sheet": "数据",
+            "rows": 26,
+            "cols": [
+              "客户编号",
+              "客户名称",
+              "行业",
+              "签约日期",
+              "状态",
+              "主责销售",
+              "客户成功负责人",
+              "文档量"
+            ]
+          }
+        ],
+        "rows": 26
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\01_客户业务\\客户风险台账.csv",
+      "name": "客户风险台账.csv",
+      "ext": ".csv",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：34 行",
+      "mapping": "客户风险台账",
+      "detail": {
+        "rows": 34,
+        "cols": [
+          "risk_id",
+          "cust_id",
+          "cust_name",
+          "risk_type",
+          "severity",
+          "description",
+          "found_date",
+          "status"
+        ]
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\01_客户业务\\跟进记录_2026Q4.json",
+      "name": "跟进记录_2026Q4.json",
+      "ext": ".json",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：35 行",
+      "mapping": "跟进记录",
+      "detail": {
+        "rows": 35,
+        "array_key": "records",
+        "keys": [
+          "id",
+          "cust",
+          "cust_name",
+          "date",
+          "owner",
+          "channel",
+          "summary",
+          "next_action"
+        ]
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\02_产品研发\\API_Reference.md",
+      "name": "API_Reference.md",
+      "ext": ".md",
+      "kind": "text",
+      "channel": "extract",
+      "why": "文本 2051 字",
+      "mapping": "",
+      "detail": {
+        "chars": 2051
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\02_产品研发\\架构图_v3.mermaid",
+      "name": "架构图_v3.mermaid",
+      "ext": ".mermaid",
+      "kind": "text",
+      "channel": "extract",
+      "why": "文本 614 字",
+      "mapping": "",
+      "detail": {
+        "chars": 614
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\03_项目交付\\Sprint规划_2026Q4.xlsx",
+      "name": "Sprint规划_2026Q4.xlsx",
+      "ext": ".xlsx",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：6 行",
+      "mapping": "Sprint规划",
+      "detail": {
+        "sheets": [
+          {
+            "sheet": "数据",
+            "rows": 6,
+            "cols": [
+              "Sprint",
+              "起止日期",
+              "团队",
+              "目标",
+              "主要事项",
+              "状态"
+            ]
+          }
+        ],
+        "rows": 6
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\03_项目交付\\缺陷清单_2026Q4.csv",
+      "name": "缺陷清单_2026Q4.csv",
+      "ext": ".csv",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：71 行",
+      "mapping": "缺陷清单",
+      "detail": {
+        "rows": 71,
+        "cols": [
+          "bug_id",
+          "product",
+          "title",
+          "severity",
+          "status",
+          "found_date",
+          "fixed_date",
+          "owner",
+          "dept",
+          "target_version"
+        ]
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\04_销售合同\\合同清单_2026H2.xlsx",
+      "name": "合同清单_2026H2.xlsx",
+      "ext": ".xlsx",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：21 行",
+      "mapping": "合同清单",
+      "detail": {
+        "sheets": [
+          {
+            "sheet": "数据",
+            "rows": 21,
+            "cols": [
+              "合同号",
+              "客户编号",
+              "客户名称",
+              "产品",
+              "版本",
+              "合同金额(万元)",
+              "SLA",
+              "开始日期",
+              "结束日期",
+              "签署人"
+            ]
+          }
+        ],
+        "rows": 21
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\04_销售合同\\销售漏斗_2026Q4.json",
+      "name": "销售漏斗_2026Q4.json",
+      "ext": ".json",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：6 行",
+      "mapping": "销售漏斗",
+      "detail": {
+        "rows": 6,
+        "array_key": "stages",
+        "keys": [
+          "name",
+          "count",
+          "amount",
+          "conversion_rate"
+        ]
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\05_人员组织\\员工花名册_2026-12.xlsx",
+      "name": "员工花名册_2026-12.xlsx",
+      "ext": ".xlsx",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：86 行",
+      "mapping": "员工花名册",
+      "detail": {
+        "sheets": [
+          {
+            "sheet": "数据",
+            "rows": 86,
+            "cols": [
+              "工号",
+              "姓名",
+              "部门",
+              "职级",
+              "直属上级",
+              "入职日期",
+              "状态",
+              "工作地点"
+            ]
+          }
+        ],
+        "rows": 86
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\05_人员组织\\招聘计划_2026Q4.json",
+      "name": "招聘计划_2026Q4.json",
+      "ext": ".json",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：6 行",
+      "mapping": "招聘计划",
+      "detail": {
+        "rows": 6,
+        "array_key": "positions",
+        "keys": [
+          "jd_id",
+          "title",
+          "dept",
+          "headcount",
+          "level",
+          "status",
+          "opened_at",
+          "owner"
+        ]
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\05_人员组织\\组织架构_2026-12.mermaid",
+      "name": "组织架构_2026-12.mermaid",
+      "ext": ".mermaid",
+      "kind": "text",
+      "channel": "extract",
+      "why": "文本 510 字",
+      "mapping": "",
+      "detail": {
+        "chars": 510
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\06_财务资产\\GPU账单_2026-11.csv",
+      "name": "GPU账单_2026-11.csv",
+      "ext": ".csv",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：80 行",
+      "mapping": "GPU账单",
+      "detail": {
+        "rows": 80,
+        "cols": [
+          "日期",
+          "资源类型",
+          "卡型",
+          "卡数",
+          "时长(小时)",
+          "单价(元/卡时)",
+          "金额(元)",
+          "用途"
+        ]
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\06_财务资产\\月度营收_2026.xlsx",
+      "name": "月度营收_2026.xlsx",
+      "ext": ".xlsx",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：22 行",
+      "mapping": "月度营收",
+      "detail": {
+        "sheets": [
+          {
+            "sheet": "数据",
+            "rows": 22,
+            "cols": [
+              "月份",
+              "产品线",
+              "合同收入(万元)",
+              "确认收入(万元)",
+              "毛利(万元)"
+            ]
+          }
+        ],
+        "rows": 22
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\06_财务资产\\资产盘点_2026-12.xlsx",
+      "name": "资产盘点_2026-12.xlsx",
+      "ext": ".xlsx",
+      "kind": "table",
+      "channel": "mapping",
+      "why": "表：58 行",
+      "mapping": "资产盘点",
+      "detail": {
+        "sheets": [
+          {
+            "sheet": "数据",
+            "rows": 58,
+            "cols": [
+              "资产编号",
+              "名称",
+              "类别",
+              "数量",
+              "购置日期",
+              "使用人",
+              "存放地点",
+              "状态"
+            ]
+          }
+        ],
+        "rows": 58
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\08_Git_Commit日志\\code_review.log",
+      "name": "code_review.log",
+      "ext": ".log",
+      "kind": "log",
+      "channel": "extract",
+      "why": "日志 47 行，按行切（按段落切会把时间戳和内容拆开）",
+      "mapping": "",
+      "detail": {
+        "lines": 47
+      }
+    },
+    {
+      "path": "E:\\项目\\1\\data\\v4\\raw\\08_Git_Commit日志\\commit_history_2026Q4.log",
+      "name": "commit_history_2026Q4.log",
+      "ext": ".log",
+      "kind": "log",
+      "channel": "extract",
+      "why": "日志 61 行，按行切（按段落切会把时间戳和内容拆开）",
+      "mapping": "",
+      "detail": {
+        "lines": 61
+      }
+    }
+  ]
+}

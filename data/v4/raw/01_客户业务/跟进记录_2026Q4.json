@@ -1,0 +1,354 @@
+{
+  "records": [
+    {
+      "id": "FU-0001",
+      "cust": "CUST-001",
+      "cust_name": "恒远制造",
+      "date": "2026-11-04",
+      "owner": "苏禾",
+      "channel": "现场",
+      "summary": "续约评估启动。跟采购和技术两边把这一年的使用情况过了一遍，工厂侧日常查询量比上线初期翻了近三倍。陈总要求材料别只写知栈，稳流那边的账一起算。",
+      "next_action": "11-15 前出第一版续约材料，含使用量与效果数据"
+    },
+    {
+      "id": "FU-0002",
+      "cust": "CUST-001",
+      "cust_name": "恒远制造",
+      "date": "2026-11-18",
+      "owner": "苏禾",
+      "channel": "线上会议",
+      "summary": "对方想按使用量重算一版报价。苏经理确认口径按《销售FAQ-对客口径》统一，先摆这一段跑下来的效果数据，再谈下年度范围。",
+      "next_action": "内部先出一版按用量测算的区间，不对外落数字"
+    },
+    {
+      "id": "FU-0003",
+      "cust": "CUST-001",
+      "cust_name": "恒远制造",
+      "date": "2026-11-25",
+      "owner": "梁听",
+      "channel": "电话",
+      "summary": "恒远接入侧最后两个小需求已排期，12 月上旬清掉。白工反馈最近检索速度稳定，没有新的报障。",
+      "next_action": "12-10 前确认两个需求上线"
+    },
+    {
+      "id": "FU-0004",
+      "cust": "CUST-002",
+      "cust_name": "锦程建材",
+      "date": "2026-10-09",
+      "owner": "唐棠",
+      "channel": "现场",
+      "summary": "第二批文档导入完成，共 21000 份。工艺部门反馈图纸说明搜得比以前准。",
+      "next_action": "观察两周后做一次召回抽检"
+    },
+    {
+      "id": "FU-0005",
+      "cust": "CUST-002",
+      "cust_name": "锦程建材",
+      "date": "2026-11-20",
+      "owner": "唐棠",
+      "channel": "线上会议",
+      "summary": "讨论明年是否加购稳流。对方 IT 想先看多卡并行的实例规格。",
+      "next_action": "12 月初给一版规格与报价方案"
+    },
+    {
+      "id": "FU-0006",
+      "cust": "CUST-003",
+      "cust_name": "天工机床",
+      "date": "2026-10-14",
+      "owner": "邵一鸣",
+      "channel": "现场",
+      "summary": "机床手册里英文字母型号多，客户担心中英混排召回。现场演示了 bge-m3 的检索效果。",
+      "next_action": "整理 20 条典型问法做对照"
+    },
+    {
+      "id": "FU-0007",
+      "cust": "CUST-003",
+      "cust_name": "天工机床",
+      "date": "2026-11-28",
+      "owner": "邵一鸣",
+      "channel": "邮件",
+      "summary": "对照结果 18 条命中，2 条需人工确认。客户认可，进入商务流程。",
+      "next_action": "12-05 前提交合同草案"
+    },
+    {
+      "id": "FU-0008",
+      "cust": "CUST-004",
+      "cust_name": "广联电子",
+      "date": "2026-10-21",
+      "owner": "蒋南",
+      "channel": "电话",
+      "summary": "客户问 11-12 那件事的影响。按统一口径说明已闭环并补了回归，不展开细节。",
+      "next_action": "一周后回访确认无新增疑问"
+    },
+    {
+      "id": "FU-0009",
+      "cust": "CUST-004",
+      "cust_name": "广联电子",
+      "date": "2026-12-02",
+      "owner": "蒋南",
+      "channel": "线上会议",
+      "summary": "新增两个部门接入，部门字段正在对齐。",
+      "next_action": "12-12 前完成字段映射"
+    },
+    {
+      "id": "FU-0010",
+      "cust": "CUST-005",
+      "cust_name": "启元汽车",
+      "date": "2026-10-27",
+      "owner": "邹逸",
+      "channel": "现场",
+      "summary": "研发中心试用，主要问长上下文和批量推理。",
+      "next_action": "安排一次压测演示"
+    },
+    {
+      "id": "FU-0011",
+      "cust": "CUST-005",
+      "cust_name": "启元汽车",
+      "date": "2026-11-24",
+      "owner": "邹逸",
+      "channel": "微信",
+      "summary": "客户催合同用印流程，法务已过。",
+      "next_action": "本周内走完内部审批"
+    },
+    {
+      "id": "FU-0012",
+      "cust": "CUST-006",
+      "cust_name": "海纳化工",
+      "date": "2026-10-16",
+      "owner": "何湛",
+      "channel": "现场",
+      "summary": "危化品手册涉及安全合规，客户要求私有化部署。",
+      "next_action": "评估机房资源与适配层工作量"
+    },
+    {
+      "id": "FU-0013",
+      "cust": "CUST-006",
+      "cust_name": "海纳化工",
+      "date": "2026-11-19",
+      "owner": "何湛",
+      "channel": "线上会议",
+      "summary": "私有化方案初稿过了，向量库复用客户现有 Milvus。",
+      "next_action": "12 月出实施排期"
+    },
+    {
+      "id": "FU-0014",
+      "cust": "CUST-007",
+      "cust_name": "华鼎能源",
+      "date": "2026-10-30",
+      "owner": "唐棠",
+      "channel": "电话",
+      "summary": "集团层面想统一知识库，先拿一个子公司试点。",
+      "next_action": "确认试点部门与文档范围"
+    },
+    {
+      "id": "FU-0015",
+      "cust": "CUST-007",
+      "cust_name": "华鼎能源",
+      "date": "2026-12-04",
+      "owner": "唐棠",
+      "channel": "现场",
+      "summary": "试点部门确定为用户中心和运维部，约 5400 份文档。",
+      "next_action": "12-15 前完成导入"
+    },
+    {
+      "id": "FU-0016",
+      "cust": "CUST-008",
+      "cust_name": "长江储能",
+      "date": "2026-11-13",
+      "owner": "邵一鸣",
+      "channel": "线上会议",
+      "summary": "新签客户首次对接，导入计划分三批。",
+      "next_action": "第一批 1500 份本周导入"
+    },
+    {
+      "id": "FU-0017",
+      "cust": "CUST-008",
+      "cust_name": "长江储能",
+      "date": "2026-11-27",
+      "owner": "邵一鸣",
+      "channel": "电话",
+      "summary": "第一批导入完成，检索效果正常。",
+      "next_action": "12-08 第二批导入"
+    },
+    {
+      "id": "FU-0018",
+      "cust": "CUST-009",
+      "cust_name": "明德资本",
+      "date": "2026-10-12",
+      "owner": "蒋南",
+      "channel": "现场",
+      "summary": "合规部门关心数据不出域与审计日志。",
+      "next_action": "提供审计日志样例"
+    },
+    {
+      "id": "FU-0019",
+      "cust": "CUST-009",
+      "cust_name": "明德资本",
+      "date": "2026-11-17",
+      "owner": "蒋南",
+      "channel": "邮件",
+      "summary": "审计日志样例已发，客户安全团队在审。",
+      "next_action": "12-01 跟进审核结论"
+    },
+    {
+      "id": "FU-0020",
+      "cust": "CUST-010",
+      "cust_name": "瑞和保险",
+      "date": "2026-10-23",
+      "owner": "邹逸",
+      "channel": "线上会议",
+      "summary": "理赔条款文档版本多，客户问多版本并存怎么处理。",
+      "next_action": "给一版版本治理建议"
+    },
+    {
+      "id": "FU-0021",
+      "cust": "CUST-010",
+      "cust_name": "瑞和保险",
+      "date": "2026-11-26",
+      "owner": "邹逸",
+      "channel": "现场",
+      "summary": "版本治理建议被采纳，准备扩到三个业务线。",
+      "next_action": "12 月出扩容方案"
+    },
+    {
+      "id": "FU-0022",
+      "cust": "CUST-011",
+      "cust_name": "云枢数据",
+      "date": "2026-10-19",
+      "owner": "侯瑾",
+      "channel": "电话",
+      "summary": "客户问 API 限流与配额。",
+      "next_action": "发接口文档与配额说明"
+    },
+    {
+      "id": "FU-0023",
+      "cust": "CUST-011",
+      "cust_name": "云枢数据",
+      "date": "2026-11-30",
+      "owner": "侯瑾",
+      "channel": "线上会议",
+      "summary": "配额调整到日均 2 万次查询，客户满意。",
+      "next_action": "观察一周调用曲线"
+    },
+    {
+      "id": "FU-0024",
+      "cust": "CUST-012",
+      "cust_name": "弘毅律所",
+      "date": "2026-10-08",
+      "owner": "花翎",
+      "channel": "现场",
+      "summary": "律所文档涉密级别高，要求按案件隔离。",
+      "next_action": "确认案件维度能否映射到部门字段"
+    },
+    {
+      "id": "FU-0025",
+      "cust": "CUST-013",
+      "cust_name": "安泰医疗",
+      "date": "2026-10-26",
+      "owner": "项覃",
+      "channel": "现场",
+      "summary": "病历相关文档不能上云，明确走客户机房。",
+      "next_action": "排一次机房勘察"
+    },
+    {
+      "id": "FU-0026",
+      "cust": "CUST-013",
+      "cust_name": "安泰医疗",
+      "date": "2026-11-21",
+      "owner": "项覃",
+      "channel": "线上会议",
+      "summary": "机房勘察完成，GPU 型号需确认兼容性。",
+      "next_action": "12-03 前给兼容性结论"
+    },
+    {
+      "id": "FU-0027",
+      "cust": "CUST-014",
+      "cust_name": "拓源物流",
+      "date": "2026-10-29",
+      "owner": "侯瑾",
+      "channel": "电话",
+      "summary": "运单规则文档更新频繁，客户问增量导入。",
+      "next_action": "演示增量导入流程"
+    },
+    {
+      "id": "FU-0028",
+      "cust": "CUST-015",
+      "cust_name": "星野零售",
+      "date": "2026-11-14",
+      "owner": "何湛",
+      "channel": "微信",
+      "summary": "门店运营手册导入完成，店长侧反馈搜索快。",
+      "next_action": "两周后做满意度回访"
+    },
+    {
+      "id": "FU-0029",
+      "cust": "CUST-024",
+      "cust_name": "禾丰食品",
+      "date": "2026-10-15",
+      "owner": "邹逸",
+      "channel": "现场",
+      "summary": "食品安全标准文档多语种，客户问中英混排。",
+      "next_action": "给一份混排检索样例"
+    },
+    {
+      "id": "FU-0030",
+      "cust": "CUST-024",
+      "cust_name": "禾丰食品",
+      "date": "2026-11-24",
+      "owner": "邹逸",
+      "channel": "线上会议",
+      "summary": "样例通过，客户提出明年扩到供应链部门。",
+      "next_action": "12 月出扩展评估"
+    },
+    {
+      "id": "FU-0031",
+      "cust": "CUST-025",
+      "cust_name": "云栖传媒",
+      "date": "2026-11-06",
+      "owner": "蒋南",
+      "channel": "电话",
+      "summary": "客户素材库以图片为主，文本检索需求不大。",
+      "next_action": "评估是否需要图像检索能力"
+    },
+    {
+      "id": "FU-0032",
+      "cust": "CUST-026",
+      "cust_name": "齐鲁重装",
+      "date": "2026-10-22",
+      "owner": "唐棠",
+      "channel": "现场",
+      "summary": "重装图纸扫描件多，OCR 质量是重点。",
+      "next_action": "抽 200 份做 OCR 抽检"
+    },
+    {
+      "id": "FU-0033",
+      "cust": "CUST-026",
+      "cust_name": "齐鲁重装",
+      "date": "2026-12-01",
+      "owner": "唐棠",
+      "channel": "线上会议",
+      "summary": "抽检准确率 96%，客户接受。进入合同条款讨论。",
+      "next_action": "12-10 前确认付款节点"
+    },
+    {
+      "id": "FU-0034",
+      "cust": "CUST-021",
+      "cust_name": "恒新半导体",
+      "date": "2026-11-10",
+      "owner": "何湛",
+      "channel": "现场",
+      "summary": "售前拜访，客户关心私有化与权限隔离。",
+      "next_action": "一周内发方案"
+    },
+    {
+      "id": "FU-0035",
+      "cust": "CUST-022",
+      "cust_name": "澜海能源",
+      "date": "2026-11-23",
+      "owner": "唐棠",
+      "channel": "线上会议",
+      "summary": "初次需求沟通，客户有约 3000 份安规文档。",
+      "next_action": "12 月初安排产品演示"
+    }
+  ]
+}
