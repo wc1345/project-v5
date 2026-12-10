@@ -68,6 +68,16 @@ def _role_of(ctx: Context | None) -> tuple[str, bool]:
     return DEFAULT_ROLE, True
 
 
+def _allowed(role: str, tool: str) -> bool:
+    """这个身份能不能调这个工具。白名单在 roles_v4.json 的 tools 字段。"""
+    return tool in ((ROLES.get(role) or {}).get("tools") or [])
+
+
+def _denied(tool: str, role: str) -> dict:
+    return {"tool": tool, "role": role, "error": "denied", "n": 0,
+            "note": f"这个身份没有 {tool} 这个工具。"}
+
+
 def _prefix(role: str, is_default: bool) -> str:
     return "" if not is_default else f"（这次没带 X-Role，按默认身份 {role} 算）"
 
@@ -92,6 +102,8 @@ def search_docs(q: str, k: int = 4, ctx: Context | None = None) -> dict:
     返回的 note 说明命中几条、来自几份文档；空结果时说明在你可见的几份里没有。
     """
     role, dft = _role_of(ctx)
+    if not _allowed(role, "search_docs"):
+        return _denied("search_docs", role)
     out = T.tool_search(q, role, k=k)
     out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
     return out
@@ -107,6 +119,8 @@ def ask_kg(name: str, what: str = "", reverse: bool = False, ctx: Context | None
     note 里的「另有 N 条超出你的可见范围」表示被权限挡了，不是没有。
     """
     role, dft = _role_of(ctx)
+    if not _allowed(role, "ask_kg"):
+        return _denied("ask_kg", role)
     out = T.tool_kg(name, role, what=(what or None), reverse=reverse)
     out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
     return out
@@ -120,6 +134,8 @@ def describe(ctx: Context | None = None) -> dict:
     不确定「有没有这类东西可查」时先调它，比瞎猜强。
     """
     role, dft = _role_of(ctx)
+    if not _allowed(role, "describe"):
+        return _denied("describe", role)
     out = T.tool_describe(role)
     out["role"], out["note"] = role, out.get("note", "") + _prefix(role, dft)
     return out

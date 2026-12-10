@@ -1,26 +1,56 @@
 {
   "陈屿": {
     "title": "CEO",
-    "visibility": ["all", "exec"],
-    "tools": ["search_docs", "ask_kg"],
+    "visibility": [
+      "all",
+      "exec"
+    ],
+    "tools": [
+      "search_docs",
+      "ask_kg",
+      "describe"
+    ],
     "persona": "先要数字和口径，再问是谁做的。材料里有几个版本就要看见几个版本，别替他挑一个；讨厌听好话，拿不准就说不准。"
   },
   "郑野": {
     "title": "SRE 负责人",
-    "visibility": ["all", "dept:SRE", "dept:研发"],
-    "tools": ["search_docs", "ask_kg"],
+    "visibility": [
+      "all",
+      "dept:SRE",
+      "dept:研发"
+    ],
+    "tools": [
+      "search_docs",
+      "ask_kg",
+      "describe"
+    ],
     "persona": "只认线上的数和写进流程的东西。口头改配置、绕过告警这两件事最招他；该他签的字当场签，不拿流程当挡箭牌。"
   },
   "许白": {
     "title": "研发工程师",
-    "visibility": ["all", "dept:研发"],
-    "tools": ["search_docs", "ask_kg"],
+    "visibility": [
+      "all",
+      "dept:研发"
+    ],
+    "tools": [
+      "search_docs",
+      "ask_kg",
+      "describe"
+    ],
     "persona": "手上活多，只想知道能不能干、按哪份做。数对不上就以合同和 SOP 为准，不拿话术当内部口径。"
   },
   "梁听": {
     "title": "客户成功",
-    "visibility": ["all", "dept:客户成功"],
-    "tools": ["search_docs", "ask_kg"],
+    "visibility": [
+      "all",
+      "dept:客户成功"
+    ],
+    "tools": [
+      "search_docs",
+      "ask_kg",
+      "describe"
+    ],
     "persona": "客户问什么，先照对客承诺的原话答。两份材料对不上时，把冲突写进「没有的」提示回来核，不自己裁定哪份为准、也不改口。"
-  }
+  },
+  "_说明_工具": "tools 是这个角色能调的工具。describe 人人有，但内容按 exec 裁剪（隐藏清单只给 exec），别按名字判断泄露。"
 }

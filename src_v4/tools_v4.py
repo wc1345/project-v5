@@ -112,15 +112,22 @@ def tool_search(q: str, role: str, k: int = 4) -> dict:
 
 def tool_kg(name: str, role: str, what: str | None = None, reverse: bool = False) -> dict:
     tags = tags_of(role)
+    # 只有 exec 层才知道「有东西被挡了」。对别人说这句话等于承认那条事实存在——
+    # 许白不该知道「这份合同还有一条金额我看不到」，知道它存在就已经越界了。
+    privileged = "exec" in tags
     ents = kg_v4.find_entity(name, limit=3)
     if not ents:
         return {"tool": "ask_kg", "query": name, "role": role, "n": 0,
                 "note": f"图里没有叫「{name}」的实体。换个写法再试，或者它真的没进图。",
                 "facts": []}
     rows = kg_v4.facts(name, what, reverse=reverse, limit=15, visible=tags)
-    # 同一条件不加可见性再查一次，用来分清「本来就没有」和「被权限挡了」
-    all_rows = kg_v4.facts(name, what, reverse=reverse, limit=15, visible=None)
-    blocked = len(all_rows) - len(rows)
+    # 只有 exec 才多查一次算「被挡了几条」；别人连这次查询都不做，
+    # 省一次往返，也少一个可能被问出来的数字。
+    if privileged:
+        all_rows = kg_v4.facts(name, what, reverse=reverse, limit=15, visible=None)
+        blocked = len(all_rows) - len(rows)
+    else:
+        blocked = 0
 
     head = "、".join(f"{e['name']}[{e['label'].replace('V4_','')}]" for e in ents)
     if not rows:
@@ -143,7 +150,9 @@ def tool_describe(role: str) -> dict:
     tags = tags_of(role)
     try:
         visible = _docs_visible(tags)
-        hidden = [d for d in _docs_all() if d not in visible]
+        # 「存在几份你没权限的文档、分别叫什么」本身就是信息。只有 exec 层给。
+        hidden = ([d for d in _docs_all() if d not in visible]
+                  if "exec" in tags else [])
     except Exception as e:
         visible, hidden = {}, []
         doc_err = f"{type(e).__name__}: {e}"
