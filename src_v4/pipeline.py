@@ -167,6 +167,8 @@ def main() -> int:
     ap.add_argument("--only-ocr", action="store_true", help="只补 OCR（新扫描件到了）")
     ap.add_argument("--no-induce", action="store_true", help="跑到合并就停，不花归并那笔钱")
     ap.add_argument("--graph", action="store_true", help="只重建图，本体不动")
+    ap.add_argument("--refreeze", action="store_true",
+                    help="整份重新归并（会换类名，图里的边会断，别随手用）")
     ap.add_argument("--accept", action="store_true",
                     help="归并提案已看过，落成本体（会动 ontology_v4.json）")
     ap.add_argument("--dry", action="store_true", help="只报要做什么，一个步骤都不跑")
@@ -296,13 +298,18 @@ def main() -> int:
     if new_rels:
         print("       新关系名：" + "，".join(sorted(new_rels)[:12])
               + ("…" if len(new_rels) > 12 else ""))
-    need_induce = a.force or bool(new_rels) or not PROPOSAL.exists()
+    # --force 不再带着归并一起重来：全量重归每次都换一套类名（12-10 实测
+    # 20 个类名换 8 个），图里的边会跟着断。真要整份重归得明说 --refreeze。
+    need_induce = bool(new_rels) or not PROPOSAL.exists() or a.refreeze
     if need_induce and not a.no_induce:
-        if run("src_v3/induce_ontology.py", "--in", str(TRIPLES_ALL),
-               "--out", str(PROPOSAL)) != 0:
+        iargs = ["--in", str(TRIPLES_ALL), "--out", str(PROPOSAL)]
+        if ONTOLOGY.exists() and not a.refreeze:
+            # 有本体就冻结：只归没归过的名字，已生效的类一个字不动
+            iargs += ["--freeze", str(ONTOLOGY)]
+        if run("src_v3/induce_ontology.py", *iargs) != 0:
             return 1
     elif not need_induce:
-        print("       没有新关系名，提案沿用上次的（要重跑加 --force）")
+        print("       没有新关系名，提案沿用上次的（真要整份重归加 --refreeze）")
 
     # ⑨ 落本体 + 入图：只在你说了 --accept 之后
     if a.accept:

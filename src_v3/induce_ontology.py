@@ -165,6 +165,120 @@ def snap_members(prop: dict, rel_names: set[str], ent_names: set[str]) -> list[s
     return notes
 
 
+def as_proposal(ont: dict) -> dict:
+    """本体 → 提案格式。
+
+    两套键名不一样：本体写 `name` / `relations` / `classes`，提案写
+    `target` / `rel` / `entity_type`。12-10 零调用那次我把本体原样拷进提案文件，
+    `apply` 读 `prop["rel"]` 读到空，20 个类当场归零——所有边都会变成 OTHER，
+    而且不报错。拷之前必须转格式。
+    """
+    def grp(g: dict) -> dict:
+        return {
+            "target": g.get("name") or g.get("target") or "",
+            "en": g.get("en") or "",
+            "definition": g.get("definition") or "",
+            "counterexample": g.get("counterexample") or "",
+            "members": list(g.get("members") or []),
+        }
+
+    return {
+        "rel": [grp(g) for g in ont.get("relations") or []],
+        "entity_type": [grp(g) for g in ont.get("classes") or []],
+        "unmerged": [{"name": n, "why": "上一轮判定不够升格，冻结沿用"}
+                     for n in (ont.get("unmerged_names") or []) if isinstance(n, str) and n],
+        "dropped_names": list(ont.get("dropped_names") or []),
+    }
+
+
+def frozen_names(ont: dict) -> set[str]:
+    """已归过的名字：进了类的成员 + 候选池 + 判定删掉的。
+
+    这些一律不再送模型。送进去它就有一百种理由重排，而重排一次图里的
+    关系类型就换一套（12-10 实测：同一批数据两次归并，20 个类名换了 8 个）。
+    """
+    out: set[str] = set()
+    for g in ont.get("relations") or []:
+        out |= {m for m in (g.get("members") or []) if m}
+    for g in ont.get("classes") or []:
+        out |= {m for m in (g.get("members") or []) if m}
+    out |= {n for n in (ont.get("unmerged_names") or []) if isinstance(n, str) and n}
+    out |= {n for n in (ont.get("dropped_names") or []) if isinstance(n, str) and n}
+    return out
+
+
+def freeze_apply(prop: dict, ont: dict) -> list[str]:
+    """把已生效的类钉回原样：名字、en、定义、反例照抄，成员只许加不许减。
+
+    为什么不靠提示词：提示词说「已定的类一个字不许改」，模型的执行力度是
+    「我尽量不改」。落盘这一步必须是硬的——老类名是图里关系和索引的一部分，
+    改名等于把已有的边拆成两半，而且不会报错，只会多出一批孤儿边。
+    """
+    issues: list[str] = []
+    for key, fkey in (("rel", "relations"), ("entity_type", "classes")):
+        # 本体文件和提案的键名不一样：提案写 target，落地本体写 name。
+        # 12-10 这里按 target 读本体，读到空字典，`if not old: continue` 一声不响跳过，
+        # 打印还写着「一个没动 ✓」——校验了，只是校验了个寂寞。
+        old: dict[str, dict] = {}
+        for g in ont.get(fkey) or []:
+            t = g.get("target") or g.get("name")
+            if t:
+                old[t] = g
+        if not old:
+            continue
+        merged: list[dict] = []
+        seen: set[str] = set()
+        for g in prop.get(key) or []:
+            t = g.get("target") or g.get("name")
+            if t not in old:
+                merged.append(g)          # 新立的类，放行
+                continue
+            base = old[t]
+            was = set(base.get("members") or [])
+            now = set(g.get("members") or [])
+            lost = was - now
+            if lost:
+                issues.append(f"{key} 类 {t!r} 被删了成员 {sorted(lost)}")
+                now |= was
+            added = now - was
+            if added:
+                issues.append(f"{key} 类 {t!r} 收进新成员 {sorted(added)}")
+            # 一律按提案格式写回去，en/定义/反例用冻结版
+            merged.append({
+                "target": t,
+                "en": base.get("en") or "",
+                "definition": base.get("definition") or "",
+                "counterexample": base.get("counterexample") or "",
+                "members": sorted(was | added),
+            })
+            seen.add(t)
+        for t, base in old.items():
+            if t not in seen:
+                issues.append(f"{key} 类 {t!r} 模型没返回（已补回）")
+                merged.append({
+                    "target": t,
+                    "en": base.get("en") or "",
+                    "definition": base.get("definition") or "",
+                    "counterexample": base.get("counterexample") or "",
+                    "members": sorted(base.get("members") or []),
+                })
+        prop[key] = merged
+
+    # 候选池和已删名单也要接回来：冻结时模型只看得到新名字，它给的 unmerged
+    # 里不会有上一轮那 126 个，直接落盘等于把候选池清空——下一轮这些名字
+    # 会被当成没归过重新送进去，等于又开了个后门让本体漂。
+    old_un = [n for n in (ont.get("unmerged_names") or []) if isinstance(n, str) and n]
+    cur_un = {u.get("name") for u in (prop.get("unmerged") or []) if u.get("name")}
+    for n in old_un:
+        if n not in cur_un:
+            prop.setdefault("unmerged", []).append(
+                {"name": n, "why": "上一轮判定不够升格，冻结沿用"})
+    old_drop = [n for n in (ont.get("dropped_names") or []) if isinstance(n, str) and n]
+    if old_drop:
+        prop["dropped_names"] = sorted(set(prop.get("dropped_names") or []) | set(old_drop))
+    return issues
+
+
 def verify(prop: dict, rels: list[dict], ents: list[dict]) -> list[str]:
     """代码这边的硬检查。
 
@@ -224,6 +338,9 @@ def main() -> int:
                     help="输入的三元组（默认 V3 的；V4 传 data/v4/triples_all.jsonl）")
     ap.add_argument("--ont", default="",
                     help="拿哪份本体当旧本体参考（默认 V3 的；V4 第一次也读它，能沿用就沿用）")
+    ap.add_argument("--freeze", default="",
+                    help="冻结本体：给了它，只归没归过的名字，已生效的类一个字不动"
+                         "（增量归并就该用这个，全量重归每次结论都不一样）")
     args = ap.parse_args()
 
     # collect()/load_prior() 读的是模块级 RAW/ONT，得改全局才生效
@@ -232,6 +349,8 @@ def main() -> int:
         RAW = Path(args.inp)
     if args.ont:
         ONT = Path(args.ont)
+    if args.freeze and not args.ont:
+        ONT = Path(args.freeze)      # 冻结的那份同时就是「旧本体」参考
     if not RAW.exists():
         print(f"输入不存在：{RAW}")
         return 2
@@ -239,10 +358,42 @@ def main() -> int:
     out = Path(args.out) if args.out else OUT
 
     rels, ents = collect()
+    # 全量留一份：冻结时送给模型的只有新名字，但校验要对着全部名字查，
+    # 不然后面的老类成员（那 56 个）会被判成「原文里没有」。
+    orig_rels, orig_ents = list(rels), list(ents)
     prior = load_prior()
     print(f"原始关系名 {len(rels)} 个｜实体标签 {len(ents)} 个｜"
           + (f"带旧本体 {len(prior['rel'])} 关系类 / {len(prior['ent'])} 实体类（能沿用的沿用）"
              if prior["rel"] else "没有旧本体，从零归"))
+
+    # 冻结：只留没归过的名字。已归过的不送模型，它就没机会重排。
+    frozen: dict | None = None
+    if args.freeze:
+        fp = Path(args.freeze)
+        if not fp.exists():
+            print(f"冻结本体不存在：{fp}")
+            return 2
+        frozen = json.loads(fp.read_text(encoding="utf-8"))
+        known = frozen_names(frozen)
+        r0, e0 = len(rels), len(ents)
+        rels = [r for r in rels if r["name"] not in known]
+        ents = [e for e in ents if e["name"] not in known]
+        print(f"冻结：已归过 {len(known)} 个名字 → 待归关系名 {len(rels)}（原 {r0}）"
+              f"｜待归实体标签 {len(ents)}（原 {e0}）")
+        if not rels and not ents:
+            # 没有新名字 = 本体不该变。一份模型都不调，直接把冻结那份交出去，
+            # 保证下游拿到的还是同一套类名。
+            if out.resolve() == fp.resolve():
+                print("没有新名字 → 本体一字不改（就地保留）")
+            elif out.exists():
+                # 提案已经在了就别重写：候选池那 126 条各自的「为什么不归」
+                # 会被统一换成套话，事后没人看得出当初怎么判的。
+                print(f"没有新名字 → 本体一字不改，没调模型（{out.name} 原样保留）")
+            else:
+                out.write_text(json.dumps(as_proposal(frozen), ensure_ascii=False, indent=2),
+                               encoding="utf-8")
+                print(f"没有新名字 → 本体一字不改，没调模型 -> {out.name}（转成提案格式）")
+            return 0
 
     if args.check:
         prop = json.loads(out.read_text(encoding="utf-8"))
@@ -277,7 +428,7 @@ def main() -> int:
     # 落盘前先在给定清单里找最像的那个；改了什么全部打出来，不悄悄改。
     # 真找不到最像的还是原样留着，让校验去报——不替模型圆。
     if not args.check:
-        fixed = snap_members(prop, {r["name"] for r in rels}, {e["name"] for e in ents})
+        fixed = snap_members(prop, {r["name"] for r in orig_rels}, {e["name"] for e in orig_ents})
         if fixed:
             print(f"\n成员名回填 {len(fixed)} 处（模型改写了，按最像的对回原文）：")
             for s in fixed[:12]:
@@ -285,7 +436,24 @@ def main() -> int:
             if len(fixed) > 12:
                 print(f"  …还有 {len(fixed) - 12} 处")
 
-    bad = verify(prop, rels, ents)
+    # 冻结模式：把老类钉回去。提示词是软的，这一步是硬的。
+    if frozen is not None and not args.check:
+        issues = freeze_apply(prop, frozen)
+        touched = [s for s in issues if "收进新成员" not in s]
+        print(f"\n冻结校验：{len(issues)} 处动静（新成员收编另算）")
+        for s in issues[:14]:
+            print("  ·", s)
+        if len(issues) > 14:
+            print(f"  …还有 {len(issues) - 14} 处")
+        if not touched:
+            print("  老类的名字/en/定义/成员一个没动 ✓")
+        got_r = [m for g in prop.get("rel") or [] for m in (g.get("members") or [])]
+        got_e = [m for g in prop.get("entity_type") or [] for m in (g.get("members") or [])]
+        print(f"  落盘前长这样：关系类 {len(prop.get('rel') or [])} 个/成员 {len(got_r)}"
+              f"｜实体类 {len(prop.get('entity_type') or [])} 个/成员 {len(got_e)}"
+              f"｜候选池 {len(prop.get('unmerged') or [])}")
+
+    bad = verify(prop, orig_rels, orig_ents)
     if bad:
         print("校验没过：")
         for b in bad:
