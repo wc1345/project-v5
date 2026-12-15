@@ -1,16 +1,17 @@
 # 知识图谱 V5
 
-新一批数据（智云科技 · 66 CSV + 文档），从零再做一遍。代码从 `E:\项目\1` 的 v3 / v4 拷过来，按 V5 的数据形状改。
-范围：**数据进得来 + 回答答得准**；建单、路由、群聊、自动闭环不在 V5。
+智云科技这一批数据（66 张 CSV + 74 篇文档 + 152 份 PDF 等）从零做一遍：**数据进得来 + 回答答得准**。
+建单、路由、群聊、自动闭环不在 V5 的范围里。
 
 ## 目录
 
-- `src_v4/` —— v4 旧代码（参考；V5 重写，不直接用）
-- `src_v3/` —— v3 参考：本体归纳、可见性策略、抽取
-- `tools/` —— V5 的数据处理脚本（见下）
-- `docs/` —— 设计文档；`docs/数据处理方案-20261215.md` 是方案总纲
+```
+tools/              数据处理脚本（按阶段跑，见下）
+  graph_web/        本地看图页面（index.html + vis-network.min.js）
+docs/               设计文档；docs/数据处理方案-20261215.md 是方案总纲
+```
 
-## 数据处理管线（按阶段，脚本都在 tools/）
+## 数据处理管线
 
 | 阶段 | 脚本 | 做什么 | 输出 | 状态 |
 |---|---|---|---|---|
@@ -18,14 +19,24 @@
 | 1 | `schema_probe.py` + `schema_overrides.json` | 字段级 schema：类型、唯一度、空值率、主键（68/68）、外键（59 推断 + 56 声明） | `data/v5/schema/schema.json` | ✅ |
 | 2 | `pg_import.py` | 68 张表导入 PG `v5` 库：建表、主键约束、155 个索引、行数对账 | PG `v5` | ✅ |
 | 3 | `chunk_md.py` | md 71 篇 → 484 块（71 摘要 + 413 小节），带行号锚点 + entities | `data/v5/chunks/md_chunks.jsonl` | ✅ |
-| 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1176 块（要素和表逐份对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
+| 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1,176 块（要素逐份和表对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
 | 5 | `vec_build_v5.py` | 1,961 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，4060 上 30 秒 | PG 表 `v5_chunks` | ✅ |
 | 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
-| 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 permission='hr' | `v5_chunks`（detail_summary） | ✅ |
-| 7b | `build_registry.py` | 实体注册表 20,514 条 + 别名证据 8,449 条（编号/全名/索引实体）+ 冲突表 152 条（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
-| 8 | `selfcheck_v5.py` | 自检回归：15 项勾稽（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
+| 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 `permission='hr'` | `v5_chunks`（detail_summary） | ✅ |
+| 7b | `build_registry.py` | 实体注册表 20,514 + 别名证据 8,449（编号/全名/索引实体）+ 冲突表 152（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
+| 8 | `selfcheck_v5.py` | 自检回归 15 项（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
 
-每个阶段脚本都能单独重跑；后面把上面这张表串成一条 `run_pipeline.py`。
+每个阶段脚本都能单独重跑；跑完 8 之后跑一次自检，全绿才算数。
+后面把这张表串成一条 `run_pipeline.py`。
+
+## 本地看图
+
+```bash
+python tools/graph_view.py        # http://127.0.0.1:8770
+```
+
+Cypher 输入框、图/表切换、点节点看属性、双击展开邻居、全库概览、核心实体图、全量密度图。
+只读打开图文件。
 
 ## 注意：Kùzu 图文件的路径
 
@@ -35,16 +46,24 @@ Kùzu 0.11.3 打不开含中文的路径（实测 `E:\项目\...` 报 Error 3）
 mklink /J E:\v5_graph "E:\项目\v5\data\v5\graph"
 ```
 
-脚本走 `E:\v5_graph\v5.kuzu`，文件实际还落在 `data/v5/graph/`。新机器上要先执行这条 mklink。
+脚本走 `E:\v5_graph\v5.kuzu`，文件实际落在 `data/v5/graph/`。**新机器上要先执行这条 mklink。**
 
 Kùzu 另外两个坑：表名/列名撞 Cypher 保留字（`order`、`end`）要加反引号；**不支持复合主键**，所以每张节点表额外有一列 `_key`（主键值拼起来）当主键。
 
+## 依赖
+
+Python 3.12（`E:\项目\.venv`）：`psycopg2` `pyyaml` `jieba` `python-docx` `openpyxl` `pymupdf` `kuzu` `torch`(cu130) `transformers`。
+
+数据库：PostgreSQL 17（库名 `v5`，含 `vector` 扩展）；图库 Kùzu 0.11.3（嵌入式，无服务）。
+模型：`BAAI/bge-m3`（本地缓存，离线加载）。
+
 ## 约定
 
-- 数据目录、模型目录、**派生文件不入库**（见 `.gitignore`）：schema.json、chunks、向量都在本地，脚本重跑就能出来
+- **派生文件不入库**（见 `.gitignore`）：schema.json、chunks、向量、图文件都在本地，脚本重跑就能出来
 - 配置看 `.env.example`，真值放本地 `.env`
 - 数据源：`D:\模拟数据\新数据`（只读，不改）
 
 ## 状态
 
-- 2026-12-15：阶段 0–3 完成（词典 / schema / PG 导表 / md 切块）
+- 2026-12-15：数据处理阶段 0–8 全部完成；自检 15/15 通过
+- 下一步：agent 层（意图分流 / 混合检索 / 引用回答 / 拒答）

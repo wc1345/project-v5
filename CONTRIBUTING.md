@@ -1,4 +1,4 @@
-# 一起改这个库
+﻿# 一起改这个库
 
 ## 一、先把人加进来
 
@@ -11,14 +11,14 @@
 ## 二、第一次拉下来
 
 ```bash
-git clone git@github.com:wc1345/-v5.git
-cd ./-v5
+git clone git@github.com:wc1345/project-v5.git
+cd project-v5
 ```
 
 没有配 SSH key 的用 HTTPS：
 
 ```bash
-git clone https://github.com/wc1345/-v5.git
+git clone https://github.com/wc1345/project-v5.git
 ```
 
 拉下来第一件事，设自己的名字，不然提交记录显示的是别人的：

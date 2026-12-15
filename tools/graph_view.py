@@ -22,7 +22,7 @@ import kuzu
 ROOT = Path(__file__).resolve().parent.parent
 GRAPH = Path(r"E:\v5_graph\v5.kuzu")
 WEB = ROOT / "tools" / "graph_web"
-VIS = ROOT / "src_v4" / "web" / "vis-network.min.js"
+VIS = WEB / "vis-network.min.js"
 
 MAX_NODES = 700
 
