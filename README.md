@@ -19,7 +19,7 @@
 | 2 | `pg_import.py` | 68 张表导入 PG `v5` 库：建表、主键约束、155 个索引、行数对账 | PG `v5` | ✅ |
 | 3 | `chunk_md.py` | md 71 篇 → 484 块（71 摘要 + 413 小节），带行号锚点 + entities | `data/v5/chunks/md_chunks.jsonl` | ✅ |
 | 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1176 块（要素和表逐份对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
-| 5 | （待做） | 向量化（bge-m3, 1024 维, pgvector） | | |
+| 5 | `vec_build_v5.py` | 1,961 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，4060 上 30 秒 | PG 表 `v5_chunks` | ✅ |
 | 6 | （待做） | 建图（Neo4j：20.5k 节点 / 3 万边） | | |
 | 7 | （待做） | 注册表 + 别名证据层 | | |
 | 8 | （待做） | 自检回归（勾稽 9 条） | | |

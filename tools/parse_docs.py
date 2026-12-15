@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """阶段 4b：docx 9 份 + N0 之外的 md 3 篇 + xlsx 7 份 + log 4 份 + jsonl 6 份（去重）。
 
 - docx / md：按标题切块，表格转文本
@@ -48,7 +48,7 @@ def md_chunks(rel: str):
             cur["lines"].append(ln)
     if cur["lines"]:
         secs.append((cur["h"], "\n".join(cur["lines"]).strip(), cur["start"], len(lines)))
-    doc_id = rel.rsplit(".", 1)[0]
+    doc_id = rel.rsplit(".", 1)[0].replace("N0_叙事层/", "")
     out = []
     for i, (h, body, ls, le) in enumerate(secs):
         if not body.strip():
@@ -112,7 +112,7 @@ def docx_chunks(rel: str):
             buf.append(table_to_text(rows))
     flush()
 
-    doc_id = rel.rsplit(".", 1)[0]
+    doc_id = rel.rsplit(".", 1)[0].replace("N0_叙事层/", "")
     out = [{"chunk_id": f"{doc_id}#doc", "doc_id": doc_id, "chunk_type": "doc_summary",
             "heading": title or p.stem, "text": f"{title}（{rel.split('/')[0]}）\n章节：{'；'.join(h for h,_ in secs[:20])}",
             "source_file": rel, "line_start": 1, "line_end": 1, "entities": [],
@@ -135,7 +135,7 @@ def docx_chunks(rel: str):
 def xlsx_chunks(rel: str):
     p = DATA / rel
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
-    doc_id = rel.rsplit(".", 1)[0]
+    doc_id = rel.rsplit(".", 1)[0].replace("N0_叙事层/", "")
     out = []
     for ws in wb.worksheets:
         rows = [[("" if c is None else str(c)) for c in r] for r in ws.iter_rows(values_only=True)]
@@ -170,7 +170,7 @@ KV_RE = re.compile(r'(\w+)=("[^"]*"|\S+)')
 def log_chunks(rel: str):
     p = DATA / rel
     lines = [l.rstrip("\n") for l in p.read_text(encoding="utf-8", errors="ignore").splitlines() if l.strip()]
-    doc_id = rel.rsplit(".", 1)[0]
+    doc_id = rel.rsplit(".", 1)[0].replace("N0_叙事层/", "")
     out = []
     statuses, reasons, dates = Counter(), Counter(), Counter()
     for i, ln in enumerate(lines, 1):
@@ -201,21 +201,44 @@ def log_chunks(rel: str):
     return out
 
 
+def _norm_title(s):
+    return re.sub(r"[\s#*·]+", "", s or "")
+
+
+def docx_title(p):
+    d = Document(p)
+    for para in d.paragraphs:
+        if para.style and para.style.name == "Title" and para.text.strip():
+            return para.text.strip()
+    return ""
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     chunks, report = [], {"md_extra": [], "docx": [], "xlsx": [], "log": [], "jsonl_skipped": []}
+
+    # 所有 md 的标题（用来跟 docx 比：文件名不同、内容同一份的要跳过）
+    md_titles = {}
+    for p in sorted(DATA.rglob("*.md")):
+        first = next((l.lstrip("# ").strip() for l in p.read_text(encoding="utf-8").splitlines()
+                      if l.startswith("# ")), "")
+        if first:
+            md_titles[_norm_title(first)] = str(p.relative_to(DATA)).replace("\\", "/")
 
     # md 在 N0 之外的
     for rel in ["L3_Agent平台/客户成功案例集.md", "L4_行业解决方案/项目周报_2026-11.md",
                 "L4_行业解决方案/验收报告_国家电网巡检一期.md"]:
         cs = md_chunks(rel); chunks += cs; report["md_extra"].append((rel, len(cs)))
 
-    # docx：有同名 md 的跳过（md 已切）
+    # docx：有同名 md 的、或者标题和某个 md 一样的，跳过（那份内容已经切过）
     skip_docx = {"项目周报_2026-11", "验收报告_国家电网巡检一期"}
     for p in sorted(DATA.rglob("*.docx")):
         rel = str(p.relative_to(DATA)).replace("\\", "/")
         if p.stem in skip_docx:
             report["docx"].append((rel, "跳过（有 md 版本）")); continue
+        t = _norm_title(docx_title(p))
+        if t and t in md_titles:
+            report["docx"].append((rel, f"跳过（同标题 md：{md_titles[t]}）")); continue
         cs = docx_chunks(rel); chunks += cs; report["docx"].append((rel, len(cs)))
 
     # xlsx
