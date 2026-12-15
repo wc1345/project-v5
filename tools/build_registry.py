@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """阶段 7b：实体注册表 + 别名证据层 + 冲突表 + 候选。
 
 规则（12-15 定的方案）：
@@ -48,7 +48,6 @@ def main():
     cur = conn.cursor()
     cur.execute("DROP TABLE IF EXISTS alias_evidence")
     cur.execute("DROP TABLE IF EXISTS alias_conflicts")
-    cur.execute("DROP TABLE IF EXISTS entity_candidates")
     cur.execute("DROP TABLE IF EXISTS entity_registry")
     cur.execute("""CREATE TABLE entity_registry (
         id text primary key, type text not null, name text, source_table text,
@@ -145,9 +144,15 @@ def main():
         print("   ", a, "→", len(ids), "个 id（", list(sorted(ids))[:3], "…）")
 
     # 候选：索引里出现、但注册表里没有的实体
-    cur.execute("CREATE TABLE entity_candidates (name text primary key, n int, evidence text)")
+    # 候选表不重建：inbox 入口写进来的候选要留着；这里只补文档来的那几条
+    cur.execute("""CREATE TABLE IF NOT EXISTS entity_candidates (
+        name text primary key, n int, evidence text,
+        status text default 'candidate', first_seen timestamptz default now(), last_seen timestamptz)""")
     for nm, chunks in cand.items():
-        cur.execute("INSERT INTO entity_candidates VALUES (%s,%s,%s)",
+        cur.execute("""INSERT INTO entity_candidates (name, n, evidence, last_seen)
+                       VALUES (%s,%s,%s, now())
+                       ON CONFLICT (name) DO UPDATE SET n=EXCLUDED.n, evidence=EXCLUDED.evidence, last_seen=now()
+                       WHERE entity_candidates.status IS DISTINCT FROM 'confirmed'""",
                     (nm, len(chunks), ",".join(list(chunks)[:3])))
     conn.commit()
     print(f"候选（没匹配上注册表的）{len(cand)} 个")

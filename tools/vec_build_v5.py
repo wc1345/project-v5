@@ -32,9 +32,13 @@ MAXLEN = 512
 
 
 def load_chunks():
+    """四个来源的块一起编码：md / pdf 合同 / docx 等 / inbox 增量入口。"""
     out = []
-    for f in ["md_chunks.jsonl", "pdf_contracts.jsonl", "docs_chunks.jsonl"]:
-        for line in (CHUNK_DIR / f).read_text(encoding="utf-8").splitlines():
+    for f in ["md_chunks.jsonl", "pdf_contracts.jsonl", "docs_chunks.jsonl", "inbox_chunks.jsonl"]:
+        p = CHUNK_DIR / f
+        if not p.exists():
+            continue          # 没有 inbox 文件也照常跑
+        for line in p.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 out.append(json.loads(line))
     return out
@@ -97,7 +101,7 @@ def main():
         doc_id text, chunk_type text, heading text, text text,
         source_file text, line_start int, line_end int,
         entities text[], doc_date text, doc_type text,
-        vec vector(1024)
+        vec vector(1024), permission text
     )""")
     rows = []
     for c, v in zip(chunks, vecs):
@@ -105,11 +109,11 @@ def main():
             c["chunk_id"], c.get("doc_id"), c.get("chunk_type"), c.get("heading"), c["text"],
             c.get("source_file"), c.get("line_start"), c.get("line_end"),
             c.get("entities") or [], c.get("doc_date"), c.get("doc_type"),
-            "[" + ",".join(f"{x:.6f}" for x in v) + "]",
+            "[" + ",".join(f"{x:.6f}" for x in v) + "]", c.get("permission"),
         ))
     execute_values(cur, f"""INSERT INTO {TABLE}
         (chunk_id, doc_id, chunk_type, heading, text, source_file, line_start, line_end,
-         entities, doc_date, doc_type, vec) VALUES %s""", rows, page_size=200)
+         entities, doc_date, doc_type, vec, permission) VALUES %s""", rows, page_size=200)
     cur.execute(f"CREATE INDEX ON {TABLE} USING hnsw (vec vector_cosine_ops)")
     conn.commit()
     cur.execute(f"SELECT count(*) FROM {TABLE}")

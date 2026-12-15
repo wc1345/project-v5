@@ -47,7 +47,7 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 | 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 `permission='hr'` | `v5_chunks`（detail_summary） | ✅ |
 | 7b | `build_registry.py` | 实体注册表 20,514 + 别名证据 8,449（编号/全名/索引实体）+ 冲突表 152（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
 | 7c | `semantic_alias.py` | 语义别名：候选词（jieba 切出、注册表没有）→ bge-m3 相似度 → 过阈值 0.80 且间距 ≥0.03 → 三道拦截（枚举值/词性/子序列）→ 写入 `method='semantic'` | `alias_evidence` +28 条 / 6 个别名 | ✅ |
-| 7d | `ingest_incremental.py` | 增量入口：`data/v5/inbox/` 文件 + `inbox_messages` 里 marked=true 的对话 → 切块 → 向量（chunk_type='inbox'）→ 编号/全名证据 → 新名字进 `entity_candidates`（status=candidate） | PG：`inbox_messages`、`inbox_items`、`v5_chunks`、`entity_candidates` | ✅ |
+| 4_inbox | `inbox_entry.py` | inbox 入口：`data/v5/inbox/` 文件 + `inbox_messages` 里 marked=true 的对话 → 切成 `inbox_chunks.jsonl`（跟 md/pdf 同字段）；agent 标的新名字进 `entity_candidates`（candidate）。**之后走同一条路**（5_vec/7_registry/7_semantic 不区分来源） | `data/v5/chunks/inbox_chunks.jsonl`、PG `inbox_items`、`entity_candidates` | ✅ |
 | 8 | `build_ontology.py` | 本体文件 + 版本：40 节点类型 / 39 关系类型，sha256 判变化 | `ontology/v5_ontology_v1.0.json`、PG `ontology_version` | ✅ |
 | 9 | `selfcheck_v5.py` | 自检回归 15 项（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
 
@@ -81,9 +81,10 @@ Python 3.12（`E:\项目\.venv`）：`psycopg2` `pyyaml` `jieba` `python-docx` `
 数据库：PostgreSQL 17（库名 `v5`，含 `vector` 扩展）；图库 Kùzu 0.11.3（嵌入式，无服务）。
 模型：`BAAI/bge-m3`（本地缓存，离线加载）。
 
-## 增量入口（零散信息）
+## 增量入口：inbox（只是入口，路还是同一条）
 
-两个入口，一个处理脚本 `ingest_incremental.py`：
+**一个管线，多一个入口**：`4_inbox` 把来料变成跟 md/pdf 同格式的块（`inbox_chunks.jsonl`），
+后面的 5_vec / 7_registry / 7_semantic 原样处理，不区分来源。
 
 | 入口 | 怎么进 | 准入 |
 |---|---|---|
@@ -95,11 +96,13 @@ INSERT INTO inbox_messages (text, source, permission, entities, marked)
 VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 ```
 
-- **幂等**：按内容 sha256 去重，跑几次都一样；全量重建把 `v5_chunks` 冲掉后会自动补跑
-- **新东西只进候选**：`entity_candidates`（`status='candidate'`），**不进 `entity_registry`、不进图**
+跑 `run_pipeline.py` 就会带上（或 `--only 4_inbox,5_vec,...`）。
+
+- 按内容 sha256 去重；条目本体存在 PG（`inbox_items`），全量重建不会丢
+- **候选**：agent 在 `entities` 里标的新名字 → `entity_candidates`（`status='candidate'`），**不进 `entity_registry`、不进图**；
+  7_registry 重建时不会冲掉候选表
 - 检索能看到（`v5_chunks` `chunk_type='inbox'`，带 `permission`），但统计/聚合不算它
 - 转正三条路：累计 ≥3 次 / 有带编号的证据 / 人点一下
-- `--stats` 看队列状态
 
 ## 约定
 
