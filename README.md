@@ -6,10 +6,32 @@
 ## 目录
 
 ```
-tools/              数据处理脚本（按阶段跑，见下）
+tools/              数据处理脚本（按阶段跑，见下）+ run_pipeline.py 总控
   graph_web/        本地看图页面（index.html + vis-network.min.js）
+ontology/           本体文件（v5_ontology_v1.0.json = 当前版本，带 sha256）
 docs/               设计文档；docs/数据处理方案-20261215.md 是方案总纲
 ```
+
+## 一条龙：run_pipeline.py
+
+```powershell
+python tools/run_pipeline.py                 # 从 0 全跑，约 90 秒
+python tools/run_pipeline.py --list          # 看阶段
+python tools/run_pipeline.py --from 5_vec    # 从某阶段往后
+python tools/run_pipeline.py --only 8_ontology,9_selfcheck
+```
+
+- 每阶段跑完打印 ✓/✗ 和耗时；失败即停（`--continue-on-error` 可继续）
+- 日志：`data/v5/logs/pipeline_<时间>.log`
+- 每次运行记一行进 PG `pipeline_runs`（run_id、起止、状态、各阶段、本体版本、git commit）
+- **跑之前先把看图服务停掉**（它占着 Kuzu 文件）；脚本会查 8770 端口并提醒
+
+## 本体版本化
+
+`build_ontology.py` 把图里的本体抽成文件：**40 个节点类型**（中文名、源表、主键、属性）+ **39 个关系类型**（from → to、via 列）。
+
+- 版本 + 内容 sha256：内容没变就不发新版本；变了发 `v1.1`，旧版本留在 PG `ontology_version` 里
+- 文件：`ontology/v5_ontology.json`（当前）+ `ontology/v5_ontology_v<版本>.json`（归档）
 
 ## 数据处理管线
 
@@ -24,10 +46,10 @@ docs/               设计文档；docs/数据处理方案-20261215.md 是方案
 | 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
 | 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 `permission='hr'` | `v5_chunks`（detail_summary） | ✅ |
 | 7b | `build_registry.py` | 实体注册表 20,514 + 别名证据 8,449（编号/全名/索引实体）+ 冲突表 152（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
-| 8 | `selfcheck_v5.py` | 自检回归 15 项（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
+| 8 | `build_ontology.py` | 本体文件 + 版本：40 节点类型 / 39 关系类型，sha256 判变化 | `ontology/v5_ontology_v1.0.json`、PG `ontology_version` | ✅ |
+| 9 | `selfcheck_v5.py` | 自检回归 15 项（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
 
-每个阶段脚本都能单独重跑；跑完 8 之后跑一次自检，全绿才算数。
-后面把这张表串成一条 `run_pipeline.py`。
+每个阶段脚本都能单独重跑；也可用 `run_pipeline.py` 一条龙（见上）。跑完 9 自检全绿才算数。
 
 ## 本地看图
 
