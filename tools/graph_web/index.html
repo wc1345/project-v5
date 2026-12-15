@@ -71,8 +71,9 @@
     <button class="ex" onclick="quick('TN-0001')">TN-0001（2 跳）</button>
 
     <h4>全库</h4>
+    <button class="ex" onclick="loadCore()">核心实体图（约 1,000 个，带边）</button>
     <button class="ex" onclick="showOverview()">全库概览（40 个类型）</button>
-    <button class="ex" onclick="loadAll()">全部节点和边（2 万个，慢）</button>
+    <button class="ex" onclick="loadAll()">全部节点和边（2 万个，密度图）</button>
 
     <h4>图例（按类型着色）</h4>
     <div id="legend"></div>
@@ -305,7 +306,21 @@ async function showOverview(){
   setStatus(`全库概览：${d.nodes.length} 个类型节点 · ${d.edges.length} 条类型关系（边上数字 = 条数）`);
 }
 
-// ---------- 全部节点和边：按类型分区排好、关掉物理引擎 ----------
+// ---------- 核心实体图：客户/合同/订单/项目/员工/集群/应用/租户，带边、可交互 ----------
+async function loadCore(){
+  setStatus('加载核心实体图…');
+  const names = 'customer,contract,order,project,employee,gpu_cluster,agent_app,api_tenant';
+  const d = await (await fetch('/api/labels?names='+encodeURIComponent(names))).json();
+  nodes.clear(); edges.clear();
+  addNodes(d.nodes, null);
+  addEdges(d.edges);
+  network.setOptions({physics:{enabled:true, stabilization:{iterations:200},
+    barnesHut:{springLength:120, gravitationalConstant:-8000}}});
+  showTab('g'); showLegend(); fitAfter();
+  setStatus(`核心实体图：${d.nodes.length} 节点 · ${d.edges.length} 边 · 物理布局 · 双击节点展开`);
+}
+
+// ---------- 全部节点和边：按类型分区、关物理引擎、边画亮一点 ----------
 async function loadAll(){
   setStatus('加载全部节点和边… 2 万个，浏览器要卡一会儿');
   await new Promise(r => setTimeout(r, 30));
@@ -315,7 +330,7 @@ async function loadAll(){
   const byLabel = {};
   for(const [k,lb,name] of d.nodes){ (byLabel[lb] = byLabel[lb] || []).push([k, name]); }
   const labels = Object.keys(byLabel).sort((a,b)=>byLabel[b].length - byLabel[a].length);
-  const GAP = 70, CELL = 26;
+  const GAP = 90, CELL = 44;
   let y = 0; const ns = [];
   for(const lb of labels){
     const list = byLabel[lb];
@@ -336,7 +351,7 @@ async function loadAll(){
   nodes.add(ns);
   const es = [];
   for(const [a, rel, b] of d.edges){
-    es.push({ from:a, to:b, title:rel, label:'', color:{color:'rgba(80,110,150,0.30)'}, width:1,
+    es.push({ from:a, to:b, title:rel, label:'', color:{color:'rgba(100,150,210,0.45)'}, width:1,
               arrows:{to:{enabled:false}} });
   }
   edges.add(es);

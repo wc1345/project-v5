@@ -240,6 +240,8 @@ class H(BaseHTTPRequestHandler):
                 body = overview()
             elif u.path == "/api/all":
                 body = all_graph()
+            elif u.path == "/api/labels":
+                body = by_labels([x for x in one("names").split(",") if x])
             elif u.path == "/api/stats":
                 body = {"nodes": len(IDX), "rels": len(REL)}
             else:
@@ -264,6 +266,21 @@ def overview():
     nodes = [{"id": k, "label": k, "label_name": LABEL_NAMED.get(k, k), "count": v}
              for k, v in counts.items()]
     return {"nodes": nodes, "edges": edges}
+
+
+def by_labels(names):
+    """某些类型的全部实例 + 它们之间的边（核心实体图用）。"""
+    keys = []
+    for lb in names:
+        if lb not in LABEL_NAMED:
+            continue
+        try:
+            r = conn.execute(f"MATCH (n:`{lb}`) RETURN n.`_key`")
+            while r.has_next():
+                keys.append(r.get_next()[0])
+        except Exception:
+            pass
+    return induced(keys)
 
 
 def all_graph():
