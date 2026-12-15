@@ -21,8 +21,9 @@
 | 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1176 块（要素和表逐份对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
 | 5 | `vec_build_v5.py` | 1,961 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，4060 上 30 秒 | PG 表 `v5_chunks` | ✅ |
 | 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
-| 7 | （待做） | 注册表 + 别名证据层 | | |
-| 8 | （待做） | 自检回归（勾稽 9 条） | | |
+| 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 permission='hr' | `v5_chunks`（detail_summary） | ✅ |
+| 7b | `build_registry.py` | 实体注册表 20,514 条 + 别名证据 8,449 条（编号/全名/索引实体）+ 冲突表 152 条（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
+| 8 | `selfcheck_v5.py` | 自检回归：15 项勾稽（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
 
 每个阶段脚本都能单独重跑；后面把上面这张表串成一条 `run_pipeline.py`。
 
