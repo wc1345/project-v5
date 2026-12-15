@@ -2,121 +2,276 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>V5 知识图谱 · 看图</title>
+<title>V5 知识图谱 · 查图</title>
 <script src="/vis-network.min.js"></script>
 <style>
-  :root { --bg:#0f1419; --panel:#161c24; --line:#243040; --fg:#dbe4ee; --dim:#7d8b9c; --acc:#4aa8ff; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--fg); display:flex; height:100vh; }
-  #side { width:300px; padding:14px; border-right:1px solid var(--line); background:var(--panel); overflow:auto; }
-  #main { flex:1; position:relative; }
-  h1 { font-size:15px; margin:0 0 4px; }
-  .sub { color:var(--dim); font-size:12px; margin-bottom:14px; }
-  input, select, button { width:100%; padding:7px 9px; margin-bottom:8px; background:#0e131a; color:var(--fg);
-    border:1px solid var(--line); border-radius:5px; font-size:13px; }
-  button { background:#1b2734; cursor:pointer; }
+  :root { --bg:#12151a; --panel:#1b2028; --panel2:#232a34; --line:#333c4a; --fg:#dbe4ee; --dim:#7d8b9c;
+          --acc:#4aa8ff; --blue:#4aa8ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--fg);
+         font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; overflow:hidden; }
+  #top { display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+  #top .logo { font-weight:600; color:var(--acc); white-space:nowrap; }
+  #q { flex:1; padding:8px 10px; background:#0e1218; border:1px solid var(--line); color:var(--fg);
+       border-radius:4px; font:13px/1.4 Consolas,"Courier New",monospace; }
+  #q:focus { outline:none; border-color:var(--acc); }
+  button { padding:7px 14px; background:#243040; color:var(--fg); border:1px solid var(--line);
+           border-radius:4px; cursor:pointer; font-size:13px; }
   button:hover { border-color:var(--acc); color:var(--acc); }
-  .ex { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
-  .ex button { width:auto; padding:4px 8px; font-size:12px; }
-  .stat { color:var(--dim); font-size:12px; margin-bottom:10px; }
-  #legend { font-size:12px; color:var(--dim); }
-  #legend div { display:flex; align-items:center; gap:6px; margin:3px 0; }
-  .dot { width:9px; height:9px; border-radius:50%; }
-  #info { position:absolute; right:12px; bottom:12px; max-width:420px; background:rgba(22,28,36,.95);
-    border:1px solid var(--line); border-radius:6px; padding:10px 12px; font-size:12px; display:none; }
-  #info b { color:var(--acc); }
+  #body { flex:1; display:flex; min-height:0; }
+  #left { width:230px; background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:10px; }
+  #left h4 { margin:10px 0 6px; font-size:12px; color:var(--dim); font-weight:600; }
+  .ex { display:block; width:100%; text-align:left; margin-bottom:5px; font:12px/1.4 Consolas,monospace;
+        padding:5px 7px; background:#141a22; border:1px solid var(--line); color:#9fc3e8; border-radius:4px; cursor:pointer; }
+  .ex:hover { border-color:var(--acc); }
+  #legend div { display:flex; align-items:center; gap:6px; margin:2px 0; font-size:12px; color:var(--dim); }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
+  #main { flex:1; position:relative; min-width:0; }
+  #tabs { position:absolute; top:8px; left:10px; z-index:5; display:flex; gap:4px; }
+  #tabs button { padding:4px 12px; font-size:12px; background:rgba(27,32,40,.9); }
+  #tabs button.on { border-color:var(--acc); color:var(--acc); }
   #net { width:100%; height:100%; }
+  #tablewrap { position:absolute; inset:0; overflow:auto; padding:44px 12px 12px; display:none; background:var(--bg); }
+  table { border-collapse:collapse; font-size:12px; }
+  th, td { border:1px solid var(--line); padding:4px 8px; text-align:left; vertical-align:top; max-width:520px; word-break:break-all; }
+  th { background:var(--panel2); position:sticky; top:0; }
+  #props { position:absolute; right:0; top:0; bottom:0; width:300px; background:rgba(27,32,40,.96);
+           border-left:1px solid var(--line); padding:12px; overflow:auto; display:none; z-index:4; }
+  #props h3 { margin:0 0 4px; font-size:14px; color:var(--acc); }
+  #props .k { color:var(--dim); }
+  #props .row { margin:3px 0; font-size:12px; word-break:break-all; }
+  #props hr { border:0; border-top:1px solid var(--line); margin:10px 0; }
+  #status { padding:4px 12px; background:var(--panel); border-top:1px solid var(--line); font-size:12px; color:var(--dim); }
+  #err { color:#ff7b7b; }
 </style>
 </head>
 <body>
-<div id="side">
-  <h1>V5 知识图谱</h1>
-  <div class="sub">Kùzu 嵌入式图库 · 20,514 节点 / 41,093 边</div>
+<div id="top">
+  <span class="logo">V5 Graph</span>
+  <input id="q" placeholder="Cypher：MATCH (c:customer)-[:rel_project_customer]->(p:project) RETURN c, p LIMIT 20">
+  <button onclick="runCypher()">运行 ▸</button>
+  <button onclick="runNeighbors()" title="把输入框里的名字/id 取 2 跳邻域">邻域</button>
+</div>
 
-  <input id="q" placeholder="输入 id 或名字，回车：字节跳动 / HT-0003 / PRJ-0001">
-  <select id="depth">
-    <option value="1">1 跳（直接相连）</option>
-    <option value="2" selected>2 跳</option>
-    <option value="3">3 跳</option>
-  </select>
-  <button onclick="go()">看这个实体</button>
+<div id="body">
+  <div id="left">
+    <h4>示例查询（点一下跑）</h4>
+    <button class="ex" onclick="useQ(this)">MATCH (n:customer) RETURN n LIMIT 15</button>
+    <button class="ex" onclick="useQ(this)">MATCH (c:customer)-[:rel_contract_customer]->(h:contract) RETURN c, h LIMIT 10</button>
+    <button class="ex" onclick="useQ(this)">MATCH (c:customer)<-[:rel_contract_customer]-(h:contract)<-[:rel_order_contract]-(o:`order`) RETURN c,h,o LIMIT 15</button>
+    <button class="ex" onclick="useQ(this)">MATCH (f:hardware_failure)-[:rel_hardware_failure_cluster]->(g:gpu_cluster) RETURN f,g LIMIT 20</button>
+    <button class="ex" onclick="useQ(this)">MATCH (t:task)-[:rel_task_assignee]->(e:employee) RETURN t,e LIMIT 20</button>
+    <button class="ex" onclick="useQ(this)">MATCH (p:project) RETURN p.project_id, p.name, p.status LIMIT 20</button>
 
-  <div class="ex">
-    <button onclick="quick('字节跳动')">字节跳动</button>
-    <button onclick="quick('HT-0003')">HT-0003</button>
-    <button onclick="quick('PRJ-0001')">PRJ-0001</button>
-    <button onclick="quick('GPU-CL-01')">GPU-CL-01</button>
-    <button onclick="quick('TN-0001')">TN-0001</button>
-    <button onclick="quick('EMP-0001')">EMP-0001</button>
+    <h4>快速看邻域</h4>
+    <button class="ex" onclick="quick('字节跳动')">字节跳动（1 跳）</button>
+    <button class="ex" onclick="quick('HT-0003')">HT-0003（2 跳）</button>
+    <button class="ex" onclick="quick('PRJ-0001')">PRJ-0001（2 跳）</button>
+    <button class="ex" onclick="quick('GPU-CL-01')">GPU-CL-01（2 跳）</button>
+    <button class="ex" onclick="quick('TN-0001')">TN-0001（2 跳）</button>
+
+    <h4>图例（按类型着色）</h4>
+    <div id="legend"></div>
+    <h4>操作</h4>
+    <div style="font-size:12px;color:var(--dim)">· 点节点看属性<br>· 双击节点展开它的 1 跳邻居</div>
   </div>
 
-  <div class="stat" id="stat">等着选一个实体</div>
-  <div id="legend"></div>
+  <div id="main">
+    <div id="tabs">
+      <button id="tabG" class="on" onclick="showTab('g')">图</button>
+      <button id="tabT" onclick="showTab('t')">表</button>
+    </div>
+    <div id="net"></div>
+    <div id="tablewrap"></div>
+    <div id="props"></div>
+  </div>
 </div>
-<div id="main">
-  <div id="net"></div>
-  <div id="info"></div>
-</div>
+<div id="status" class="stat">就绪</div>
 
 <script>
 const COLORS = {
   customer:'#4aa8ff', contract:'#7bd88f', order:'#f2c94c', invoice:'#f2994a', receipt:'#eb5757',
-  project:'#bb6bd9', task:'#9b8cff', bug:'#ff7b9c', employee:'#56ccf2', department:'#2f80ed',
-  team:'#2d9cdb', product:'#6fcf97', product_line:'#27ae60', gpu_cluster:'#f2994a',
-  gpu_order:'#e2b93b', hardware_failure:'#ff5c5c', api_tenant:'#4f9cf9', api_incident:'#ff8f5c',
-  agent_app:'#b56bff', subscription:'#8f7dff', asset:'#8fa3b8', lead:'#5fd0c5'
+  refund:'#eb5757', project:'#bb6bd9', task:'#9b8cff', bug:'#ff7b9c', employee:'#56ccf2',
+  department:'#2f80ed', team:'#2d9cdb', product:'#6fcf97', product_line:'#27ae60',
+  gpu_cluster:'#f2994a', gpu_order:'#e2b93b', hardware_failure:'#ff5c5c', api_tenant:'#4f9cf9',
+  api_incident:'#ff8f5c', api_key:'#8ab4f8', quota_plan:'#7fb3d5', agent_app:'#b56bff',
+  subscription:'#8f7dff', agent_template:'#a48bff', asset:'#8fa3b8', lead:'#5fd0c5',
+  test_case:'#a0a0ff', sprint:'#c084fc', milestone:'#d0a0ff', acceptance:'#9fd8a0',
+  deploy_record:'#80cbc4', change_order:'#ffb74d', competition_intel:'#ff8a80',
+  purchase_request:'#a5d6a7', model_catalog:'#90caf9', model_version:'#80deea',
+  dataset:'#c5e1a5', experiment:'#dcedc8', training_job:'#ffe082', job_level_system:'#b0bec5'
 };
-function colorOf(label){ return COLORS[label] || '#7d8b9c'; }
+const colorOf = l => COLORS[l] || '#7d8b9c';
 
-let network = null;
-async function go(){
-  const q = document.getElementById('q').value.trim();
-  if(!q) return;
-  const depth = document.getElementById('depth').value;
-  document.getElementById('stat').textContent = '查询中…';
-  const r = await fetch(`/api/neighbors?q=${encodeURIComponent(q)}&depth=${depth}`);
-  const d = await r.json();
-  if(d.error){ document.getElementById('stat').textContent = '没找到：' + d.error; return; }
-  render(d);
-  document.getElementById('stat').textContent =
-    `${d.root.label} · ${d.root.label_name || ''} ${d.root.name || d.root.key} ｜ 节点 ${d.nodes.length} · 边 ${d.edges.length}` +
-    (d.truncated ? '（已截断）' : '');
-}
-function quick(v){ document.getElementById('q').value = v; go(); }
+let nodes, edges, network;
 
-function render(d){
-  const nodes = new vis.DataSet(d.nodes.map(n => ({
-    id: n.id, label: n.name || n.key, group: n.label,
-    title: `${n.label_name || n.label}\n${n.name || ''}\n${n.key}`,
-    color: { background: colorOf(n.label), border: colorOf(n.label) },
-    font: { color:'#dbe4ee', size: 11 }, size: n.root ? 16 : 9
-  })));
-  const edges = new vis.DataSet(d.edges.map((e,i) => ({
-    id:'e'+i, from:e.from, to:e.to, title:e.rel, label:'',
-    color:{ color:'#2b3a4d', highlight:'#4aa8ff' }, width:1, arrows:'to'
-  })));
+function initNetwork(){
+  nodes = new vis.DataSet(); edges = new vis.DataSet();
   const c = document.getElementById('net');
-  network = new vis.Network(c, { nodes, edges }, {
-    physics: { stabilization:{ iterations: 120 }, barnesHut:{ springLength: 120, gravitationalConstant:-8000 } },
-    interaction:{ hover:true, tooltipDelay:120 },
-    nodes:{ shape:'dot', borderWidth:1 },
-    edges:{ smooth:{ type:'continuous' } }
+  network = new vis.Network(c, {nodes, edges}, {
+    physics:{ stabilization:{iterations:150}, barnesHut:{springLength:140, gravitationalConstant:-9000} },
+    interaction:{ hover:true, hoverConnectedEdges:true },
+    nodes:{ shape:'dot', borderWidth:1, font:{color:'#dbe4ee', size:11}, size:9 },
+    edges:{ color:{color:'#3a4a5e', highlight:'#4aa8ff'}, width:1, arrows:{to:{enabled:true,scaleFactor:.5}} }
   });
   network.on('click', p => {
-    const info = document.getElementById('info');
-    if(!p.nodes.length){ info.style.display='none'; return; }
-    const n = d.nodes.find(x=>x.id===p.nodes[0]);
-    if(!n){ info.style.display='none'; return; }
-    info.style.display='block';
-    info.innerHTML = `<b>${n.label_name || n.label}</b> ${n.name||''}<br><span style="color:#7d8b9c">key</span> ${n.key}`
-      + (n.props ? '<br><span style="color:#7d8b9c">属性</span> ' + Object.entries(n.props).slice(0,8).map(([k,v])=>k+'='+v).join(' · ') : '');
+    if(p.nodes.length){ showNode(nodes.get(p.nodes[0])); }
+    else if(p.edges.length){ const e = edges.get(p.edges[0]); showEdge(e); }
+    else hideProps();
   });
-  // 图例
-  const kinds = [...new Set(d.nodes.map(n=>n.label))];
+  network.on('doubleClick', p => {
+    if(p.nodes.length){ expandNode(p.nodes[0]); }
+  });
+}
+
+function addNodes(list, rootKey){
+  let added = 0;
+  for(const n of list){
+    if(nodes.get(n.id)) continue;
+    nodes.add({ id:n.id, label:n.name||n.key, group:n.label, raw:n,
+      color:{background:colorOf(n.label), border:colorOf(n.label), highlight:'#ffffff'},
+      size: n.id===rootKey ? 16 : 9 });
+    added++;
+  }
+  return added;
+}
+function addEdges(list){
+  let added = 0;
+  for(const e of list){
+    if(!nodes.get(e.from) || !nodes.get(e.to)) continue;
+    const id = e.from+'|'+e.rel+'|'+e.to;
+    if(edges.get(id)) continue;
+    edges.add({ id, from:e.from, to:e.to, label:e.rel, title:e.rel,
+      color:{color:'#3a4a5e', highlight:'#4aa8ff'}, width:1, arrows:{to:{enabled:true, scaleFactor:.5}} });
+    added++;
+  }
+  return added;
+}
+function setStatus(s){ document.getElementById('status').innerHTML = s; }
+
+function showLegend(){
+  const kinds = [...new Set(nodes.get().map(n=>n.group))];
   document.getElementById('legend').innerHTML = kinds.map(k=>`<div><span class="dot" style="background:${colorOf(k)}"></span>${k}</div>`).join('');
 }
-document.getElementById('q').addEventListener('keydown', e => { if(e.key==='Enter') go(); });
-go();
+
+async function renderGraph(d){
+  if(d.error){ setStatus('<span id="err">' + d.error + '</span>'); return; }
+  nodes.clear(); edges.clear();
+  addNodes(d.nodes, d.root ? d.root.key : null);
+  addEdges(d.edges);
+  showLegend();
+  fitAfter();
+  setStatus(`节点 ${d.nodes.length} · 边 ${d.edges.length}` + (d.truncated ? ' · <b>已截断</b>' : ''));
+}
+function fitAfter(){
+  setTimeout(()=>{ try{ network.fit({animation:false}); }catch(e){} }, 60);
+}
+
+async function runNeighbors(){
+  const q = document.getElementById('q').value.trim();
+  if(!q) return;
+  setStatus('查询中…');
+  const r = await fetch('/api/neighbors?q='+encodeURIComponent(q)+'&depth=2');
+  const d = await r.json();
+  showTab('g');
+  await renderGraph(d);
+  if(d.root) setStatus(`<b>${d.root.label_name||d.root.label}</b> ${d.root.name||d.root.key} · 节点 ${d.nodes.length} · 边 ${d.edges.length}` + (d.truncated?' · 已截断':''));
+}
+function quick(v){
+  const one = v.includes('字节');
+  document.getElementById('q').value = v;
+  const r = fetch('/api/neighbors?q='+encodeURIComponent(v)+'&depth='+(one?1:2)).then(x=>x.json()).then(d=>{
+    showTab('g'); renderGraph(d);
+    if(d.root) setStatus(`<b>${d.root.label_name||d.root.label}</b> ${d.root.name||d.root.key} · 节点 ${d.nodes.length} · 边 ${d.edges.length}` + (d.truncated?' · 已截断':''));
+  });
+}
+
+function useQ(btn){ document.getElementById('q').value = btn.textContent.trim(); runCypher(); }
+
+async function runCypher(){
+  const q = document.getElementById('q').value.trim();
+  if(!q) return;
+  setStatus('执行中…');
+  const r = await fetch('/api/cypher?q='+encodeURIComponent(q));
+  const d = await r.json();
+  if(d.error){ setStatus('<span id="err">'+d.error+'</span>'); return; }
+  // 表格
+  const tw = document.getElementById('tablewrap');
+  let html = '<table><thead><tr>' + d.columns.map(c=>'<th>'+esc(c)+'</th>').join('') + '</tr></thead><tbody>';
+  for(const row of d.rows){
+    html += '<tr>' + row.map(v=>'<td>'+esc(fmtCell(v))+'</td>').join('') + '</tr>';
+  }
+  html += '</tbody></table>';
+  tw.innerHTML = html;
+  setStatus(`返回 ${d.rows.length} 行` + (d.truncated?'（只显示前 500 行）':''));
+  // 有节点 → 画图
+  if(d.node_keys && d.node_keys.length){
+    const keyParam = d.node_keys.slice(0,300).join(',');
+    const g = await (await fetch('/api/induced?keys='+encodeURIComponent(keyParam))).json();
+    nodes.clear(); edges.clear();
+    addNodes(g.nodes, null); addEdges(g.edges); showLegend(); fitAfter();
+    showTab('g');
+    setStatus(`返回 ${d.rows.length} 行 · 图里 ${g.nodes.length} 个节点、${g.edges.length} 条边`);
+  } else {
+    showTab('t');
+  }
+}
+function fmtCell(v){
+  if(v && typeof v === 'object'){
+    if(v._label && v._key) return v._label + ' · ' + (v.name || v.display || v._key);
+    return JSON.stringify(v).slice(0,300);
+  }
+  return String(v);
+}
+function esc(s){ return String(s).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+function showTab(which){
+  document.getElementById('tabG').className = which==='g' ? 'on' : '';
+  document.getElementById('tabT').className = which==='t' ? 'on' : '';
+  document.getElementById('net').style.display = which==='g' ? 'block' : 'none';
+  document.getElementById('tablewrap').style.display = which==='t' ? 'block' : 'none';
+}
+
+function showNode(n){
+  const p = document.getElementById('props'); const raw = n.raw || {};
+  const props = raw.props || {};
+  let html = `<h3>${esc(raw.label_name || raw.label || n.group)}</h3>
+    <div class="row"><span class="k">key</span> ${esc(n.id)}</div>`;
+  for(const [k,v] of Object.entries(props)){
+    if(v === '' || v === 'null') continue;
+    html += `<div class="row"><span class="k">${esc(k)}</span> ${esc(v)}</div>`;
+  }
+  html += `<hr><div style="font-size:12px;color:var(--dim)">双击节点 → 展开它的 1 跳邻居</div>`;
+  p.innerHTML = html; p.style.display='block';
+}
+function showEdge(e){
+  const p = document.getElementById('props');
+  p.innerHTML = `<h3>关系</h3><div class="row">${esc(e.label)}</div>
+    <div class="row"><span class="k">from</span> ${esc(e.from)}</div>
+    <div class="row"><span class="k">to</span> ${esc(e.to)}</div>`;
+  p.style.display='block';
+}
+function hideProps(){ document.getElementById('props').style.display='none'; }
+
+async function expandNode(key){
+  const node = nodes.get(key); if(!node) return;
+  const raw = node.raw || {};
+  setStatus('展开 ' + (raw.name || key) + ' …');
+  try{
+    const r = await fetch('/api/expand?label='+encodeURIComponent(raw.label)+'&key='+encodeURIComponent(key));
+    const d = await r.json();
+    if(d.error){ setStatus('<span id="err">'+d.error+'</span>'); return; }
+    const a = addNodes(d.nodes, null); const b = addEdges(d.edges);
+    showLegend();
+    setStatus(`展开 ${raw.name || key}：新增 ${a} 节点 / ${b} 边`);
+  }catch(e){ setStatus('<span id="err">'+e+'</span>'); }
+}
+
+document.getElementById('q').addEventListener('keydown', e => {
+  if(e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey)) { e.preventDefault(); runCypher(); }
+});
+initNetwork();
+quick('字节跳动');
 </script>
 </body>
 </html>
