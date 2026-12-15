@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """阶段 5：把 2,008 块文档切块编码进 PG（pgvector, bge-m3, 1024 维）。
 
 输入：data/v5/chunks/*.jsonl（md + pdf_contracts + docs）
@@ -101,7 +101,7 @@ def main():
         doc_id text, chunk_type text, heading text, text text,
         source_file text, line_start int, line_end int,
         entities text[], doc_date text, doc_type text,
-        vec vector(1024), permission text
+        vec vector(1024), permission text, candidate_entities text[]
     )""")
     rows = []
     for c, v in zip(chunks, vecs):
@@ -109,11 +109,11 @@ def main():
             c["chunk_id"], c.get("doc_id"), c.get("chunk_type"), c.get("heading"), c["text"],
             c.get("source_file"), c.get("line_start"), c.get("line_end"),
             c.get("entities") or [], c.get("doc_date"), c.get("doc_type"),
-            "[" + ",".join(f"{x:.6f}" for x in v) + "]", c.get("permission"),
+            "[" + ",".join(f"{x:.6f}" for x in v) + "]", c.get("permission"), c.get("candidate_entities") or [],
         ))
     execute_values(cur, f"""INSERT INTO {TABLE}
         (chunk_id, doc_id, chunk_type, heading, text, source_file, line_start, line_end,
-         entities, doc_date, doc_type, vec, permission) VALUES %s""", rows, page_size=200)
+         entities, doc_date, doc_type, vec, permission, candidate_entities) VALUES %s""", rows, page_size=200)
     cur.execute(f"CREATE INDEX ON {TABLE} USING hnsw (vec vector_cosine_ops)")
     conn.commit()
     cur.execute(f"SELECT count(*) FROM {TABLE}")

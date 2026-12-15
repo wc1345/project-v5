@@ -101,6 +101,7 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 - 按内容 sha256 去重；条目本体存在 PG（`inbox_items`），全量重建不会丢
 - **候选**：agent 在 `entities` 里标的新名字 → `entity_candidates`（`status='candidate'`），**不进 `entity_registry`、不进图**；
   7_registry 重建时不会冲掉候选表
+- **候选标签跟着块走**：inbox 块上有 `candidate_entities text[]`（这条消息里被标成候选的名字），检索拿到块就能看出哪个名字是候选；非 inbox 块为 NULL
 - 检索能看到（`v5_chunks` `chunk_type='inbox'`，带 `permission`），但统计/聚合不算它
 - 转正三条路：累计 ≥3 次 / 有带编号的证据 / 人点一下
 

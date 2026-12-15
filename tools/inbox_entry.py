@@ -174,19 +174,24 @@ def main():
     nm = queue_messages(cur); conn.commit()
 
     # 所有条目 → 块（全量重写 inbox_chunks.jsonl；条目本体存在 PG 里，不随重建丢）
-    cur.execute("""SELECT item_id, kind, source, text_content, permission, occurred_at
+    # 先读注册表名字：用来判断 entities 里哪些是候选（候选标签要跟着 chunk 走）
+    cur.execute("SELECT name FROM entity_registry WHERE name <> ''")
+    known_names = {r[0] for r in cur.fetchall()}
+    cur.execute("""SELECT item_id, kind, source, text_content, entities, permission, occurred_at
                    FROM inbox_items ORDER BY received_at""")
     items = cur.fetchall()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     n_chunks = 0
     with open(OUT, "w", encoding="utf-8") as f:
-        for item_id, kind, src, text, perm, occurred in items:
+        for item_id, kind, src, text, ents, perm, occurred in items:
+            cand_names = sorted({str(x).strip() for x in (ents or []) if str(x).strip() and str(x).strip() not in known_names})
             chunks = split_text(text or "")
             for i, c in enumerate(chunks):
                 rec = {
                     "chunk_id": f"{item_id}#s{i}", "doc_id": item_id, "chunk_type": "inbox",
                     "heading": f"inbox · {src}", "text": c, "source_file": src,
                     "line_start": None, "line_end": None, "entities": [],
+                    "candidate_entities": cand_names,
                     "doc_date": (occurred.date().isoformat() if occurred else ""),
                     "doc_type": kind, "permission": perm or "internal",
                 }
