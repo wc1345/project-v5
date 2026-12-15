@@ -20,11 +20,23 @@
 | 3 | `chunk_md.py` | md 71 篇 → 484 块（71 摘要 + 413 小节），带行号锚点 + entities | `data/v5/chunks/md_chunks.jsonl` | ✅ |
 | 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1176 块（要素和表逐份对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
 | 5 | `vec_build_v5.py` | 1,961 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，4060 上 30 秒 | PG 表 `v5_chunks` | ✅ |
-| 6 | （待做） | 建图（Neo4j：20.5k 节点 / 3 万边） | | |
+| 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
 | 7 | （待做） | 注册表 + 别名证据层 | | |
 | 8 | （待做） | 自检回归（勾稽 9 条） | | |
 
 每个阶段脚本都能单独重跑；后面把上面这张表串成一条 `run_pipeline.py`。
+
+## 注意：Kùzu 图文件的路径
+
+Kùzu 0.11.3 打不开含中文的路径（实测 `E:\项目\...` 报 Error 3）。所以本地建了一个目录联接：
+
+```
+mklink /J E:\v5_graph "E:\项目\v5\data\v5\graph"
+```
+
+脚本走 `E:\v5_graph\v5.kuzu`，文件实际还落在 `data/v5/graph/`。新机器上要先执行这条 mklink。
+
+Kùzu 另外两个坑：表名/列名撞 Cypher 保留字（`order`、`end`）要加反引号；**不支持复合主键**，所以每张节点表额外有一列 `_key`（主键值拼起来）当主键。
 
 ## 约定
 

@@ -1,0 +1,209 @@
+# -*- coding: utf-8 -*-
+"""阶段 6：把 PG 里的表建成 Kùzu 图（本地嵌入式，不开服务）。
+
+- 节点：40 张实体表，一行一个节点（约 2 万）
+- 边：实体表之间的外键（数据推断 + 字典声明），PG 里 JOIN 出来灌进去
+- 明细表（日用量/薪酬/考勤/测试执行）不进图，留在 PG 当事实
+
+Kùzu 两个坑（实测）：
+  1. 表名/列名撞上 Cypher 保留字（order / end / version…）要用反引号包起来
+  2. 不支持复合主键 → 每张表额外加一列 `_key`（把主键值拼起来）当主键
+  3. 路径不能有中文 → 图文件放 E:\\v5_graph\\（junction 指到 data\\v5\\graph）
+
+输出：E:\\v5_graph\\v5.kuzu（= data/v5/graph/v5.kuzu）
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import kuzu
+import psycopg2
+from psycopg2 import sql
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMA = json.load(open(ROOT / "data" / "v5" / "schema" / "schema.json", encoding="utf-8"))
+OUT = Path(r"E:\v5_graph\v5.kuzu")
+
+ENTITY_TABLES = [
+    "customer", "lead", "employee", "department", "team", "product", "product_line",
+    "job_level_system", "contract", "order", "invoice", "receipt", "refund",
+    "project", "milestone", "sprint", "acceptance", "gpu_cluster", "gpu_order",
+    "asset", "api_tenant", "api_key", "quota_plan", "model_catalog", "model_version",
+    "agent_app", "agent_template", "subscription", "dataset", "experiment",
+    "training_job", "hardware_failure", "api_incident", "change_order",
+    "competition_intel", "purchase_request", "deploy_record", "task", "bug", "test_case",
+]
+
+TEXT_TYPES = {"text", "enum", "code", "month", "quarter", "date", "empty", "bool"}
+STR_NAME_HINTS = ("phone", "email", "code", "version", "level")
+
+
+def q(name):
+    """Kùzu 的标识符一律加反引号。"""
+    return "`" + name + "`"
+
+
+def pg():
+    return psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1")
+
+
+def col_type(cname, meta):
+    if meta["type"] in TEXT_TYPES:
+        return "STRING"
+    low = cname.lower()
+    if low.endswith("_id") or low == "id" or any(h in low for h in STR_NAME_HINTS):
+        return "STRING"
+    return "DOUBLE"
+
+
+def clean(v, typ):
+    if v is None:
+        return None
+    if typ == "DOUBLE":
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+    return str(v)
+
+
+def key_of(row, pk):
+    return "|".join("" if row[i] is None else str(row[i]) for i in range(len(pk)))
+
+
+def main():
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    if OUT.exists():
+        OUT.unlink()
+    db = kuzu.Database(str(OUT))
+    conn = kuzu.Connection(db)
+    c = pg()
+    cur = c.cursor()
+
+    # ---------- 节点表 ----------
+    cols_of = {}
+    for t in ENTITY_TABLES:
+        tdef = SCHEMA[t]
+        cols = {cname: col_type(cname, meta) for cname, meta in tdef["columns"].items()}
+        cols_of[t] = cols
+        defs = [f"{q(cname)} {typ}" for cname, typ in cols.items()]
+        defs.append(f"{q('_key')} STRING, PRIMARY KEY ({q('_key')})")
+        try:
+            conn.execute(f"CREATE NODE TABLE {q(t)} ({', '.join(defs)})")
+        except Exception as e:
+            print(f"[建节点表失败] {t}: {str(e).splitlines()[0][:110]}")
+
+    # ---------- 灌节点 ----------
+    per_table = {}
+    for t in ENTITY_TABLES:
+        cols = cols_of[t]
+        pk = SCHEMA[t]["pk"]
+        names = list(cols.keys())
+        cur.execute(sql.SQL("SELECT {} FROM {}").format(
+            sql.SQL(", ").join(sql.Identifier(x) for x in names), sql.Identifier(t)))
+        rows = cur.fetchall()
+        if not rows:
+            per_table[t] = (0, 0)
+            continue
+        pk_idx = [names.index(p) for p in pk]
+        batch = []
+        for r in rows:
+            d = {"_key": key_of([r[i] for i in pk_idx], pk)}
+            for name, v, typ in zip(names, r, (cols[n] for n in names)):
+                d[name] = clean(v, typ)
+            batch.append(d)
+        stmt = (f"UNWIND $rows AS r CREATE (n:{q(t)} {{"
+                + ", ".join(f"{q(n)}: r.`{n}`" for n in ["_key"] + names) + "})")
+        try:
+            conn.execute(stmt, {"rows": batch})
+            got = conn.execute(f"MATCH (n:{q(t)}) RETURN count(n)").get_next()[0]
+        except Exception as e:
+            print(f"[灌节点失败] {t}: {str(e).splitlines()[0][:110]}")
+            got = 0
+        per_table[t] = (len(rows), got)
+
+    # ---------- 边 ----------
+    seen, edges = set(), []
+    for src, tdef in SCHEMA.items():
+        if src not in ENTITY_TABLES:
+            continue
+        for col, meta in tdef["columns"].items():
+            target = meta.get("fk_declared") or (meta.get("fk_candidate") or {}).get("to")
+            if not target or "." not in target:
+                continue
+            dst, dcol = target.split(".", 1)
+            dcol = dcol.split("（")[0].strip()
+            if dst not in ENTITY_TABLES or dcol not in SCHEMA[dst]["columns"]:
+                continue
+            # 目标列必须是目标表里唯一的（比如 customer.name），否则一条会连出一堆
+            if SCHEMA[dst]["columns"][dcol]["distinct"] != SCHEMA[dst]["rows"]:
+                continue
+            k = (src, col, dst, dcol)
+            if k in seen:
+                continue
+            seen.add(k)
+            edges.append(k)
+
+    edge_stat = []
+    made = {}          # 关系表名 → (from, to)，同名的复用
+    for src, col, dst, dcol in edges:
+        rel = "rel_" + src + "_" + col.replace("_id", "").replace("_name", "").strip("_")
+        pk_src, pk_dst = SCHEMA[src]["pk"], SCHEMA[dst]["pk"]
+        # 在 PG 里 JOIN 出两端的主键值（目标列不一定是目标表主键，比如 customer.name）
+        q_sql = sql.SQL("SELECT {s}, {d} FROM {st} s JOIN {dt} d ON s.{sc} = d.{dc} "
+                        "WHERE s.{sc} IS NOT NULL").format(
+            s=sql.SQL(", ").join(sql.SQL("s.{}").format(sql.Identifier(p)) for p in pk_src),
+            d=sql.SQL(", ").join(sql.SQL("d.{}").format(sql.Identifier(p)) for p in pk_dst),
+            st=sql.Identifier(src), dt=sql.Identifier(dst),
+            sc=sql.Identifier(col), dc=sql.Identifier(dcol))
+        cur.execute(q_sql)
+        rows = cur.fetchall()
+        if not rows:
+            continue
+        ns, nd = len(pk_src), len(pk_dst)
+        if rel in made:
+            # 同一对端点被两列连着（agent_app.template_id 和 template_name）→ 只留一条
+            print(f"  跳过 {src}.{col}：{rel} 已经由别的列建过")
+            continue
+        else:
+            try:
+                conn.execute(f"CREATE REL TABLE {q(rel)} (FROM {q(src)} TO {q(dst)}, via STRING)")
+                made[rel] = (src, dst)
+            except Exception as e:
+                print(f"[建边表失败] {rel}: {str(e).splitlines()[0][:100]}")
+                continue
+        batch = [{"a": key_of(r[:ns], pk_src), "b": key_of(r[ns:ns + nd], pk_dst), "v": col}
+                 for r in rows]
+        try:
+            conn.execute(
+                f"UNWIND $rows AS r MATCH (a:{q(src)} {{{q('_key')}: r.a}}), "
+                f"(b:{q(dst)} {{{q('_key')}: r.b}}) CREATE (a)-[:{q(rel)} {{via: r.v}}]->(b)",
+                {"rows": batch})
+            n = conn.execute(f"MATCH ()-[e:{q(rel)}]->() RETURN count(e)").get_next()[0]
+        except Exception as e:
+            print(f"[灌边失败] {rel}: {str(e).splitlines()[0][:100]}")
+            n = 0
+        edge_stat.append((rel, len(rows), n))
+
+    # ---------- 对账 ----------
+    print("\n=== 节点（PG 行数 → 图里）===")
+    bad = 0
+    for t in ENTITY_TABLES:
+        a, b = per_table.get(t, (0, 0))
+        if a != b:
+            bad += 1
+            print(f"  ! {t:24s} {a:>6d} → {b}")
+    print(f"  40 张表里对不上的：{bad} 张")
+    print(f"  节点合计 {sum(v[1] for v in per_table.values())}")
+    print("\n=== 边 ===")
+    print(f"  关系表 {len(edge_stat)} 种，边 {sum(e[2] for e in edge_stat)} 条")
+    for rel, want, got in edge_stat:
+        if want != got:
+            print(f"  ! {rel:32s} PG {want} → 图 {got}")
+    print("\n输出:", OUT)
+    c.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
