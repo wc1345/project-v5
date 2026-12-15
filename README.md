@@ -46,6 +46,7 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 | 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
 | 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 `permission='hr'` | `v5_chunks`（detail_summary） | ✅ |
 | 7b | `build_registry.py` | 实体注册表 20,514 + 别名证据 8,449（编号/全名/索引实体）+ 冲突表 152（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
+| 7c | `semantic_alias.py` | 语义别名：候选词（jieba 切出、注册表没有）→ bge-m3 相似度 → 过阈值 0.80 且间距 ≥0.03 → 三道拦截（枚举值/词性/子序列）→ 写入 `method='semantic'` | `alias_evidence` +28 条 / 6 个别名 | ✅ |
 | 8 | `build_ontology.py` | 本体文件 + 版本：40 节点类型 / 39 关系类型，sha256 判变化 | `ontology/v5_ontology_v1.0.json`、PG `ontology_version` | ✅ |
 | 9 | `selfcheck_v5.py` | 自检回归 15 项（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
 

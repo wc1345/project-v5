@@ -37,6 +37,7 @@ STAGES = [
     ("6_graph", "tools/build_graph_kuzu.py", "Kùzu 建图 20,514 节点 / 41,093 边"),
     ("7_detail", "tools/build_detail_summaries.py", "明细摘要 1,847 条进向量"),
     ("7_registry", "tools/build_registry.py", "注册表 + 别名证据 + 冲突表"),
+    ("7_semantic", "tools/semantic_alias.py", "语义别名（bge-m3 相似度 + 规则拦截）"),
     ("8_ontology", "tools/build_ontology.py", "本体版本化（ontology_version）"),
     ("9_selfcheck", "tools/selfcheck_v5.py", "自检回归 15 项"),
 ]
