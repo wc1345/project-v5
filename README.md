@@ -41,7 +41,7 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 | 1 | `schema_probe.py` + `schema_overrides.json` | 字段级 schema：类型、唯一度、空值率、主键（68/68）、外键（59 推断 + 56 声明） | `data/v5/schema/schema.json` | ✅ |
 | 2 | `pg_import.py` | 68 张表导入 PG `v5` 库：建表、主键约束、155 个索引、行数对账 | PG `v5` | ✅ |
 | 3 | `chunk_md.py` | md 71 篇 → 484 块（71 摘要 + 413 小节），带行号锚点 + entities | `data/v5/chunks/md_chunks.jsonl` | ✅ |
-| 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1,176 块（要素逐份和表对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
+| 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1,176 块（要素逐份和表对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库）。**PDF 有文本层直接用，没有的页面走 OCR 兜底**（`rapidocr_onnxruntime`，文本标 `[第N页 · OCR]`） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
 | 5 | `vec_build_v5.py` | 1,961 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，4060 上 30 秒 | PG 表 `v5_chunks` | ✅ |
 | 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
 | 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 `permission='hr'` | `v5_chunks`（detail_summary） | ✅ |

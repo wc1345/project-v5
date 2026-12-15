@@ -26,6 +26,60 @@ CN_NUM = "一二三四五六七八九十"
 SEC_RE = re.compile(rf"^第[{CN_NUM}]+条\s+.+$", re.M)
 
 
+# ---------- OCR 兜底 ----------
+# 只在「这页几乎没文本、又有图」时用：真扫描件才走 OCR。
+# OCR 会认错字（V4 遇到过「300 万」→「300 方」、「林恪」→「林格」），
+# 所以 OCR 出来的页要在文本里标出来 [第N页 · OCR]，并在报告里计数。
+OCR_MIN_CHARS = 30
+_ocr_engine = None
+
+
+def ocr_engine():
+    global _ocr_engine
+    if _ocr_engine is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            _ocr_engine = RapidOCR()
+            print("  OCR 引擎：rapidocr_onnxruntime 就绪")
+        except Exception as e:
+            print("  OCR 引擎不可用：", str(e)[:80])
+            _ocr_engine = False
+    return _ocr_engine
+
+
+def page_text(page, pno):
+    """返回 (文本, 状态)；状态 None=原生文本，'ocr'=OCR 出来，'need'=要 OCR 但没引擎。"""
+    native = page.get_text()
+    if len(native.strip()) >= OCR_MIN_CHARS:
+        return native, None
+    eng = ocr_engine()
+    if not eng:
+        return native, "need"
+    import numpy as np
+    pix = page.get_pixmap(dpi=200)
+    img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+    if pix.n == 4:
+        img = img[:, :, :3]
+    res, _ = eng(img)
+    txt = "\n".join(x[1] for x in res) if res else ""
+    return f"[第{pno}页 · OCR]\n{txt}", "ocr"
+
+
+def read_pdf_text(path):
+    """整份 PDF 的文本 + OCR 页统计。"""
+    doc = fitz.open(path)
+    parts, ocr_pages, need_pages = [], 0, 0
+    for i, pg in enumerate(doc, 1):
+        t, st = page_text(pg, i)
+        if st == "ocr":
+            ocr_pages += 1
+        elif st == "need":
+            need_pages += 1
+        parts.append(t)
+    return "".join(parts), {"pages": doc.page_count, "ocr_pages": ocr_pages,
+                            "need_ocr_pages": need_pages}
+
+
 def pg_rows():
     c = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1")
     cur = c.cursor()
@@ -110,8 +164,11 @@ def main():
     period_diff = 0
 
     for p in pdfs:
-        doc = fitz.open(p)
-        raw = "".join(pg.get_text() for pg in doc)
+        raw, pinfo = read_pdf_text(p)
+        stat.setdefault("ocr_pages", 0)
+        stat.setdefault("need_ocr_pages", 0)
+        stat["ocr_pages"] += pinfo["ocr_pages"]
+        stat["need_ocr_pages"] += pinfo["need_ocr_pages"]
         text = clean(raw)
         m = re.search(r"合同编号：(HT-\d+)", text)
         cid = m.group(1) if m else None
