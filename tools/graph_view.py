@@ -236,6 +236,10 @@ class H(BaseHTTPRequestHandler):
                 body = run_cypher(one("q"))
             elif u.path == "/api/induced":
                 body = induced([k for k in one("keys").split(",") if k])
+            elif u.path == "/api/overview":
+                body = overview()
+            elif u.path == "/api/all":
+                body = all_graph()
             elif u.path == "/api/stats":
                 body = {"nodes": len(IDX), "rels": len(REL)}
             else:
@@ -243,6 +247,37 @@ class H(BaseHTTPRequestHandler):
             self._send(200, json.dumps(body, ensure_ascii=False, default=str).encode("utf-8"))
         except Exception as e:
             self._send(200, json.dumps({"error": str(e)[:300]}, ensure_ascii=False).encode("utf-8"))
+
+
+def overview():
+    """全库概览：40 个类型当节点，类型之间的关系当边，边上是条数。"""
+    r = conn.execute("MATCH (n) RETURN label(n), count(*)")
+    counts = {}
+    while r.has_next():
+        row = r.get_next()
+        counts[row[0]] = row[1]
+    r = conn.execute("MATCH (a)-[e]->(b) RETURN label(a), label(e), label(b), count(*)")
+    edges = []
+    while r.has_next():
+        a, rel, b, n = r.get_next()
+        edges.append({"from": a, "rel": rel, "to": b, "count": n})
+    nodes = [{"id": k, "label": k, "label_name": LABEL_NAMED.get(k, k), "count": v}
+             for k, v in counts.items()]
+    return {"nodes": nodes, "edges": edges}
+
+
+def all_graph():
+    """全部节点 + 全部边（不带属性，2.7 MB 左右）。"""
+    r = conn.execute("MATCH (n) RETURN n.`_key`, label(n), "
+                     "coalesce(n.`name`, n.`display`, n.`project_id`, n.`contract_id`, n.`task_id`, n.`_key`)")
+    nodes = []
+    while r.has_next():
+        nodes.append(list(r.get_next()))
+    r = conn.execute("MATCH (a)-[e]->(b) RETURN a.`_key`, label(e), b.`_key`")
+    edges = []
+    while r.has_next():
+        edges.append(list(r.get_next()))
+    return {"nodes": nodes, "edges": edges}
 
 
 def main():

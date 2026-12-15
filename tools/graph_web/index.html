@@ -70,6 +70,10 @@
     <button class="ex" onclick="quick('GPU-CL-01')">GPU-CL-01（2 跳）</button>
     <button class="ex" onclick="quick('TN-0001')">TN-0001（2 跳）</button>
 
+    <h4>全库</h4>
+    <button class="ex" onclick="showOverview()">全库概览（40 个类型）</button>
+    <button class="ex" onclick="loadAll()">全部节点和边（2 万个，慢）</button>
+
     <h4>图例（按类型着色）</h4>
     <div id="legend"></div>
     <h4>操作</h4>
@@ -233,7 +237,7 @@ function showTab(which){
 }
 
 function showNode(n){
-  const p = document.getElementById('props'); const raw = n.raw || {};
+  const p = document.getElementById('props'); const raw = n.raw || {label:n.group, name:(n.title||'').split(' · ').slice(1).join(' · '), props:{}};
   const props = raw.props || {};
   let html = `<h3>${esc(raw.label_name || raw.label || n.group)}</h3>
     <div class="row"><span class="k">key</span> ${esc(n.id)}</div>`;
@@ -255,7 +259,7 @@ function hideProps(){ document.getElementById('props').style.display='none'; }
 
 async function expandNode(key){
   const node = nodes.get(key); if(!node) return;
-  const raw = node.raw || {};
+  const raw = node.raw || {label: node.group, name:(node.title||'').split(' · ').slice(1).join(' · ')};
   setStatus('展开 ' + (raw.name || key) + ' …');
   try{
     const r = await fetch('/api/expand?label='+encodeURIComponent(raw.label)+'&key='+encodeURIComponent(key));
@@ -270,6 +274,80 @@ async function expandNode(key){
 document.getElementById('q').addEventListener('keydown', e => {
   if(e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey)) { e.preventDefault(); runCypher(); }
 });
+
+// ---------- 全库概览：40 个类型当节点，类型关系当边 ----------
+async function showOverview(){
+  setStatus('读概览…');
+  const d = await (await fetch('/api/overview')).json();
+  nodes.clear(); edges.clear();
+  const ns = [];
+  for(const n of d.nodes){
+    ns.push({ id:'T:'+n.id, label:(n.label_name||n.id)+' '+n.count, group:n.id,
+      color:{background:colorOf(n.id), border:colorOf(n.id), highlight:'#ffffff'},
+      size: 10 + Math.log2(n.count||1)*2.2,
+      font:{color:'#dbe4ee', size:12},
+      title: (n.label_name||n.id)+'（'+n.id+'）：'+n.count+' 个' });
+  }
+  nodes.add(ns);
+  const es = [];
+  for(const e of d.edges){
+    es.push({ id:'E:'+e.from+'|'+e.rel+'|'+e.to, from:'T:'+e.from, to:'T:'+e.to,
+      label:String(e.count), title:e.rel+'：'+e.count+' 条',
+      color:{color:'#3a4a5e', highlight:'#4aa8ff'},
+      width: 1 + Math.log10((e.count||1)+1),
+      arrows:{to:{enabled:true, scaleFactor:.45}},
+      font:{color:'#8fa3b8', size:10, strokeWidth:0} });
+  }
+  edges.add(es);
+  network.setOptions({physics:{enabled:true, stabilization:{iterations:400}}});
+  showTab('g'); fitAfter();
+  document.getElementById('legend').innerHTML = '';
+  setStatus(`全库概览：${d.nodes.length} 个类型节点 · ${d.edges.length} 条类型关系（边上数字 = 条数）`);
+}
+
+// ---------- 全部节点和边：按类型分区排好、关掉物理引擎 ----------
+async function loadAll(){
+  setStatus('加载全部节点和边… 2 万个，浏览器要卡一会儿');
+  await new Promise(r => setTimeout(r, 30));
+  const t0 = performance.now();
+  const d = await (await fetch('/api/all')).json();
+  nodes.clear(); edges.clear();
+  const byLabel = {};
+  for(const [k,lb,name] of d.nodes){ (byLabel[lb] = byLabel[lb] || []).push([k, name]); }
+  const labels = Object.keys(byLabel).sort((a,b)=>byLabel[b].length - byLabel[a].length);
+  const GAP = 70, CELL = 26;
+  let y = 0; const ns = [];
+  for(const lb of labels){
+    const list = byLabel[lb];
+    const cols = Math.max(1, Math.ceil(Math.sqrt(list.length * 1.5)));
+    const rows = Math.ceil(list.length / cols);
+    for(let i=0;i<list.length;i++){
+      const [k, name] = list[i];
+      ns.push({ id:k, group:lb,
+        x: (i % cols) * CELL, y: y + Math.floor(i / cols) * CELL, physics:false,
+        label: list.length <= 60 ? (name || k) : '',
+        font:{color:'#9fb3c8', size:9},
+        color:{background:colorOf(lb), border:colorOf(lb), highlight:'#ffffff'},
+        size: list.length <= 60 ? 7 : 4,
+        title: lb + ' · ' + (name || k) });
+    }
+    y += rows * CELL + GAP;
+  }
+  nodes.add(ns);
+  const es = [];
+  for(const [a, rel, b] of d.edges){
+    es.push({ from:a, to:b, title:rel, label:'', color:{color:'rgba(80,110,150,0.30)'}, width:1,
+              arrows:{to:{enabled:false}} });
+  }
+  edges.add(es);
+  network.setOptions({physics:{enabled:false}});
+  showTab('g');
+  const kinds = [...new Set(labels)];
+  document.getElementById('legend').innerHTML = kinds.map(k=>`<div><span class="dot" style="background:${colorOf(k)}"></span>${k}（${byLabel[k].length}）</div>`).join('');
+  setTimeout(()=>{ try{ network.fit({animation:false}); }catch(e){} }, 100);
+  setStatus(`全部：${d.nodes.length} 节点 · ${d.edges.length} 边（${Math.round(performance.now()-t0)} ms）· 已关物理引擎，双击节点可展开/看属性`);
+}
+
 initNetwork();
 quick('字节跳动');
 </script>
