@@ -3,6 +3,16 @@
 智云科技这一批数据（66 张 CSV + 74 篇文档 + 152 份 PDF 等）从零做一遍：**数据进得来 + 回答答得准**。
 建单、路由、群聊、自动闭环不在 V5 的范围里。
 
+## V4 归档（分支 `v4`）
+
+同一个仓库里还有一个 `v4` 分支，放的是 V4 的最终状态（2026-12-15 停 V4 前，commit `380baf1`；原本在 `E:\项目\1`）。
+
+- **agent 层**：`src_v4/agent_v4.py`（手写版）、`lc_agent.py`（LangChain 版）、`tools_v4.py`（工具层）、`mcp_server.py` / `mcp_client.py`（HTTP MCP，身份走 `X-Role` 头）、`web.py` + `web/`、`roles_v4.json`
+- 配套：`semantic_v4.py`、`kg_v4.py`、`rows_v4.py`、`search_v4.py`、`rerank.py`、`eval_run_v4.py`、`ambiguity_probe.py`
+- `docs/` 和 `data/v4/` 里 12-14 的未提交改动也在里面；每个文件干什么，看 `v4` 分支自己的 `README.md`
+
+`v4` 分支和 `main` 的提交历史不相连（V5 是从 V4 拷了 96 个文件后另起的第一个提交）。只看 V5 不用管它；要翻 V4 的 agent 层就切到 `v4` 分支。
+
 ## 目录
 
 ```
