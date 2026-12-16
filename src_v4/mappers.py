@@ -216,13 +216,29 @@ def load_mappings() -> dict[str, Mapping]:
     return out
 
 
-def find_sheet(mp: Mapping, roots: list[str]) -> str:
+def find_sheets(mp: Mapping, roots: list[str]) -> list[str]:
+    """匹配到**全部**文件，不是第一份。
+
+    12-13 之前只 return 第一份：GPU账单_2026-11.csv 排前面，12 月那份
+    直接被吞掉——图里 11 月 270 条边，12 月 0 条，一声不响。按月加的表
+    都会撞这个，不只是 GPU。
+    """
+    hits: list[str] = []
     for root in roots:
         for dirpath, _dirs, files in os.walk(root):
-            for f in files:
+            for f in sorted(files):
                 if mp.match in f:
-                    return os.path.join(dirpath, f)
-    raise SystemExit(f"[{mp.key}] 没找到匹配 {mp.match!r} 的文件")
+                    p = os.path.join(dirpath, f)
+                    if p not in hits:
+                        hits.append(p)
+    if not hits:
+        raise SystemExit(f"[{mp.key}] 没找到匹配 {mp.match!r} 的文件")
+    return sorted(hits)
+
+
+def find_sheet(mp: Mapping, roots: list[str]) -> str:
+    """兼容旧调用：只要第一份。"""
+    return find_sheets(mp, roots)[0]
 
 
 def map_sheet(mp: Mapping, sh: Sheet, doc_id: str) -> tuple[list[dict], list[str]]:
@@ -347,10 +363,16 @@ def main() -> int:
     if a.list:
         for k, m in maps.items():
             try:
-                sh = read_sheet(find_sheet(m, [a.roots]), m.array_key)
-                print(f"  {k:12s} {m.title:14s} {len(sh):4d} 行  {sh.name}")
+                paths = find_sheets(m, [a.roots])
             except SystemExit as e:
                 print(f"  {k:12s} {m.title:14s} ⚠ {e}")
+                continue
+            for p in paths:
+                try:
+                    sh = read_sheet(p, m.array_key)
+                    print(f"  {k:12s} {m.title:14s} {len(sh):4d} 行  {sh.name}")
+                except SystemExit as e:
+                    print(f"  {k:12s} {m.title:14s} ⚠ {e}")
         return 0
 
     keys = a.mapping or (list(maps) if a.all else [])
@@ -367,23 +389,25 @@ def main() -> int:
         # 单个文件坏掉不能拖死整条管线：记下来，继续下一个。
         # （12-10：以前这里是裸 SystemExit，来一张列名变了的表就全停）
         try:
-            path = find_sheet(mp, [a.roots])
+            paths = find_sheets(mp, [a.roots])
         except SystemExit as e:
             skipped.append((k, str(e)))
             continue
-        try:
-            sh = read_sheet(path, mp.array_key)
-            unused = check_coverage(mp, sh)
-            if unused:
-                print(f"[{k}] ⚠ 这些列没被任何规则用上：{unused}")
-            t, w = map_sheet(mp, sh, doc_id := f"x:{sh.name}")
-        except SystemExit as e:
-            skipped.append((k, str(e).replace("\n", " ")))
-            continue
-        all_t += t
-        all_w += w
-        total_rows += len(sh)
-        print(f"[{k}] {sh.name}: {len(sh)} 行 → {len(t)} 条")
+        # 一份映射可能对上多份文件（按月加的表）。每份都映射，一份坏掉不拖累别的。
+        for path in paths:
+            try:
+                sh = read_sheet(path, mp.array_key)
+                unused = check_coverage(mp, sh)
+                if unused:
+                    print(f"[{k}] ⚠ 这些列没被任何规则用上：{unused}")
+                t, w = map_sheet(mp, sh, doc_id := f"x:{sh.name}")
+            except SystemExit as e:
+                skipped.append((k, str(e).replace("\n", " ")))
+                continue
+            all_t += t
+            all_w += w
+            total_rows += len(sh)
+            print(f"[{k}] {sh.name}: {len(sh)} 行 → {len(t)} 条")
 
     # 没配映射的表：不报出来就等于静默丢数据。--all 时把「洞」数清。
     holes: list[str] = []

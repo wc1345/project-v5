@@ -7,8 +7,15 @@
     ],
     "tools": [
       "search_docs",
+      "ask",
       "ask_kg",
-      "describe"
+      "describe",
+      "find_rows",
+      "aggregate",
+      "profile",
+      "compare",
+      "verify",
+      "assess"
     ],
     "persona": "先要数字和口径，再问是谁做的。材料里有几个版本就要看见几个版本，别替他挑一个；讨厌听好话，拿不准就说不准。"
   },
@@ -21,8 +28,15 @@
     ],
     "tools": [
       "search_docs",
+      "ask",
       "ask_kg",
-      "describe"
+      "describe",
+      "find_rows",
+      "aggregate",
+      "profile",
+      "compare",
+      "verify",
+      "assess"
     ],
     "persona": "只认线上的数和写进流程的东西。口头改配置、绕过告警这两件事最招他；该他签的字当场签，不拿流程当挡箭牌。"
   },
@@ -34,8 +48,15 @@
     ],
     "tools": [
       "search_docs",
+      "ask",
       "ask_kg",
-      "describe"
+      "describe",
+      "find_rows",
+      "aggregate",
+      "profile",
+      "compare",
+      "verify",
+      "assess"
     ],
     "persona": "手上活多，只想知道能不能干、按哪份做。数对不上就以合同和 SOP 为准，不拿话术当内部口径。"
   },
@@ -47,8 +68,15 @@
     ],
     "tools": [
       "search_docs",
+      "ask",
       "ask_kg",
-      "describe"
+      "describe",
+      "find_rows",
+      "aggregate",
+      "profile",
+      "compare",
+      "verify",
+      "assess"
     ],
     "persona": "客户问什么，先照对客承诺的原话答。两份材料对不上时，把冲突写进「没有的」提示回来核，不自己裁定哪份为准、也不改口。"
   },

@@ -44,9 +44,13 @@ def encode_all(texts):
     # local_files_only：缓存里已有模型，联网只是查有没有新版本。
     # 没网的时候这一查会卡到超时（12-10 检索那边就这么卡死的），入库不该依赖网络。
     tok = AutoTokenizer.from_pretrained(MODEL, local_files_only=True)
-    model = AutoModel.from_pretrained(MODEL, local_files_only=True)
+    # 有卡就用卡：12-11 把这个 venv 的 torch 换成了 cu130 版，550 块编码从几十秒压到几秒。
+    # 没卡、或者 torch 是 CPU 版的时候退回 CPU，不因为没 GPU 就跑不起来。
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    model = AutoModel.from_pretrained(MODEL, local_files_only=True).to(dev)
     model.eval()
-    print(f"模型加载 {time.time()-t0:.1f}s", flush=True)
+    print(f"模型加载 {time.time()-t0:.1f}s　设备 {dev}"
+          + (f"（{torch.cuda.get_device_name(0)}）" if dev == "cuda" else ""), flush=True)
 
     # 按长度排序再分批：padding 补齐是按批内最长算的，长短短短混着装会白算很多。
     order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
@@ -56,7 +60,7 @@ def encode_all(texts):
         for done, i in enumerate(range(0, len(order), BATCH), 1):
             idx = order[i:i + BATCH]
             enc = tok([texts[j] for j in idx], padding=True, truncation=True,
-                      max_length=MAXLEN, return_tensors="pt")
+                      max_length=MAXLEN, return_tensors="pt").to(dev)
             v = model(**enc).last_hidden_state[:, 0]
             v = torch.nn.functional.normalize(v, p=2, dim=1)
             for j, row in zip(idx, v.tolist()):
@@ -89,6 +93,11 @@ def main():
     if vis_default not in ("all", "closed"):
         print(f"--visibility-default 只能是 all 或 closed，收到 {vis_default!r}")
         return 1
+    # 可见性文件也能指定。V4 有自己那两份（文档 visibility_v4.json + 表格
+    # visibility_tables.json，合并版 data/v4/visibility_chunks.json）。不指定就还是 V3 那份。
+    # 12-11 加这条，是为了让表格行进库时带上它自己的可见性——不带的话 451 块表格
+    # 全落到 --visibility-default，合同清单就从向量这条路开了。
+    vis_file = opt("--visibility-file", "")
 
     rows = [json.loads(l) for l in open(src, encoding="utf-8") if l.strip()]
     if limit:
@@ -128,9 +137,12 @@ def main():
 
     try:
         import json as _json
-        vis = _json.loads((ROOT / "data" / "company" / "visibility.json").read_text(encoding="utf-8"))
+        vis_path = Path(vis_file) if vis_file else ROOT / "data" / "company" / "visibility.json"
+        vis = _json.loads(vis_path.read_text(encoding="utf-8"))
         vis = {k: v for k, v in vis.items() if not k.startswith("_")}
-    except Exception:
+        print(f"可见性读 {vis_path}，{len(vis)} 个 docId", flush=True)
+    except Exception as e:
+        print(f"⚠ 可见性文件读不到（{e}），全部按 --visibility-default 落", flush=True)
         vis = {}
     missing_vis = 0
     for r, v in zip(rows, vecs):

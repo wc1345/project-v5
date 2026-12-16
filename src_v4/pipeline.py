@@ -46,6 +46,11 @@ SRC = ROOT / "src_v4"
 STRUCT = V4 / "triples_struct.jsonl"
 GRAPH = V4 / "triples_graph.jsonl"
 CHUNKS = V4 / "chunks.jsonl"
+# 表格一行一块：进向量库、不进抽取（它的三元组映射阶段已经出过了，
+# 再让模型抽一遍等于同一条边做两次，还会多出一个口径）。
+CHUNKS_TBL = V4 / "chunks_tables.jsonl"
+CHUNKS_VEC = V4 / "chunks_vec.jsonl"
+VIS_CHUNKS = V4 / "visibility_chunks.json"
 TRIPLES_TEXT = V4 / "triples_text.jsonl"
 TRIPLES_ALL = V4 / "triples_all.jsonl"
 PROPOSAL = V4 / "merge_proposal_v4.json"
@@ -169,8 +174,14 @@ def main() -> int:
     ap.add_argument("--graph", action="store_true", help="只重建图，本体不动")
     ap.add_argument("--refreeze", action="store_true",
                     help="整份重新归并（会换类名，图里的边会断，别随手用）")
-    ap.add_argument("--accept", action="store_true",
-                    help="归并提案已看过，落成本体（会动 ontology_v4.json）")
+    # 默认落本体：数据进来就该让本体跟着长，不再靠人记得加一个 --accept。
+    # 安全的前提（12-11 定的三条规矩）：
+    #   ① 只加不改——induce 带 --freeze，已生效的类名一个字不动，图里的边就不会断；
+    #   ② 同名跳过——名字字面相同就不动它；意思像但字不同的不自动合（合错等于串味）；
+    #   ③ 迁移单独跑——要把名字从一类挪到另一类，另开一次「重归类 + 重建边」。
+    # 想只看不动，用 --no-accept。
+    ap.add_argument("--accept", action=argparse.BooleanOptionalAction, default=True,
+                    help="落成本体并入图（默认做；--no-accept 只看提案）")
     ap.add_argument("--dry", action="store_true", help="只报要做什么，一个步骤都不跑")
     ap.add_argument("--workers", type=int, default=6, help="抽取并发；网关限流就调小")
     a = ap.parse_args()
@@ -254,6 +265,10 @@ def main() -> int:
     if run("src_v4/chunk.py", "--out", str(CHUNKS)) != 0:
         return 1
 
+    # ⑤' 表格切块：一行一块，只给向量库用（抽取还是只读 chunks.jsonl）
+    if run("src_v4/chunk_tables.py", "--from", str(STRUCT), "--out", str(CHUNKS_TBL)) != 0:
+        return 1
+
     # ⑥ 抽取：只抽没抽过的块（这一站最贵，9 分钟）
     all_chunks = chunks_of(CHUNKS)
     done = set(state.get("chunks_done", []))
@@ -283,9 +298,22 @@ def main() -> int:
 
     # ⑦' 向量入库：切块完成就能入，跟归并无关（99 块 7 秒，不值得做增量）
     if todo or a.force:
-        print(f"\n[向量] 编码 {len(all_chunks)} 块 → pgvector 表 v4_chunks")
-        if run("src_v3/vec_build.py", "--chunks", str(CHUNKS), "--out", str(VECS),
-               "--table", "v4_chunks", "--visibility-default", "all") != 0:
+        rows = []
+        for p in (CHUNKS, CHUNKS_TBL):
+            if p.exists():
+                rows += [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+        CHUNKS_VEC.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows),
+                              encoding="utf-8")
+        n_tbl = len(rows) - len(chunks_of(CHUNKS))
+        print(f"\n[向量] 编码 {len(rows)} 块（文档 {len(chunks_of(CHUNKS))} + 表格 {n_tbl}）"
+              f" → pgvector 表 v4_chunks")
+        # 可见性必须按文件来：不指定的话表格那 451 块全落到 --visibility-default，
+        # 合同清单就从向量这条路绕过去了。
+        # 12-13：默认值从 all 改成 closed。原来新文件漏标就静默全开（12 月那五份
+        # 就是这么漏的），漏标应该挡上——挡上会打一行 ⚠，看得见；全开看不见。
+        if run("src_v3/vec_build.py", "--chunks", str(CHUNKS_VEC), "--out", str(VECS),
+               "--table", "v4_chunks", "--visibility-default", "closed",
+               "--visibility-file", str(VIS_CHUNKS)) != 0:
             return 1
     else:
         print("\n[向量] 没有新块，跳过")
@@ -311,7 +339,26 @@ def main() -> int:
     elif not need_induce:
         print("       没有新关系名，提案沿用上次的（真要整份重归加 --refreeze）")
 
-    # ⑨ 落本体 + 入图：只在你说了 --accept 之后
+    # ⑦'' 候选池：没归并进本体类的名字不丢，列成一张单子放着。
+    # 升类门槛是「出现 ≥10 次，且两端类型固定占 80%」——12-11 实测：现有 126 个
+    # 未归并名字全部 ≤4 次，够格的一个都没有。门槛降低到 3 次会升 24 个类，
+    # 大半是「上限为／邮箱为／增加／减少」这种属性描述，会把本体弄脏。
+    if PROPOSAL.exists():
+        try:
+            pr = json.loads(PROPOSAL.read_text(encoding="utf-8"))
+            um = pr.get("unmerged") or []
+            if um:
+                cand = V4 / "ontology_candidates.md"
+                head = ["# 候选池（没归并进本体类的名字）", "",
+                        f"共 {len(um)} 个。升类门槛：出现 ≥10 次，且两端类型固定占 80%。",
+                        "够格才会自动升类；不到门槛的先挂在这儿，不丢也不当类用。", ""]
+                cand.write_text("\n".join(head + [f"- `{u['name']}`　{u.get('why', '')}"
+                                                   for u in um]) + "\n", encoding="utf-8")
+                print(f"\n[候选池] 未归并 {len(um)} 个 → {cand.name}")
+        except Exception as e:
+            print(f"\n[候选池] 读提案失败：{type(e).__name__}: {e}")
+
+    # ⑨ 落本体 + 入图（默认做；--no-accept 只看提案）
     if a.accept:
         print("\n[落本体] 提案已确认，开始写 ontology")
         if run("src_v3/apply_ontology.py",
@@ -323,13 +370,19 @@ def main() -> int:
         print("\n[入图] 写 Neo4j（前缀 V4_，不碰 V1-V3）")
         if run("src_v4/build_graph_v4.py") != 0:
             return 1
+        # 本体这一轮长没长、长在哪儿，直接从 changelog 最后一行读出来
+        try:
+            o = json.loads(ONTOLOGY.read_text(encoding="utf-8"))
+            print(f"\n[本体] {o.get('version')}　{(o.get('changelog') or [''])[-1]}")
+        except Exception:
+            pass
     elif a.graph:
         print("\n[入图] 只重建图，本体不动")
         if run("src_v4/build_graph_v4.py") != 0:
             return 1
     elif PROPOSAL.exists():
-        print(f"\n停在归并提案：{PROPOSAL.relative_to(ROOT)}")
-        print("看一眼再说。认可就跑：python src_v4/pipeline.py --accept")
+        print(f"\n停在归并提案（--no-accept）：{PROPOSAL.relative_to(ROOT)}")
+        print("看一眼再说。认可就重跑一次，不带 --no-accept 就会落本体。")
 
     # 记账
     state["files"] = before

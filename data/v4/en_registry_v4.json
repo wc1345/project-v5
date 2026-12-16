@@ -28,7 +28,10 @@
     "补充": "SUPPLEMENTS",
     "流向": "FLOWS_TO",
     "期限": "TERM",
-    "计划": "PLANNED"
+    "计划": "PLANNED",
+    "入职": "JOINED",
+    "任职": "HOLDS_ROLE",
+    "对齐": "ALIGNED_WITH"
   },
   "entity": {
     "人员": "Person",
@@ -44,7 +47,9 @@
     "变更": "Change",
     "问题": "Issue",
     "配置": "Config",
-    "属性": "Attribute"
+    "属性": "Attribute",
+    "文档结构": "DocPart",
+    "数据": "Data"
   },
   "_note": "类名→英文类型名台账。只增不改：改了等于把图上已有的边换个名字。只登记生效过的类。"
 }

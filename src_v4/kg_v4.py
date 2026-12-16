@@ -118,11 +118,16 @@ def find_entity(name: str, limit: int = 5) -> list[dict]:
 
 
 def facts(name: str, what: str | None = None, reverse: bool = False,
-          limit: int = 20, visible: list[str] | None = None) -> list[dict]:
+          limit: int = 20, visible: list[str] | None = None,
+          per_kind: int = 0) -> list[dict]:
     """查某个实体的事实。
 
     what 收窄：先试 raw_rel 模糊匹配，再试结构类型的中文名。
     reverse：查谁指向它（例如「谁签署了这份合同」）。
+    per_kind：每种关系类型最多留几条，0 = 不限制（老行为）。
+        「周琳」名下二十多条全是审核 PR，LIMIT 15 一截，「职级为 M2」就被挤出窗口，
+        agent 于是说「周琳职级未查到」——数据在，是条数把位置占满了。
+        12-14 撞到，跟「苏禾最近表现如何」早期只看到合同是同一个毛病。
     """
     # 反向 = 查指向它的边。一开始写成 a,b 对调却把条件还挂在 a 上，
     # 结果反查和正查一模一样（「齐鲁重装 签署方 反向」返回 0 条就是这么来的）。
@@ -131,7 +136,8 @@ def facts(name: str, what: str | None = None, reverse: bool = False,
     a, b = "a", "b"
     probe = b if reverse else a
     cond = f"{_label_filter(a)} AND {probe}.name CONTAINS $name"
-    params = {"name": name, "limit": limit}
+    # 要按类型配额，就得先多捞一些，否则够不上配额的那几类根本不在结果里
+    params = {"name": name, "limit": limit * 6 if per_kind else limit}
     if visible is not None:
         # 可见性挂在边上，压进 WHERE。删完再筛等于模型手里已经拿到过。
         cond += " AND any(t IN coalesce(r.visibility,['all']) WHERE t IN $visible)"
@@ -149,7 +155,34 @@ def facts(name: str, what: str | None = None, reverse: bool = False,
            coalesce(r.evidence,'') AS ev, coalesce(r.evidence_kind,'') AS ek
     LIMIT $limit"""
     with _driver().session() as s:
-        return s.run(cypher, **params).data()
+        rows = s.run(cypher, **params).data()
+    if not per_kind:
+        return rows
+    # 按关系类型轮流取，两类分开：先给「一个人身上只有一条」的定位类
+    # （职级、部门、上级、状态、所在地、入职），再拿高频边（审核、提交）补满。
+    # 只按先到先得，审核记录这种边会把 15 个位置全占完，「职级为 M2」永远露不出来——
+    # 12-14 agent 说「周琳职级未查到」，就是这么来的。
+    first = ("MANIFESTS_AS", "BELONGS_TO", "REPORTS_TO", "RESPONSIBLE",
+             "LOCATED_AT", "OCCURRED_AT", "JOINED", "MEASURES",
+             "CONTRACT_PARTY", "TERM", "HOLDS_ROLE")
+    seen: dict[str, int] = {}
+    out: list[dict] = []
+    for group in (first, None):
+        for r in rows:
+            if r in out:
+                continue
+            k = r["rtype"]
+            if group is first and k not in first:
+                continue
+            if group is None and k in first:
+                continue
+            if seen.get(k, 0) >= per_kind:
+                continue
+            seen[k] = seen.get(k, 0) + 1
+            out.append(r)
+            if len(out) >= limit:
+                return out
+    return out
 
 
 def fmt(rows: list[dict]) -> str:

@@ -230,8 +230,38 @@ def main() -> int:
         if cls_map.get(r["head_type"]) is None or cls_map.get(r["tail_type"]) is None:
             stat["cls_other"] += 1
 
+    # 版本和记录：增量落本体不能每次都自称 v1。
+    # 读上一份本体，号 +1；changelog 接在上一份后面写——人工修正那几条也在里面，
+    # 那是唯一记着「为什么把这个名字删了」的地方，不能覆盖掉。
+    prev: dict = {}
+    if OUT_O.exists():
+        try:
+            prev = json.loads(OUT_O.read_text(encoding="utf-8"))
+        except Exception:
+            prev = {}
+    try:
+        旧号 = int(str(prev.get("version") or "v0").lstrip("v"))
+    except ValueError:
+        旧号 = 0
+    ver = f"v{旧号 + 1}"
+    旧关系 = {r.get("name") for r in (prev.get("relations") or [])}
+    新关系 = {r.get("name") for r in classes}
+    旧实体 = {c.get("name") for c in (prev.get("classes") or [])}
+    新实体 = {c.get("name") for c in entities}
+    加关系 = sorted(新关系 - 旧关系)
+    加实体 = sorted(新实体 - 旧实体)
+    log = list(prev.get("changelog") or CHANGELOG)
+    if prev:
+        句 = f"{ver}（{datetime.now().strftime('%Y-%m-%d %H:%M')}）：增量落本体"
+        if 加关系 or 加实体:
+            句 += (f"，新增关系类 {('、'.join(加关系)) or '无'}"
+                   f"；实体类 {('、'.join(加实体)) or '无'}")
+        else:
+            句 += "，无新增类名（提案沿用上一版）"
+        log.append(句)
+
     ontology = {
-        "version": "v1",
+        "version": ver,
         "created": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "source": "merge_proposal.json（WorkBuddy 归并）+ 人工修正",
         "relations": classes,
@@ -239,7 +269,7 @@ def main() -> int:
         "dropped_names": sorted(drop_rels),
         "dropped_rel_classes": sorted(DROP_REL_CLASSES),
         "unmerged_names": [u["name"] for u in prop.get("unmerged", [])],
-        "changelog": CHANGELOG,
+        "changelog": log,
         "stats": {
             "triples_raw": len(raw),
             "triples_kept": len(out),

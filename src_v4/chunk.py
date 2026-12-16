@@ -162,7 +162,12 @@ def collect() -> tuple[list[dict], list[str]]:
     for it in items:
         if it.kind == "text":
             if it.ext == ".mermaid":
-                skipped.append(f"{it.name}：图，交给 mermaid_map.py（不走切块）")
+                # 图**不切**（切了会把一条边拆成两半），但整份要进向量库。
+                # 原来这里是 continue 跳过，只交给 mermaid_map 出三元组——后果是
+                # search_docs 搜「CTO」0 命中，而组织架构图第一行就写着「林恪（CTO）」。
+                # 12-14 问「谁是 CTO」，它答「图里没登记 CTO」「文档里 0 命中」。
+                # 一份图原文不到一千字，整块塞进去不占地方，两条路都走得到。
+                chunks.append(base(it.name, "整份", _open_text(it.path)))
                 continue
             if it.ext in (".md", ".markdown"):
                 chunks += chunk_markdown(it.path)

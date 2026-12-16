@@ -314,3 +314,84 @@
 {"head": "陈屿", "head_type": "人员", "rel": "签署", "tail": "YS-2026-1120-01", "tail_type": "验收单", "evidence": "供方签署人： 陈屿", "chunk_id": "验收单_天工机床_CT-2026-001#1", "docId": "验收单_天工机床_CT-2026-001"}
 {"head": "梁听", "head_type": "人员", "rel": "签署", "tail": "YS-2026-1120-01", "tail_type": "验收单", "evidence": "客户方： 梁听", "chunk_id": "验收单_天工机床_CT-2026-001#1", "docId": "验收单_天工机床_CT-2026-001"}
 {"head": "楔石智能", "head_type": "公司", "rel": "地址", "tail": "北京市海淀区中关村软件园", "tail_type": "地址", "evidence": "楔石智能（KeystoneAI） 北京市海淀区中关村软件园", "chunk_id": "验收单_天工机床_CT-2026-001#1", "docId": "验收单_天工机床_CT-2026-001"}
+{"head": "王砚", "head_type": "人", "rel": "要求修改", "tail": "林恪", "tail_type": "人", "evidence": "王砚 → 林恪 要求修改（3 条建议）", "chunk_id": "code_review_2026-12#2", "docId": "code_review_2026-12"}
+{"head": "PR#238", "head_type": "变更请求", "rel": "涉及", "tail": "PD 分离调度", "tail_type": "技术主题", "evidence": "PR#238 王砚 → 林恪 要求修改（3 条建议） inference: PD 分离调度", "chunk_id": "code_review_2026-12#2", "docId": "code_review_2026-12"}
+{"head": "林恪", "head_type": "人员", "rel": "审核通过", "tail": "PR#239", "tail_type": "代码评审", "evidence": "PR#239 雷朔 → 林恪 审核通过", "chunk_id": "code_review_2026-12#3", "docId": "code_review_2026-12"}
+{"head": "PR#239", "head_type": "代码评审", "rel": "涉及文档", "tail": "部署 SOP", "tail_type": "文档", "evidence": "docs: 部署 SOP 对齐", "chunk_id": "code_review_2026-12#3", "docId": "code_review_2026-12"}
+{"head": "周琳", "head_type": "人员", "rel": "审核通过", "tail": "PR#236", "tail_type": "PR", "evidence": "PR#236 沈予 → 周琳 审核通过（2 条建议）", "chunk_id": "code_review_2026-12#1", "docId": "code_review_2026-12"}
+{"head": "PR#236", "head_type": "PR", "rel": "涉及", "tail": "检索去重", "tail_type": "功能", "evidence": "PR#236 沈予 → 周琳 审核通过（2 条建议） rag: 检索去重", "chunk_id": "code_review_2026-12#1", "docId": "code_review_2026-12"}
+{"head": "郑野", "head_type": "人员", "rel": "审核通过", "tail": "PR#237", "tail_type": "PR", "evidence": "PR#237 简宁 → 郑野 审核通过（1 条建议）", "chunk_id": "code_review_2026-12#1", "docId": "code_review_2026-12"}
+{"head": "PR#237", "head_type": "PR", "rel": "涉及", "tail": "部署 SOP 对齐", "tail_type": "文档", "evidence": "PR#237 简宁 → 郑野 审核通过（1 条建议） docs: 部署 SOP 对齐", "chunk_id": "code_review_2026-12#1", "docId": "code_review_2026-12"}
+{"head": "林恪", "head_type": "人员", "rel": "审核通过", "tail": "PR#241", "tail_type": "PR", "evidence": "PR#241 岑舟 → 林恪 审核通过", "chunk_id": "code_review_2026-12#5", "docId": "code_review_2026-12"}
+{"head": "sched", "head_type": "配置项", "rel": "配置为", "tail": "按 token 动态分批", "tail_type": "调度策略", "evidence": "sched: 按 token 动态分批", "chunk_id": "code_review_2026-12#5", "docId": "code_review_2026-12"}
+{"head": "对客 SLA", "head_type": "指标", "rel": "收紧", "tail": "首 token 时延上限", "tail_type": "指标", "evidence": "对客 SLA 的首 token 时延上限从 500ms 收紧到 400ms", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "首 token 时延上限", "head_type": "指标", "rel": "收紧至", "tail": "400ms", "tail_type": "阈值", "evidence": "首 token 时延上限从 500ms 收紧到 400ms", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "存量合同", "head_type": "合同", "rel": "续约时切换", "tail": "400ms", "tail_type": "阈值", "evidence": "存量合同在续约时切换", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "对客 SLA 变更", "head_type": "变更", "rel": "已对齐", "tail": "交付", "tail_type": "部门", "evidence": "这条已经跟交付和客成对齐", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "对客 SLA 变更", "head_type": "变更", "rel": "已对齐", "tail": "客成", "tail_type": "部门", "evidence": "这条已经跟交付和客成对齐", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "嘉禾精工", "head_type": "客户", "rel": "签署", "tail": "CT-2026-022", "tail_type": "合同", "evidence": "嘉禾精工（CT-2026-022，SteadyServe v2）", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "嘉禾精工", "head_type": "客户", "rel": "采购", "tail": "SteadyServe v2", "tail_type": "产品", "evidence": "嘉禾精工（CT-2026-022，SteadyServe v2）", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "瀚海氢能", "head_type": "客户", "rel": "签署", "tail": "CT-2026-023", "tail_type": "合同", "evidence": "瀚海氢能（CT-2026-023，稳流 v2）", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "瀚海氢能", "head_type": "客户", "rel": "采购", "tail": "稳流 v2", "tail_type": "产品", "evidence": "瀚海氢能（CT-2026-023，稳流 v2）", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "朗健医疗", "head_type": "客户", "rel": "签署", "tail": "框架合同", "tail_type": "合同", "evidence": "朗健医疗（框架已签，实施排到 1 月）", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "恒远制造集团", "head_type": "客户", "rel": "增购", "tail": "稳流", "tail_type": "产品", "evidence": "恒远制造集团补了一份稳流增购，合同号 CT-2026-024", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "恒远制造集团", "head_type": "客户", "rel": "签署", "tail": "CT-2026-024", "tail_type": "合同", "evidence": "恒远制造集团补了一份稳流增购，合同号 CT-2026-024", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "齐鲁重装", "head_type": "客户", "rel": "签订", "tail": "补充协议", "tail_type": "协议", "evidence": "齐鲁重装 CT-2026-002 按补充协议把合同金额从 260 调整为 280", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "CT-2026-002", "head_type": "合同", "rel": "金额调整为", "tail": "280", "tail_type": "金额", "evidence": "按补充协议把合同金额从 260 调整为 280", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "俞舟", "head_type": "人员", "rel": "入职", "tail": "算法", "tail_type": "岗位", "evidence": "算法俞舟、SRE 湛明、产品商略、客户成功骆笙", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "湛明", "head_type": "人员", "rel": "入职", "tail": "SRE", "tail_type": "岗位", "evidence": "算法俞舟、SRE 湛明、产品商略、客户成功骆笙", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "商略", "head_type": "人员", "rel": "入职", "tail": "产品", "tail_type": "岗位", "evidence": "算法俞舟、SRE 湛明、产品商略、客户成功骆笙", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "骆笙", "head_type": "人员", "rel": "入职", "tail": "客户成功", "tail_type": "岗位", "evidence": "算法俞舟、SRE 湛明、产品商略、客户成功骆笙", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "骆笙", "head_type": "人员", "rel": "离职于", "tail": "12-22", "tail_type": "日期", "evidence": "骆笙 12-22 离职", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "骆笙", "head_type": "人员", "rel": "对应工号", "tail": "EMP-0090", "tail_type": "工号", "evidence": "工号 EMP-0090 保留不回填", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "v2.0.2", "head_type": "版本", "rel": "以补丁形式发布", "tail": "补丁", "tail_type": "发布物", "evidence": "12 月只出 v2.0.2 的补丁", "chunk_id": "变更说明_2026-12#1", "docId": "变更说明_2026-12"}
+{"head": "郑野", "head_type": "人", "rel": "审核通过", "tail": "PR#242", "tail_type": "文档", "evidence": "PR#242 许白 → 郑野 审核通过", "chunk_id": "code_review_2026-12#6", "docId": "code_review_2026-12"}
+{"head": "PR#242", "head_type": "文档", "rel": "涉及", "tail": "灰度回滚脚本", "tail_type": "脚本", "evidence": "ops: 灰度回滚脚本", "chunk_id": "code_review_2026-12#6", "docId": "code_review_2026-12"}
+{"head": "周琳", "head_type": "人", "rel": "审核通过", "tail": "PR#245", "tail_type": "PR", "evidence": "周琳 审核通过", "chunk_id": "code_review_2026-12#9", "docId": "code_review_2026-12"}
+{"head": "王砚", "head_type": "人", "rel": "抽离", "tail": "批处理调度器", "tail_type": "组件", "evidence": "王砚 <wangyan@keystone.ai> refactor(inference): 抽离批处理调度器", "chunk_id": "commit_history_2026-12#2", "docId": "commit_history_2026-12"}
+{"head": "王砚", "head_type": "人", "rel": "修正", "tail": "队列饥饿", "tail_type": "缺陷", "evidence": "王砚 <wangyan@keystone.ai> fix(inference): 修正 PD 分离下的队列饥饿", "chunk_id": "commit_history_2026-12#2", "docId": "commit_history_2026-12"}
+{"head": "队列饥饿", "head_type": "缺陷", "rel": "出现于", "tail": "PD 分离", "tail_type": "模式", "evidence": "修正 PD 分离下的队列饥饿", "chunk_id": "commit_history_2026-12#2", "docId": "commit_history_2026-12"}
+{"head": "陈屿", "head_type": "人", "rel": "审核通过", "tail": "PR#243", "tail_type": "PR", "evidence": "PR#243 顾岚 → 陈屿 审核通过", "chunk_id": "code_review_2026-12#7", "docId": "code_review_2026-12"}
+{"head": "PR#243", "head_type": "PR", "rel": "涉及文档", "tail": "部署 SOP", "tail_type": "文档", "evidence": "docs: 部署 SOP 对齐", "chunk_id": "code_review_2026-12#7", "docId": "code_review_2026-12"}
+{"head": "部署 SOP", "head_type": "文档", "rel": "对齐", "tail": "变更记录", "tail_type": "文档", "evidence": "docs(ops): 部署 SOP 对齐变更记录", "chunk_id": "commit_history_2026-12#7", "docId": "commit_history_2026-12"}
+{"head": "回滚脚本", "head_type": "脚本", "rel": "补充", "tail": "GPU 卡数参数", "tail_type": "参数", "evidence": "回滚脚本补 GPU 卡数参数", "chunk_id": "commit_history_2026-12#6", "docId": "commit_history_2026-12"}
+{"head": "柳祈", "head_type": "人", "rel": "提交", "tail": "检索链路按租户过滤", "tail_type": "变更", "evidence": "柳祈 <liuqi@keystone.ai> feat(rag): 检索链路按租户过滤", "chunk_id": "commit_history_2026-12#4", "docId": "commit_history_2026-12"}
+{"head": "柳祈", "head_type": "人", "rel": "补充", "tail": "同名知识库越权用例", "tail_type": "测试用例", "evidence": "柳祈 <liuqi@keystone.ai> test(rag): 补同名知识库越权用例", "chunk_id": "commit_history_2026-12#4", "docId": "commit_history_2026-12"}
+{"head": "检索链路按租户过滤", "head_type": "变更", "rel": "属于", "tail": "rag", "tail_type": "模块", "evidence": "feat(rag): 检索链路按租户过滤", "chunk_id": "commit_history_2026-12#4", "docId": "commit_history_2026-12"}
+{"head": "同名知识库越权用例", "head_type": "测试用例", "rel": "属于", "tail": "rag", "tail_type": "模块", "evidence": "test(rag): 补同名知识库越权用例", "chunk_id": "commit_history_2026-12#4", "docId": "commit_history_2026-12"}
+{"head": "雷朔", "head_type": "人", "rel": "提交", "tail": "docs(ops)", "tail_type": "文档模块", "evidence": "雷朔 <leisuo@keystone.ai> docs(ops)", "chunk_id": "commit_history_2026-12#3", "docId": "commit_history_2026-12"}
+{"head": "部署 SOP", "head_type": "文档", "rel": "对齐", "tail": "回滚章节", "tail_type": "文档章节", "evidence": "部署 SOP 对齐回滚章节", "chunk_id": "commit_history_2026-12#3", "docId": "commit_history_2026-12"}
+{"head": "郗宁", "head_type": "人员", "rel": "提交", "tail": "首 token 预热缓存", "tail_type": "变更", "evidence": "郗宁 <xining@keystone.ai> perf(inference): 首 token 预热缓存", "chunk_id": "commit_history_2026-12#8", "docId": "commit_history_2026-12"}
+{"head": "首 token 预热缓存", "head_type": "变更", "rel": "涉及", "tail": "inference", "tail_type": "模块", "evidence": "perf(inference): 首 token 预热缓存", "chunk_id": "commit_history_2026-12#8", "docId": "commit_history_2026-12"}
+{"head": "郗宁", "head_type": "人员", "rel": "提交", "tail": "400ms 阈值告警收敛", "tail_type": "变更", "evidence": "郗宁 <xining@keystone.ai> chore(inference): 400ms 阈值告警收敛", "chunk_id": "commit_history_2026-12#8", "docId": "commit_history_2026-12"}
+{"head": "400ms 阈值告警收敛", "head_type": "变更", "rel": "涉及", "tail": "inference", "tail_type": "模块", "evidence": "chore(inference): 400ms 阈值告警收敛", "chunk_id": "commit_history_2026-12#8", "docId": "commit_history_2026-12"}
+{"head": "检索结果", "head_type": "数据", "rel": "按文档去重", "tail": "文档", "tail_type": "文档", "evidence": "检索结果按文档去重", "chunk_id": "commit_history_2026-12#1", "docId": "commit_history_2026-12"}
+{"head": "沈予", "head_type": "人", "rel": "修复", "tail": "rag", "tail_type": "模块", "evidence": "沈予 <shenyu@keystone.ai> fix(rag): 去重后 top5 补齐同源段落", "chunk_id": "commit_history_2026-12#1", "docId": "commit_history_2026-12"}
+{"head": "top5", "head_type": "指标", "rel": "补齐", "tail": "同源段落", "tail_type": "段落", "evidence": "去重后 top5 补齐同源段落", "chunk_id": "commit_history_2026-12#1", "docId": "commit_history_2026-12"}
+{"head": "部署 SOP", "head_type": "文档", "rel": "对齐", "tail": "smoke 端口", "tail_type": "配置项", "evidence": "部署 SOP 对齐 smoke 端口", "chunk_id": "commit_history_2026-12#1", "docId": "commit_history_2026-12"}
+{"head": "邱霭", "head_type": "人员", "rel": "修复", "tail": "切块", "tail_type": "功能", "evidence": "邱霭 <qiuai@keystone.ai> fix(rag): 切块不再跨段落合并", "chunk_id": "commit_history_2026-12#9", "docId": "commit_history_2026-12"}
+{"head": "切块", "head_type": "功能", "rel": "属于", "tail": "rag", "tail_type": "模块", "evidence": "fix(rag): 切块不再跨段落合并", "chunk_id": "commit_history_2026-12#9", "docId": "commit_history_2026-12"}
+{"head": "切块", "head_type": "功能", "rel": "不跨段落合并", "tail": "段落", "tail_type": "文档结构", "evidence": "切块不再跨段落合并", "chunk_id": "commit_history_2026-12#9", "docId": "commit_history_2026-12"}
+{"head": "邱霭", "head_type": "人员", "rel": "提交", "tail": "会议纪要切块回归用例", "tail_type": "测试用例", "evidence": "邱霭 <qiuai@keystone.ai> test(rag): 会议纪要切块回归用例", "chunk_id": "commit_history_2026-12#9", "docId": "commit_history_2026-12"}
+{"head": "会议纪要切块回归用例", "head_type": "测试用例", "rel": "属于", "tail": "rag", "tail_type": "模块", "evidence": "test(rag): 会议纪要切块回归用例", "chunk_id": "commit_history_2026-12#9", "docId": "commit_history_2026-12"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "服务方为", "tail": "楔石智能（北京）有限公司", "tail_type": "公司", "evidence": "甲方（服务方）：楔石智能（北京）有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "客户为", "tail": "嘉禾精工有限公司", "tail_type": "公司", "evidence": "乙方（客户方）：嘉禾精工有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "标的为", "tail": "KnowHub/SteadyServe", "tail_type": "产品", "evidence": "合同标的 KnowHub/SteadyServe软件使用与技术服务", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "金额为", "tail": "壹佰玖拾万元整（￥1，900000.00）", "tail_type": "金额", "evidence": "合同金额 壹佰玖拾万元整（￥1，900000.00）", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "签署日期为", "tail": "2026年12月3日", "tail_type": "日期", "evidence": "签署日期 2026年12月3日", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "服务期限为", "tail": "12个月", "tail_type": "期限", "evidence": "服务期限 自签署日起12个月", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "附件包括", "tail": "服务范围说明书", "tail_type": "文档", "evidence": "附件包括服务范围说明书、数据处理协议与报价单各一份", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "附件包括", "tail": "数据处理协议", "tail_type": "文档", "evidence": "附件包括服务范围说明书、数据处理协议与报价单各一份", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "CT-2026-022", "head_type": "合同", "rel": "附件包括", "tail": "报价单", "tail_type": "文档", "evidence": "附件包括服务范围说明书、数据处理协议与报价单各一份", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "陈屿", "head_type": "人", "rel": "担任", "tail": "授权代表", "tail_type": "岗位", "evidence": "授权代表（签字）：陈屿 总经理 楔石智能有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "陈屿", "head_type": "人", "rel": "担任", "tail": "总经理", "tail_type": "岗位", "evidence": "陈屿 总经理 楔石智能有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "陈屿", "head_type": "人", "rel": "代表", "tail": "楔石智能有限公司", "tail_type": "公司", "evidence": "授权代表（签字）：陈屿 总经理 楔石智能有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "周慕云", "head_type": "人", "rel": "担任", "tail": "授权代表", "tail_type": "岗位", "evidence": "授权代表（签字）：周慕云 总经理 嘉禾精工有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "周慕云", "head_type": "人", "rel": "担任", "tail": "总经理", "tail_type": "岗位", "evidence": "周慕云 总经理 嘉禾精工有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "周慕云", "head_type": "人", "rel": "代表", "tail": "嘉禾精工有限公司", "tail_type": "公司", "evidence": "授权代表（签字）：周慕云 总经理 嘉禾精工有限公司", "chunk_id": "合同签署页_新客户_CT-2026-022#1", "docId": "合同签署页_新客户_CT-2026-022"}
+{"head": "周琳", "head_type": "人员", "rel": "审核通过", "tail": "PR#240", "tail_type": "代码变更", "evidence": "PR#240 柳祈 → 周琳 审核通过（4 条建议）", "chunk_id": "code_review_2026-12#4", "docId": "code_review_2026-12"}
+{"head": "PR#240", "head_type": "代码变更", "rel": "标注为", "tail": "多租户隔离", "tail_type": "主题", "evidence": "rag: 多租户隔离", "chunk_id": "code_review_2026-12#4", "docId": "code_review_2026-12"}
+{"head": "sched", "head_type": "模块", "rel": "支持", "tail": "按 token 数动态分批", "tail_type": "功能", "evidence": "feat(sched): 支持按 token 数动态分批", "chunk_id": "commit_history_2026-12#5", "docId": "commit_history_2026-12"}
+{"head": "岑舟", "head_type": "人员", "rel": "提交", "tail": "按 token 数动态分批", "tail_type": "功能", "evidence": "岑舟 <cenzhou@keystone.ai> feat(sched): 支持按 token 数动态分批", "chunk_id": "commit_history_2026-12#5", "docId": "commit_history_2026-12"}
+{"head": "林恪", "head_type": "人", "rel": "审核通过", "tail": "PR#244", "tail_type": "变更请求", "evidence": "PR#244 郗宁 → 林恪 审核通过（2 条建议）", "chunk_id": "code_review_2026-12#8", "docId": "code_review_2026-12"}
+{"head": "inference", "head_type": "字段", "rel": "取值为", "tail": "首 token 时延", "tail_type": "指标", "evidence": "inference: 首 token 时延", "chunk_id": "code_review_2026-12#8", "docId": "code_review_2026-12"}

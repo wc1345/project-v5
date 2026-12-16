@@ -9,8 +9,8 @@ r"""cross-encoder 精排（rerank）：把「问题 + 块」一起送进模型�
 从 ModelScope 下的，不是 HuggingFace——hf.co 这台机器连不上，之前 vec_search 卡死就是
 因为它去联那张网。权重落在 E:\项目\models\bge-reranker-v2-m3。
 
-CPU 上跑，没有 GPU。20 条候选约 3~8 秒——离线评测够用，线上每次查询都这样跑就太慢了。
-真上线上得抽成单独一步或者换小模型，这里先把效果量出来。
+有卡就用卡（12-11 起）：20 条候选在 4060 上约 0.2 秒，CPU 上 4.2 秒。
+没卡自动退回 CPU，效果一样只是慢；线上要不要跑它，看 search_v4.need_rerank 那道闸。
 
 用法：
   python src_v4/rerank.py "RSK-0001 是什么"          # 粗排 20 → 精排 5，打印前后对比
@@ -31,30 +31,41 @@ def _model():
     if _M is None:
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        # 有卡就上卡：12-11 换成 cu130 的 torch 之后，20 条候选 4.2s → 0.2s 左右。
+        # 没卡（或 torch 是 CPU 版）就退回 CPU，跑得慢但跑得动。
+        dev = "cuda" if torch.cuda.is_available() else "cpu"
         # local_files_only：权重已经落盘，别去联网问版本。这台机器连不上 hf.co，
         # 一问就卡到超时（12-10 vec_search 就是这么卡死的，同一个坑不踩第二次）。
         tok = AutoTokenizer.from_pretrained(MODEL_DIR, local_files_only=True)
-        m = AutoModelForSequenceClassification.from_pretrained(MODEL_DIR, local_files_only=True)
+        m = AutoModelForSequenceClassification.from_pretrained(
+            MODEL_DIR, local_files_only=True).to(dev)
         m.eval()
-        _M = (tok, m, torch)
+        _M = (tok, m, torch, dev)
     return _M
 
 
 def rerank(q: str, items: list[dict], top_k: int = 5,
-           text_key: str = "text", batch: int = 8) -> list[dict]:
+           text_key: str = "text", batch: int | None = None) -> list[dict]:
     """按「问题-块」相关性重排，返回前 top_k，每项多一个 `rk`（0~1）。
 
     `rk` 是 sigmoid 后的分，只用于同一批内比较，跨查询不可比——
     跟 RRF 分一样，别拿它当「相关性百分比」跟人讲。
+
+    batch 不传就按设备定：卡上 4，CPU 上 8。卡上小了反而快（12-11 量的，
+    batch 4/8/16 分别是 0.37/0.52/0.80 秒），因为 padding 是按批内最长那条算的，
+    批越大补齐越亏；CPU 那边是核不够，批大一点才摊得开。
     """
     if not items:
         return []
-    tok, m, torch = _model()
+    tok, m, torch, dev = _model()
+    if batch is None:
+        batch = 4 if dev == "cuda" else 8
     out: list[dict] = []
     for i in range(0, len(items), batch):
         part = items[i:i + batch]
         pairs = [[q, (it.get(text_key) or "")[:1500]] for it in part]
-        enc = tok(pairs, padding=True, truncation=True, max_length=512, return_tensors="pt")
+        enc = tok(pairs, padding=True, truncation=True, max_length=512,
+                  return_tensors="pt").to(dev)
         with torch.no_grad():
             logits = m(**enc).logits.view(-1)
         for it, s in zip(part, torch.sigmoid(logits).tolist()):

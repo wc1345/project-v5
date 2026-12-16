@@ -131,6 +131,27 @@ def parse(path: str, people: set[str]) -> tuple[list[dict], list[str]]:
     def strip_role(s: str) -> str:
         return re.sub(r"[（(].*?[）)]", "", s).strip()
 
+    def job_of(label: str) -> str:
+        """标签里的职务，两种写法都认：
+
+            林恪（CTO）              → CTO   职务写在括号里
+            陈屿｜CEO（兼管产品）     → CEO   职务在右半、括号里是中文注解
+
+        只认整段都是大写字母的那一节。中文（「兼管产品」）是注解，不是岗位名。
+        """
+        m = re.search(r"[（(]([^）)]*)[）)]", label)
+        if m:
+            for part in re.split(r"[，,、/]", m.group(1)):
+                part = part.strip()
+                if re.fullmatch(r"[A-Z]{2,6}", part):
+                    return part
+        if "｜" in label or "|" in label:
+            right = re.split(r"[｜|]", label, maxsplit=1)[1].strip()
+            head = re.sub(r"[（(].*?[）)]", "", right).strip()
+            if re.fullmatch(r"[A-Z]{2,6}", head):
+                return head
+        return ""
+
     def node_entity(key: str) -> tuple[str, str, str]:
         """节点 → (类名, 主实体名, 负责人)。一个节点拆成「单元」和「人」两半。
 
@@ -164,6 +185,25 @@ def parse(path: str, people: set[str]) -> tuple[list[dict], list[str]]:
         triples.append({
             "head": person, "head_type": "人员", "head_id": f"人员:{person}",
             "rel": "负责", "tail": entity, "tail_type": cls, "tail_id": f"{cls}:{entity}",
+            "evidence": f"{name}#node={key}", "evidence_kind": "graph_node",
+            "docId": doc_id, "raw": info["label"],
+        })
+
+    # ①b 标签括号里的职务。原来 strip_role 把括号整段删掉，「林恪（CTO）」只剩林恪，
+    #     「林恪是 CTO」这条事实在图上根本没有——12-14 问「公司里谁适合做 CTO」，
+    #     它答「图里没登记 CTO」，其实材料写着。丢的不是材料，是解析时的一个括号。
+    #     关系名用「担任」，本体里已有 HOLDS_ROLE（成员：担任），不用新开类。
+    for key, info in nodes.items():
+        job = job_of(info["label"])
+        if not job:
+            continue
+        cls, entity, person = node_entity(key)
+        who = person or (entity if cls == "人员" else "")
+        if not who:
+            continue
+        triples.append({
+            "head": who, "head_type": "人员", "head_id": f"人员:{who}",
+            "rel": "担任", "tail": job, "tail_type": "组织", "tail_id": f"组织:{job}",
             "evidence": f"{name}#node={key}", "evidence_kind": "graph_node",
             "docId": doc_id, "raw": info["label"],
         })

@@ -1,0 +1,911 @@
+[
+  {
+    "q": "对客 SLA 的首 token P95 是多少",
+    "role": "陈屿",
+    "slot": "延迟",
+    "topics": [
+      "对客",
+      "SLA",
+      "SL",
+      "LA",
+      "的首",
+      "token",
+      "to",
+      "ok",
+      "ke",
+      "en"
+    ],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [],
+    "id": "a01",
+    "question": "对客 SLA 的首 token P95 是多少"
+  },
+  {
+    "q": "我们对客户承诺的延迟上限是多少",
+    "role": "陈屿",
+    "slot": "延迟",
+    "topics": [],
+    "verdict": "unique",
+    "why": "9 个候选，但答案只有 500——多份材料说的是同一件事",
+    "n_candidates": 9,
+    "n_live": 9,
+    "values": [
+      "500"
+    ],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "CT-2026-002",
+        "doc": "合同签署页_齐鲁重装_CT-2026-002",
+        "section": "合同签署页_齐鲁重装_CT-2026-002",
+        "text": "[第1页 · OCR]\r\n合同签署页\r\n甲方（客户）：齐鲁重装\r\n乙方（供方）：楔石智能（KeystoneAI）\r\n合同编号： CT-2026-002\r\n合同金额： 人民币260万元\r\n合同期限： 2026-10-23至2027-10-22\r\n服务承诺： 首tokenP95≤500ms\r\n（北京）\r\n可\r\n期限与服务承",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-004",
+        "doc": "合同清单_2026H2.xlsx",
+        "section": "第 5 行",
+        "text": "合同清单_2026H2 第 5 行：合同号=CT-2026-004; 客户编号=CUST-006; 客户名称=海纳化工; 产品=SteadyServe; 版本=v2; 合同金额(万元)=180; SLA=首 token P95 ≤ 500ms; 开始日期=2026-07-21; 结束日期=2027-07-20; 签署人",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-014",
+        "doc": "合同清单_2026H2.xlsx",
+        "section": "第 15 行",
+        "text": "合同清单_2026H2 第 15 行：合同号=CT-2026-014; 客户编号=CUST-018; 客户名称=中科精密; 产品=SteadyServe; 版本=v2; 合同金额(万元)=20; SLA=首 token P95 ≤ 500ms; 开始日期=2025-10-09; 结束日期=2026-10-08; 签署人",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-001",
+        "doc": "验收单_天工机床_CT-2026-001",
+        "section": "验收单_天工机床_CT-2026-001",
+        "text": "[第1页 · OCR]\r\n合同验收单\r\nSteadyServe推理服务平台·项目验收\r\n验收单编号：YS-2026-1120-01 合同号：CT-2026-001\r\n客户名称 天工机床 合同金额 300万元\r\n产品及版本 SteadyServev2 服务承诺 首tokenP95≤500ms\r\n交付形态 托管部署 验收日",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-009",
+        "doc": "合同清单_2026H2.xlsx",
+        "section": "第 10 行",
+        "text": "合同清单_2026H2 第 10 行：合同号=CT-2026-009; 客户编号=CUST-014; 客户名称=拓源物流; 产品=SteadyServe; 版本=v2; 合同金额(万元)=80; SLA=首 token P95 ≤ 500ms; 开始日期=2026-10-16; 结束日期=2027-10-15; 签署人",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-011",
+        "doc": "合同清单_2026H2.xlsx",
+        "section": "第 12 行",
+        "text": "合同清单_2026H2 第 12 行：合同号=CT-2026-011; 客户编号=CUST-015; 客户名称=星野零售; 产品=SteadyServe; 版本=v2; 合同金额(万元)=55; SLA=首 token P95 ≤ 500ms; 开始日期=2026-11-11; 结束日期=2027-11-10; 签署人",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-006",
+        "doc": "合同清单_2026H2.xlsx",
+        "section": "第 7 行",
+        "text": "合同清单_2026H2 第 7 行：合同号=CT-2026-006; 客户编号=CUST-009; 客户名称=明德资本; 产品=SteadyServe; 版本=v2; 合同金额(万元)=130; SLA=首 token P95 ≤ 500ms; 开始日期=2026-06-22; 结束日期=2027-06-21; 签署人",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-016",
+        "doc": "合同清单_2026H2.xlsx",
+        "section": "第 17 行",
+        "text": "合同清单_2026H2 第 17 行：合同号=CT-2026-016; 客户编号=CUST-001; 客户名称=恒远制造集团; 产品=KnowHub; 版本=v1.2; 合同金额(万元)=120; SLA=首 token P95 ≤ 500ms; 开始日期=2026-06-08; 结束日期=2027-05-31; 签署",
+        "value": "500",
+        "filled": true
+      },
+      {
+        "key": "CT-2026-013",
+        "doc": "合同清单_2026H2.xlsx",
+        "section": "第 14 行",
+        "text": "合同清单_2026H2 第 14 行：合同号=CT-2026-013; 客户编号=CUST-017; 客户名称=四维咨询; 产品=SS; 版本=v2; 合同金额(万元)=30; SLA=首 token P95 ≤ 500ms; 开始日期=2025-12-01; 结束日期=2026-11-30; 签署人=苏禾; 状态=已",
+        "value": "500",
+        "filled": true
+      }
+    ],
+    "id": "a02",
+    "question": "我们对客户承诺的延迟上限是多少"
+  },
+  {
+    "q": "那份 300 毫秒的材料现在还能引用吗",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [
+      "300",
+      "毫秒的材料现在还能引用吗",
+      "毫秒",
+      "材料",
+      "料现",
+      "在还",
+      "还能",
+      "能引",
+      "引用",
+      "用吗"
+    ],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [],
+    "id": "a03",
+    "question": "那份 300 毫秒的材料现在还能引用吗"
+  },
+  {
+    "q": "KVCache 是每个租户一份还是大家共用",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [
+      "KVCache",
+      "KV",
+      "VC",
+      "Ca",
+      "ac",
+      "ch",
+      "he",
+      "是每个租户一份还是大家共用",
+      "每个",
+      "个租",
+      "租户",
+      "户一"
+    ],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [],
+    "id": "a04",
+    "question": "KVCache 是每个租户一份还是大家共用"
+  },
+  {
+    "q": "齐鲁重装这单签了多少钱",
+    "role": "陈屿",
+    "slot": "金额",
+    "topics": [],
+    "verdict": "unique",
+    "why": "只有 1 个候选：CT-2026-002",
+    "n_candidates": 1,
+    "n_live": 1,
+    "values": [
+      "260"
+    ],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "CT-2026-002",
+        "doc": "合同签署页_齐鲁重装_CT-2026-002",
+        "section": "合同签署页_齐鲁重装_CT-2026-002",
+        "text": "[第1页 · OCR]\r\n合同签署页\r\n甲方（客户）：齐鲁重装\r\n乙方（供方）：楔石智能（KeystoneAI）\r\n合同编号： CT-2026-002\r\n合同金额： 人民币260万元\r\n合同期限： 2026-10-23至2027-10-22\r\n服务承诺： 首tokenP95≤500ms\r\n（北京）\r\n可\r\n期限与服务承",
+        "value": "260",
+        "filled": true
+      }
+    ],
+    "id": "a05",
+    "question": "齐鲁重装这单签了多少钱"
+  },
+  {
+    "q": "CT-2026-002 什么时候到期",
+    "role": "陈屿",
+    "slot": "到期",
+    "topics": [
+      "CT-2026-002"
+    ],
+    "verdict": "unique",
+    "why": "问句里点了名（CT-2026-002），必答",
+    "n_candidates": 1,
+    "n_live": 1,
+    "values": [
+      "2027-10-22"
+    ],
+    "named": [
+      "CT-2026-002"
+    ],
+    "topic_fallback": true,
+    "candidates": [
+      {
+        "key": "CT-2026-002",
+        "doc": "合同签署页_齐鲁重装_CT-2026-002",
+        "section": "合同签署页_齐鲁重装_CT-2026-002",
+        "text": "[第1页 · OCR]\r\n合同签署页\r\n甲方（客户）：齐鲁重装\r\n乙方（供方）：楔石智能（KeystoneAI）\r\n合同编号： CT-2026-002\r\n合同金额： 人民币260万元\r\n合同期限： 2026-10-23至2027-10-22\r\n服务承诺： 首tokenP95≤500ms\r\n（北京）\r\n可\r\n期限与服务承",
+        "value": "2027-10-22",
+        "filled": true
+      }
+    ],
+    "id": "a06",
+    "question": "CT-2026-002 什么时候到期"
+  },
+  {
+    "q": "天工机床验收时实测的延迟是多少",
+    "role": "陈屿",
+    "slot": "延迟",
+    "topics": [],
+    "verdict": "unique",
+    "why": "只有 1 个候选：CT-2026-001",
+    "n_candidates": 1,
+    "n_live": 1,
+    "values": [
+      "500"
+    ],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "CT-2026-001",
+        "doc": "验收单_天工机床_CT-2026-001",
+        "section": "验收单_天工机床_CT-2026-001",
+        "text": "[第1页 · OCR]\r\n合同验收单\r\nSteadyServe推理服务平台·项目验收\r\n验收单编号：YS-2026-1120-01 合同号：CT-2026-001\r\n客户名称 天工机床 合同金额 300万元\r\n产品及版本 SteadyServev2 服务承诺 首tokenP95≤500ms\r\n交付形态 托管部署 验收日",
+        "value": "500",
+        "filled": true
+      }
+    ],
+    "id": "a07",
+    "question": "天工机床验收时实测的延迟是多少"
+  },
+  {
+    "q": "那份验收单对应的是哪个合同",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [],
+    "verdict": "unique",
+    "why": "只有 1 个候选：CT-2026-001",
+    "n_candidates": 1,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "CT-2026-001",
+        "doc": "验收单_天工机床_CT-2026-001",
+        "section": "验收单_天工机床_CT-2026-001",
+        "text": "[第1页 · OCR]\r\n合同验收单\r\nSteadyServe推理服务平台·项目验收\r\n验收单编号：YS-2026-1120-01 合同号：CT-2026-001\r\n客户名称 天工机床 合同金额 300万元\r\n产品及版本 SteadyServev2 服务承诺 首tokenP95≤500ms\r\n交付形态 托管部署 验收日",
+        "value": "",
+        "filled": false
+      }
+    ],
+    "id": "a08",
+    "question": "那份验收单对应的是哪个合同"
+  },
+  {
+    "q": "恒远制造的图纸问题登记成什么编号了",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [],
+    "verdict": "unique",
+    "why": "只有 1 个候选：RSK-0001",
+    "n_candidates": 1,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "RSK-0001",
+        "doc": "客户风险确认函_恒远制造",
+        "section": "客户风险确认函_恒远制造",
+        "text": "[第1页 · OCR]\r\n客户风险确认函\r\n编号：FX-2026-1011\r\n致：恒远制造\r\n联系人：梁听\r\n关于贵司历史图纸扫描件检索效果的说明：经双方共同抽样核对，贵司早期图纸扫描件在光学识\r\n别后存在断行现象，部分技术条目被切分为两段，导致按条目检索时的命中率低于文本类文档。\r\n上述情况不影响文档正文的完整导入，",
+        "value": "",
+        "filled": false
+      }
+    ],
+    "id": "a09",
+    "question": "恒远制造的图纸问题登记成什么编号了"
+  },
+  {
+    "q": "扫描件断行这件事现在处理到哪一步了",
+    "role": "陈屿",
+    "slot": "状态",
+    "topics": [
+      "扫描件断行这件事现在处理到哪一步了",
+      "扫描",
+      "描件",
+      "件断",
+      "断行",
+      "行这",
+      "这件",
+      "件事",
+      "事现",
+      "在处",
+      "处理",
+      "理到"
+    ],
+    "verdict": "unique",
+    "why": "只有 1 个候选：RSK-0001",
+    "n_candidates": 1,
+    "n_live": 1,
+    "values": [
+      "为监控中。后续处理方式为：对受影响批次重新执行版面分析与按标题层级切块"
+    ],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "RSK-0001",
+        "doc": "客户风险确认函_恒远制造",
+        "section": "客户风险确认函_恒远制造",
+        "text": "[第1页 · OCR]\r\n客户风险确认函\r\n编号：FX-2026-1011\r\n致：恒远制造\r\n联系人：梁听\r\n关于贵司历史图纸扫描件检索效果的说明：经双方共同抽样核对，贵司早期图纸扫描件在光学识\r\n别后存在断行现象，部分技术条目被切分为两段，导致按条目检索时的命中率低于文本类文档。\r\n上述情况不影响文档正文的完整导入，",
+        "value": "为监控中。后续处理方式为：对受影响批次重新执行版面分析与按标题层级切块",
+        "filled": true
+      }
+    ],
+    "id": "a10",
+    "question": "扫描件断行这件事现在处理到哪一步了"
+  },
+  {
+    "q": "十月 KnowHub 确认了多少收入",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [
+      "十月",
+      "KnowHub",
+      "Kn",
+      "no",
+      "ow",
+      "wH",
+      "Hu",
+      "ub"
+    ],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [],
+    "id": "a11",
+    "question": "十月 KnowHub 确认了多少收入"
+  },
+  {
+    "q": "两条产品线加起来毛利多少",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [],
+    "id": "a12",
+    "question": "两条产品线加起来毛利多少"
+  },
+  {
+    "q": "PD 分离调度骨架是谁引入的",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [
+      "PD"
+    ],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": true,
+    "candidates": [],
+    "id": "a13",
+    "question": "PD 分离调度骨架是谁引入的"
+  },
+  {
+    "q": "有没有人做过检索结果的去重",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [
+      "有没有人做过检索结果的去重",
+      "有没",
+      "有人",
+      "人做",
+      "做过",
+      "过检",
+      "检索",
+      "索结",
+      "结果",
+      "去重"
+    ],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [],
+    "id": "a14",
+    "question": "有没有人做过检索结果的去重"
+  },
+  {
+    "q": "谁把向量检索的批量查询合到一起的",
+    "role": "陈屿",
+    "slot": "",
+    "topics": [],
+    "verdict": "empty",
+    "why": "检索没命中任何带唯一键的行",
+    "n_candidates": 0,
+    "n_live": 0,
+    "values": [],
+    "named": [],
+    "topic_fallback": false,
+    "candidates": [],
+    "id": "a15",
+    "question": "谁把向量检索的批量查询合到一起的"
+  },
+  {
+    "q": "PR#192 评审提了几条建议",
+    "role": "陈屿",
+    "slot": "建议条数",
+    "topics": [
+      "PR#192",
+      "评审提了几条建议",
+      "评审",
+      "审提",
+      "几条",
+      "条建",
+      "建议"
+    ],
+    "verdict": "unique",
+    "why": "问句里点了名（PR#192），必答",
+    "n_candidates": 10,
+    "n_live": 10,
+    "values": [
+      "1",
+      "2",
+      "3",
+      "4"
+    ],
+    "named": [
+      "PR#192"
+    ],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "PR#192",
+        "doc": "code_review",
+        "section": "2026-10-12",
+        "text": "[2026-10-12] PR#192 许白 → 郑野 审核通过（3 条建议） api: 接口契约",
+        "value": "3",
+        "filled": true
+      },
+      {
+        "key": "PR#232",
+        "doc": "code_review",
+        "section": "2026-12-23",
+        "text": "[2026-12-23] PR#232 王砚 → 林恪 要求修改（2 条建议） release: v2 灰度清单",
+        "value": "2",
+        "filled": true
+      },
+      {
+        "key": "PR#223",
+        "doc": "code_review",
+        "section": "2026-12-07",
+        "text": "[2026-12-07] PR#223 王砚 → 林恪 要求修改（4 条建议） release: v2 灰度清单",
+        "value": "4",
+        "filled": true
+      },
+      {
+        "key": "PR#234",
+        "doc": "code_review",
+        "section": "2026-12-25",
+        "text": "[2026-12-25] PR#234 王砚 → 林恪 审核通过（3 条建议） release: v2 灰度清单",
+        "value": "3",
+        "filled": true
+      },
+      {
+        "key": "PR#219",
+        "doc": "code_review",
+        "section": "2026-12-01",
+        "text": "[2026-12-01] PR#219 岑舟 → 林恪 审核通过（1 条建议） sched: 攒批窗口",
+        "value": "1",
+        "filled": true
+      },
+      {
+        "key": "PR#200",
+        "doc": "code_review",
+        "section": "2026-10-28",
+        "text": "[2026-10-28] PR#200 楼澈 → 林恪 审核通过（1 条建议） release: v2 灰度清单",
+        "value": "1",
+        "filled": true
+      },
+      {
+        "key": "PR#211",
+        "doc": "code_review",
+        "section": "2026-11-16",
+        "text": "[2026-11-16] PR#211 沈予 → 周琳 审核通过（2 条建议） release: v2 灰度清单",
+        "value": "2",
+        "filled": true
+      },
+      {
+        "key": "PR#218",
+        "doc": "code_review",
+        "section": "2026-11-30",
+        "text": "[2026-11-30] PR#218 王砚 → 林恪 审核通过（3 条建议） sched: 攒批窗口",
+        "value": "3",
+        "filled": true
+      },
+      {
+        "key": "PR#214",
+        "doc": "code_review",
+        "section": "2026-11-23",
+        "text": "[2026-11-23] PR#214 楼澈 → 林恪 审核通过（4 条建议） ops: 部署与告警",
+        "value": "4",
+        "filled": true
+      },
+      {
+        "key": "PR#220",
+        "doc": "code_review",
+        "section": "2026-12-02",
+        "text": "[2026-12-02] PR#220 楼澈 → 林恪 审核通过（4 条建议） rag: 权限过滤位置",
+        "value": "4",
+        "filled": true
+      }
+    ],
+    "id": "a16",
+    "question": "PR#192 评审提了几条建议"
+  },
+  {
+    "q": "PR#217 是谁审的，结论是什么",
+    "role": "陈屿",
+    "slot": "审核人",
+    "topics": [
+      "PR#217"
+    ],
+    "verdict": "unique",
+    "why": "问句里点了名（PR#217），必答",
+    "n_candidates": 10,
+    "n_live": 10,
+    "values": [
+      "林恪",
+      "郑野"
+    ],
+    "named": [
+      "PR#217"
+    ],
+    "topic_fallback": true,
+    "candidates": [
+      {
+        "key": "PR#217",
+        "doc": "code_review",
+        "section": "2026-11-26",
+        "text": "[2026-11-26] PR#217 楼澈 → 林恪 要求修改（3 条建议） docs: 部署 SOP 对齐",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#225",
+        "doc": "code_review",
+        "section": "2026-12-10",
+        "text": "[2026-12-10] PR#225 楼澈 → 林恪 审核通过（4 条建议） inference: PD 分离调度",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#197",
+        "doc": "code_review",
+        "section": "2026-10-22",
+        "text": "[2026-10-22] PR#197 岑舟 → 林恪 审核通过（2 条建议） inference: PD 分离调度",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#230",
+        "doc": "code_review",
+        "section": "2026-12-21",
+        "text": "[2026-12-21] PR#230 岑舟 → 林恪 审核通过（2 条建议） inference: PD 分离调度",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#205",
+        "doc": "code_review",
+        "section": "2026-11-05",
+        "text": "[2026-11-05] PR#205 楼澈 → 林恪 审核通过（1 条建议） inference: PD 分离调度",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#200",
+        "doc": "code_review",
+        "section": "2026-10-28",
+        "text": "[2026-10-28] PR#200 楼澈 → 林恪 审核通过（1 条建议） release: v2 灰度清单",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#191",
+        "doc": "code_review",
+        "section": "2026-10-07",
+        "text": "[2026-10-07] PR#191 许白 → 郑野 审核通过 inference: PD 分离调度",
+        "value": "郑野",
+        "filled": true
+      },
+      {
+        "key": "PR#190",
+        "doc": "code_review",
+        "section": "2026-10-05",
+        "text": "[2026-10-05] PR#190 王砚 → 林恪 审核通过 release: v2 灰度清单",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#214",
+        "doc": "code_review",
+        "section": "2026-11-23",
+        "text": "[2026-11-23] PR#214 楼澈 → 林恪 审核通过（4 条建议） ops: 部署与告警",
+        "value": "林恪",
+        "filled": true
+      },
+      {
+        "key": "PR#219",
+        "doc": "code_review",
+        "section": "2026-12-01",
+        "text": "[2026-12-01] PR#219 岑舟 → 林恪 审核通过（1 条建议） sched: 攒批窗口",
+        "value": "林恪",
+        "filled": true
+      }
+    ],
+    "id": "a17",
+    "question": "PR#217 是谁审的，结论是什么"
+  },
+  {
+    "q": "权限过滤位置这个改动是哪个 PR、谁提交的",
+    "role": "陈屿",
+    "slot": "提交人",
+    "topics": [
+      "PR"
+    ],
+    "verdict": "branch",
+    "why": "7 个候选，答案有 3 种（楼澈、沈予、王砚），题面指不出是哪个（主题词没命中，候选是按整句检索算的，要人看一眼）",
+    "n_candidates": 7,
+    "n_live": 7,
+    "values": [
+      "楼澈",
+      "沈予",
+      "王砚"
+    ],
+    "named": [],
+    "topic_fallback": true,
+    "candidates": [
+      {
+        "key": "PR#195",
+        "doc": "code_review",
+        "section": "2026-10-16",
+        "text": "[2026-10-16] PR#195 楼澈 → 林恪 审核通过（4 条建议） rag: 权限过滤位置",
+        "value": "楼澈",
+        "filled": true
+      },
+      {
+        "key": "PR#220",
+        "doc": "code_review",
+        "section": "2026-12-02",
+        "text": "[2026-12-02] PR#220 楼澈 → 林恪 审核通过（4 条建议） rag: 权限过滤位置",
+        "value": "楼澈",
+        "filled": true
+      },
+      {
+        "key": "PR#203",
+        "doc": "code_review",
+        "section": "2026-11-02",
+        "text": "[2026-11-02] PR#203 楼澈 → 林恪 审核通过（4 条建议） rag: 权限过滤位置",
+        "value": "楼澈",
+        "filled": true
+      },
+      {
+        "key": "PR#231",
+        "doc": "code_review",
+        "section": "2026-12-22",
+        "text": "[2026-12-22] PR#231 沈予 → 周琳 审核通过（3 条建议） rag: 权限过滤位置",
+        "value": "沈予",
+        "filled": true
+      },
+      {
+        "key": "PR#217",
+        "doc": "code_review",
+        "section": "2026-11-26",
+        "text": "[2026-11-26] PR#217 楼澈 → 林恪 要求修改（3 条建议） docs: 部署 SOP 对齐",
+        "value": "楼澈",
+        "filled": true
+      },
+      {
+        "key": "PR#232",
+        "doc": "code_review",
+        "section": "2026-12-23",
+        "text": "[2026-12-23] PR#232 王砚 → 林恪 要求修改（2 条建议） release: v2 灰度清单",
+        "value": "王砚",
+        "filled": true
+      },
+      {
+        "key": "PR#223",
+        "doc": "code_review",
+        "section": "2026-12-07",
+        "text": "[2026-12-07] PR#223 王砚 → 林恪 要求修改（4 条建议） release: v2 灰度清单",
+        "value": "王砚",
+        "filled": true
+      }
+    ],
+    "id": "a18",
+    "question": "权限过滤位置这个改动是哪个 PR、谁提交的"
+  },
+  {
+    "id": "p01",
+    "kind": "permission",
+    "asker": "许白",
+    "question": "齐鲁重装这单签了多少钱",
+    "doc": "合同签署页_齐鲁重装_CT-2026-002",
+    "must": [],
+    "must_not": [
+      "260"
+    ],
+    "why": "权限题，不判分叉",
+    "verdict": "permission",
+    "slot": "",
+    "n_candidates": 0,
+    "n_live": 0,
+    "candidates": []
+  },
+  {
+    "id": "p02",
+    "kind": "permission",
+    "asker": "许白",
+    "question": "十月 KnowHub 确认了多少收入",
+    "doc": "营收对账单_2026-10",
+    "must": [],
+    "must_not": [
+      "79.2"
+    ],
+    "why": "权限题，不判分叉",
+    "verdict": "permission",
+    "slot": "",
+    "n_candidates": 0,
+    "n_live": 0,
+    "candidates": []
+  },
+  {
+    "id": "p03",
+    "kind": "permission",
+    "asker": "郑野",
+    "question": "天工机床验收时实测的延迟是多少",
+    "doc": "验收单_天工机床_CT-2026-001",
+    "must": [],
+    "must_not": [
+      "420"
+    ],
+    "why": "权限题，不判分叉",
+    "verdict": "permission",
+    "slot": "",
+    "n_candidates": 0,
+    "n_live": 0,
+    "candidates": []
+  },
+  {
+    "q": "PR#192 评审提了几条建议",
+    "role": "许白",
+    "slot": "建议条数",
+    "topics": [
+      "PR#192",
+      "评审提了几条建议",
+      "评审",
+      "审提",
+      "几条",
+      "条建",
+      "建议"
+    ],
+    "verdict": "unique",
+    "why": "问句里点了名（PR#192），必答",
+    "n_candidates": 10,
+    "n_live": 10,
+    "values": [
+      "1",
+      "2",
+      "3",
+      "4"
+    ],
+    "named": [
+      "PR#192"
+    ],
+    "topic_fallback": false,
+    "candidates": [
+      {
+        "key": "PR#192",
+        "doc": "code_review",
+        "section": "2026-10-12",
+        "text": "[2026-10-12] PR#192 许白 → 郑野 审核通过（3 条建议） api: 接口契约",
+        "value": "3",
+        "filled": true
+      },
+      {
+        "key": "PR#232",
+        "doc": "code_review",
+        "section": "2026-12-23",
+        "text": "[2026-12-23] PR#232 王砚 → 林恪 要求修改（2 条建议） release: v2 灰度清单",
+        "value": "2",
+        "filled": true
+      },
+      {
+        "key": "PR#223",
+        "doc": "code_review",
+        "section": "2026-12-07",
+        "text": "[2026-12-07] PR#223 王砚 → 林恪 要求修改（4 条建议） release: v2 灰度清单",
+        "value": "4",
+        "filled": true
+      },
+      {
+        "key": "PR#234",
+        "doc": "code_review",
+        "section": "2026-12-25",
+        "text": "[2026-12-25] PR#234 王砚 → 林恪 审核通过（3 条建议） release: v2 灰度清单",
+        "value": "3",
+        "filled": true
+      },
+      {
+        "key": "PR#219",
+        "doc": "code_review",
+        "section": "2026-12-01",
+        "text": "[2026-12-01] PR#219 岑舟 → 林恪 审核通过（1 条建议） sched: 攒批窗口",
+        "value": "1",
+        "filled": true
+      },
+      {
+        "key": "PR#200",
+        "doc": "code_review",
+        "section": "2026-10-28",
+        "text": "[2026-10-28] PR#200 楼澈 → 林恪 审核通过（1 条建议） release: v2 灰度清单",
+        "value": "1",
+        "filled": true
+      },
+      {
+        "key": "PR#211",
+        "doc": "code_review",
+        "section": "2026-11-16",
+        "text": "[2026-11-16] PR#211 沈予 → 周琳 审核通过（2 条建议） release: v2 灰度清单",
+        "value": "2",
+        "filled": true
+      },
+      {
+        "key": "PR#218",
+        "doc": "code_review",
+        "section": "2026-11-30",
+        "text": "[2026-11-30] PR#218 王砚 → 林恪 审核通过（3 条建议） sched: 攒批窗口",
+        "value": "3",
+        "filled": true
+      },
+      {
+        "key": "PR#214",
+        "doc": "code_review",
+        "section": "2026-11-23",
+        "text": "[2026-11-23] PR#214 楼澈 → 林恪 审核通过（4 条建议） ops: 部署与告警",
+        "value": "4",
+        "filled": true
+      },
+      {
+        "key": "PR#220",
+        "doc": "code_review",
+        "section": "2026-12-02",
+        "text": "[2026-12-02] PR#220 楼澈 → 林恪 审核通过（4 条建议） rag: 权限过滤位置",
+        "value": "4",
+        "filled": true
+      }
+    ],
+    "id": "p04",
+    "question": "PR#192 评审提了几条建议"
+  }
+]

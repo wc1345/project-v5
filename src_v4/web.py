@@ -30,7 +30,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import kg_v4                    # noqa: E402
-import agent_v4                 # noqa: E402
+
+# agent 默认走 LangChain 版（lc_agent），和手写版同一套接口（ask/render）。
+# 出问题时 V4_AGENT=hand 切回手写版做兜底——手写版一行没动，永远能退回去。
+if os.environ.get("V4_AGENT", "lc").lower() in ("hand", "written"):
+    import agent_v4             # noqa: E402
+    AGENT_NAME = "手写版"
+else:
+    import lc_agent as agent_v4  # noqa: E402
+    AGENT_NAME = "LangChain 版"
 
 WEB_DIR = HERE / "web"
 INDEX = WEB_DIR / "index.html"

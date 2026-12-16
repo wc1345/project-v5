@@ -28,5 +28,22 @@
     "exec",
     "dept:客户成功",
     "dept:销售"
+  ],
+  "code_review_2026-12": [
+    "exec",
+    "dept:研发",
+    "dept:SRE"
+  ],
+  "commit_history_2026-12": [
+    "exec",
+    "dept:研发",
+    "dept:SRE"
+  ],
+  "合同签署页_新客户_CT-2026-022": [
+    "exec",
+    "dept:销售"
+  ],
+  "变更说明_2026-12": [
+    "exec"
   ]
 }

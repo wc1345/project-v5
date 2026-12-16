@@ -59,5 +59,10 @@
   ],
   "架构图_v3.mermaid": [
     "all"
+  ],
+  "GPU账单_2026-12.csv": [
+    "exec",
+    "dept:财务",
+    "dept:SRE"
   ]
 }

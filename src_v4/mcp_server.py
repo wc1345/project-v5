@@ -85,8 +85,11 @@ def _prefix(role: str, is_default: bool) -> str:
 mcp = MCPServer(
     name="v4-tools",
     instructions=(
-        "楔石智能 V4 知识库的三个查询工具。"
-        "search_docs 检索原文片段，ask_kg 查知识图谱事实，describe 看图和文档的现状。"
+        "楔石智能 V4 知识库的六个查询工具。"
+        "search_docs 检索原文片段，ask 把整个问题交给语义层（认实体+判意图+两跳），"
+        "ask_kg 查某个已知实体名下的事实，describe 看图和文档的现状，"
+        "find_rows 把含某个词的行**全都**捞出来（不受「只回几条」的限制），"
+        "aggregate 按表里的列做合计/平均/最大最小/计数（要的是算术，不是检索）。"
         "可见范围由服务身份固定，工具里没有角色参数。"
         "每个返回带一句自述（命中几条、被挡了几条、为什么是空的），"
         "空结果不等于没有，先看自述。"
@@ -123,6 +126,134 @@ def ask_kg(name: str, what: str = "", reverse: bool = False, ctx: Context | None
         return _denied("ask_kg", role)
     out = T.tool_kg(name, role, what=(what or None), reverse=reverse)
     out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
+    return out
+
+
+@mcp.tool()
+def ask(q: str, ctx: Context | None = None) -> dict:
+    """把**整个问题**交给语义层：它认实体、判意图、必要时走两跳。
+
+    什么时候用它，什么时候用 ask_kg：
+      ask      你只知道问的是什么（「公司有哪些部门」「公司有多少人」「各职级多少人」
+               「齐鲁重工这单签了多少钱」）。它会自己认名字、判断这是问哪一类，
+               名字写错一个字也能认出来，认不出来会老实说「没认出主体」。
+      ask_kg   你已经知道要查哪个实体（「齐鲁重装」「CT-2026-002」），查它名下的事实。
+
+    返回：entities（认出来的主体，how=vec/fuzzy 的是猜的，note 里会写明）、
+    intent（判成了哪一类）、rows（算出来的行）、note（怎么算的、猜了什么、有没有被挡）。
+    返回空 rows 不等于图里没有，先读 note。
+    """
+    role, dft = _role_of(ctx)
+    if not _allowed(role, "ask"):
+        return _denied("ask", role)
+    out = T.tool_ask(q, role)
+    out["note"] = out.get("note", "") + _prefix(role, dft)
+    return out
+
+
+@mcp.tool()
+def profile(name: str, ctx: Context | None = None) -> dict:
+    """看一个实体的全部档案：一跳事实按关系类分组，每条带出处和日期。
+
+    跟 ask_kg 的分工：ask_kg 平铺、默认 15 条，适合「查某一类」；
+    profile 是「这个人 / 这家公司到底有什么」，一跳全量、按关系分组。
+    问「许白名下都有什么」「这家客户都签了什么」用它。
+    """
+    role, dft = _role_of(ctx)
+    if not _allowed(role, "profile"):
+        return _denied("profile", role)
+    out = T.tool_profile(name, role)
+    out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
+    return out
+
+
+@mcp.tool()
+def compare(names: str, dimension: str = "", ctx: Context | None = None) -> dict:
+    """把几个实体放在同一个维度上横向对照。
+
+    names 用逗号隔开（「许白,沈予,王砚」），dimension 用原谓词收窄（「职级」「部门」）。
+    要评估「这个人怎么样」时用它——同职级横着摆，才有参照。
+    """
+    role, dft = _role_of(ctx)
+    if not _allowed(role, "compare"):
+        return _denied("compare", role)
+    out = T.tool_compare(names, dimension, role)
+    out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
+    return out
+
+
+@mcp.tool()
+def verify(claim: str, metric: str, where: str = "", doc: str = "",
+           op: str = "count", ctx: Context | None = None) -> dict:
+    """只读地验一个数：拿去表里按列重算一遍，跟这个说法比。
+
+    claim 是要验的说法原样（「90 人」「283 万」）；metric 是按哪一列算；
+    where 写「列=值」收窄；op 是 count/sum/avg/min/max。
+    返回 ok=true/false 和两边的数——对不上通常是口径不一样，不是谁在骗你。
+    """
+    role, dft = _role_of(ctx)
+    if not _allowed(role, "verify"):
+        return _denied("verify", role)
+    out = T.tool_verify(claim, role, metric=metric, where=where,
+                        doc=(doc or None), op=op)
+    out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
+    return out
+
+
+@mcp.tool()
+def assess(name: str, ctx: Context | None = None) -> dict:
+    """把一个人或一家客户「能算的维度」一次算完：签单、客户、跟进、风险、档案。
+
+    问「某人最近表现如何」「这家客户怎么样」先调它。它给的是数，不是判断——
+    签单份数/金额合计/时间跨度、名下客户数与状态分布、跟进条数与最近一次、
+    风险行数与等级分布。profile 只列一跳事实（说得出「18 份合同」，
+    说不出「合计 1205 万、最近一单在 12 月」），那些数要跨表聚合才出得来。
+    好坏还得拿 compare 摆同职级参照。
+    """
+    role, dft = _role_of(ctx)
+    if not _allowed(role, "assess"):
+        return _denied("assess", role)
+    out = T.tool_assess(name, role)
+    out["role"], out["note"] = role, out["note"] + _prefix(role, dft)
+    return out
+
+
+@mcp.tool()
+def find_rows(contains: str, doc: str = "", limit: int = 20,
+              ctx: Context | None = None) -> dict:
+    """把正文里含 contains 的行/片段**一条不少**地捞出来（检索只回 k 条，这个不截）。
+
+    问「一共有哪些」「所有涉及 X 的都列出来」时用它——比如「部署 SOP 对齐」有四个 PR，
+    search_docs 一次只回几条，这个会把命中的全列出来。
+    doc 可以限定在某一份文档里；不填就是所有你可见的文档。
+    返回 rows 数组，每条带文档名、行号、出处（文件名#row=N）和原文。
+    """
+    role, dft = _role_of(ctx)
+    if not _allowed(role, "find_rows"):
+        return _denied("find_rows", role)
+    out = T.tool_rows(contains, role, doc=(doc or None), limit=limit)
+    out["role"] = role
+    out["note"] = (out.get("note") or "") + _prefix(role, dft)
+    return out
+
+
+@mcp.tool()
+def aggregate(metric: str, op: str = "sum", where: str = "", group_by: str = "",
+              doc: str = "", ctx: Context | None = None) -> dict:
+    """按表里的列算：合计/平均/最大最小/计数。算的是整张表的行，不是图上单条事实。
+
+    metric 写列名的一部分就行（「毛利」能对上「毛利(万元)」），单位从列名里带回来。
+    where 写「列=值」，多个用空格隔开（「产品线=KnowHub」）；group_by 给列名就分组算。
+    例：{{"metric": "毛利", "group_by": "产品线"}}、{{"metric": "合同金额", "where": "客户名称=天工机床"}}。
+    返回 值/单位/条数/来源（前几条出处）。没有可算的行时 error 会说明为什么。
+    """
+    role, dft = _role_of(ctx)
+    if not _allowed(role, "aggregate"):
+        return _denied("aggregate", role)
+    out = T.tool_agg(metric, role, op=op, where=where, group_by=group_by,
+                     doc=(doc or None))
+    out["role"] = role
+    out["note"] = (out.get("note") or "") + _prefix(role, dft)
     return out
 
 

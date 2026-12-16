@@ -67,5 +67,17 @@
         "low": []
       }
     ]
+  },
+  {
+    "file": "合同签署页_新客户_CT-2026-022.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "source": "ocr",
+        "chars": 384,
+        "mean_conf": 0.975,
+        "low": []
+      }
+    ]
   }
 ]
