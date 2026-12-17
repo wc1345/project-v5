@@ -1,0 +1,91 @@
+/**
+ * AgentResult.blocks → OpenUI Lang 的确定性 composer。
+ *
+ * 只做“事实到组件”的映射，不调用模型、不生成新数字。
+ * 输入：AgentResult（见 docs/体验层接口契约.md）
+ * 输出：OpenUI Lang 文本，可整段喂 Renderer，也可按行分片流式发送。
+ */
+
+function isIdent(key) {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)
+}
+
+function keyOf(key) {
+  return isIdent(key) ? key : JSON.stringify(key)
+}
+
+function str(value) {
+  return JSON.stringify(String(value ?? ''))
+}
+
+export function literal(value) {
+  if (value === null || value === undefined) return 'null'
+  if (typeof value === 'string') return str(value)
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'null'
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => literal(item)).join(', ')}]`
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([, val]) => val !== undefined)
+      .map(([key, val]) => `${keyOf(key)}: ${literal(val)}`)
+    return `{${entries.join(', ')}}`
+  }
+  return 'null'
+}
+
+function refsArg(refs) {
+  return Array.isArray(refs) && refs.length ? `, ${literal(refs)}` : ''
+}
+
+export function blockToOpenUI(block) {
+  if (!block || typeof block !== 'object') return null
+  switch (block.type) {
+    case 'headline':
+      return `Headline(${str(block.text)})`
+    case 'metrics':
+      return `Metrics(${literal(block.items || [])})`
+    case 'paragraph':
+      return `Paragraph(${str(block.text)}${refsArg(block.refs)})`
+    case 'chart':
+      return `ChartBlock(${literal(block.spec || {})})`
+    case 'table':
+      return `TableBlock(${literal(block.spec || {})})`
+    case 'caveat':
+      return `Caveat(${str(block.text)}, ${str(block.title || '')}${refsArg(block.refs)})`
+    case 'clarify':
+      return `Clarify(${str(block.question)}, ${literal(block.options || [])})`
+    case 'chips':
+      return `Chips(${literal(block.items || [])}${refsArg(block.refs)})`
+    default:
+      return null
+  }
+}
+
+export function composeOpenUI(result) {
+  const blocks = Array.isArray(result?.blocks) ? result.blocks : []
+  const parts = []
+  for (const block of blocks) {
+    const expr = blockToOpenUI(block)
+    if (!expr) continue
+    parts.push({ id: `b${parts.length + 1}`, expr })
+  }
+
+  const lines = [`root = AnswerLayout([${parts.map((part) => part.id).join(', ')}])`]
+  for (const part of parts) lines.push(`${part.id} = ${part.expr}`)
+  return lines.join('\n')
+}
+
+/**
+ * 把 OpenUI Lang 按“root 一行 + 每个块一行”切成适合 SSE 的片段。
+ * 不切字符串内部，保证每个片段都是完整语句（最后一段带 done 标记由调用方控制）。
+ */
+export function splitOpenUIForStream(lang) {
+  if (!lang) return []
+  const lines = lang.split('\n')
+  return lines.map((line, index) => ({
+    delta: line + (index < lines.length - 1 ? '\n' : ''),
+    line: index,
+  }))
+}

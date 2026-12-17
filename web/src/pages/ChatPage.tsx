@@ -1,0 +1,677 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowUpRight } from 'lucide-react'
+import { useAuth } from '../auth/AuthContext'
+import { streamAgent, askOnce, ApiError } from '../api/client'
+import type { AgentResult, Role } from '../api/types'
+import { TopBar } from '../components/TopBar'
+import { Composer } from '../components/Composer'
+import { AnswerView } from '../components/AnswerView'
+import { SessionSidebar } from '../components/SessionSidebar'
+import { Workbench, type WorkbenchTab } from '../components/Workbench'
+import { OpenUIAnswer } from '../openui/OpenUIAnswer'
+import { composeOpenUI } from '../../shared/compose-openui.mjs'
+import type { ChartFilter } from '../lib/chart'
+import {
+  createMessageId,
+  createSession,
+  deriveTitle,
+  loadChatStore,
+  saveChatStore,
+  type ChatMessage,
+  type ChatStore,
+} from '../lib/sessions'
+
+const SUGGESTIONS: Record<Role, string[]> = {
+  boss: [
+    '张北掉卡事故的根因是什么？',
+    '合同 HT-0001 的金额和服务范围',
+    '字节跳动有哪些合同？',
+    '最近有哪些故障复盘？',
+  ],
+  sales: [
+    '字节跳动有哪些合同？',
+    '合同 HT-0004 的服务范围',
+    '字节跳动的合作状态是什么？',
+    'SOP-CS-004 客户成功流程有哪些要求？',
+  ],
+  rd: [
+    '张北掉卡事故的根因是什么？',
+    'HF-054 的故障根因是什么？',
+    'SOP-DEL-006 发布与回滚规范',
+    '合同 HT-0001 的服务范围',
+  ],
+  admin: [
+    '孟霖的职级是什么？',
+    '员工孟霖的部门是什么？',
+    'SOP-HR-010 组织编制与招聘的要求',
+    '薪酬制度有哪些要求？',
+  ],
+}
+
+function hasVisual(result: AgentResult): boolean {
+  return Boolean(result.graph) ||
+    result.blocks.some((block) => block.type === 'chart' || block.type === 'table')
+}
+
+function pickTab(result: AgentResult): WorkbenchTab {
+  if (result.blocks.some((block) => block.type === 'chart' || block.type === 'table')) return 'data'
+  if (result.graph) return 'graph'
+  return 'sources'
+}
+
+export function ChatPage() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const username = user?.username || 'guest'
+
+  const [store, setStore] = useState<ChatStore>(() => loadChatStore(username))
+  const { sessions, activeSessionId } = store
+  const activeSession = sessions.find((session) => session.id === activeSessionId) ?? sessions[0]
+  const messages = activeSession?.messages ?? []
+
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [railOpen, setRailOpen] = useState(false)
+  const [railTab, setRailTab] = useState<WorkbenchTab>('data')
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1121px)').matches,
+  )
+  const [activeCitationId, setActiveCitationId] = useState<string | undefined>()
+  const [filter, setFilter] = useState<ChartFilter | null>(null)
+  const [railWidth, setRailWidth] = useState(() => {
+    const saved = Number(localStorage.getItem('v5_ui_rail_width'))
+    return Number.isFinite(saved) && saved >= 32 && saved <= 72 ? saved : 42
+  })
+
+  const dragRef = useRef(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const endRef = useRef<HTMLDivElement>(null)
+  const activeAnswerId = activeSession?.activeAnswerId ?? null
+
+  const activeMessage = useMemo(() => {
+    if (activeAnswerId) {
+      const selected = messages.find(
+        (message) => message.id === activeAnswerId && message.role === 'assistant',
+      )
+      if (selected && selected.role === 'assistant' && selected.result) return selected
+    }
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index]
+      if (message.role === 'assistant' && message.result) return message
+    }
+    return null
+  }, [messages, activeAnswerId])
+
+  const activeResult = activeMessage?.result ?? null
+  const effectiveActiveId = activeMessage?.id ?? null
+
+  const scrollToAnswerStart = (messageId: string) => {
+    window.setTimeout(() => {
+      const el = document.querySelector(`[data-message-id="${messageId}"]`)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 90)
+  }
+
+  useEffect(() => {
+    saveChatStore(username, store)
+  }, [store, username])
+
+  useEffect(() => {
+    const last = messages[messages.length - 1]
+    if (last && last.role === 'assistant' && last.uiExpected && !last.uiFailed) return
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages])
+
+  useEffect(() => {
+    if (!messages.length) return
+    const last = [...messages].reverse().find(
+      (message) => message.role === 'assistant' && message.result,
+    )
+    if (last && last.role === 'assistant') scrollToAnswerStart(last.id)
+    // 切换会话/恢复会话时定位到最近答案开头
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSessionId])
+
+  useEffect(() => {
+    const move = (event: PointerEvent) => {
+      if (!dragRef.current) return
+      const pct = ((window.innerWidth - event.clientX) / window.innerWidth) * 100
+      setRailWidth(Math.min(72, Math.max(32, Math.round(pct))))
+    }
+    const up = () => {
+      if (!dragRef.current) return
+      dragRef.current = false
+      document.body.classList.remove('is-resizing')
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('v5_ui_rail_width', String(railWidth))
+  }, [railWidth])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (railOpen) setRailOpen(false)
+      else if (sidebarOpen) setSidebarOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [railOpen, sidebarOpen])
+
+  const updateSessionMessages = (
+    sessionId: string,
+    updater: (messages: ChatMessage[]) => ChatMessage[],
+  ) => {
+    setStore((prev) => ({
+      ...prev,
+      sessions: prev.sessions.map((session) => {
+        if (session.id !== sessionId) return session
+        const nextMessages = updater(session.messages)
+        return {
+          ...session,
+          messages: nextMessages,
+          title: deriveTitle(nextMessages),
+          updatedAt: Date.now(),
+        }
+      }),
+    }))
+  }
+
+  const updateAssistant = (
+    sessionId: string,
+    messageId: string,
+    patch: Partial<Extract<ChatMessage, { role: 'assistant' }>>,
+  ) => {
+    updateSessionMessages(sessionId, (list) =>
+      list.map((message) =>
+        message.id === messageId && message.role === 'assistant'
+          ? { ...message, ...patch }
+          : message,
+      ),
+    )
+  }
+
+  const setSessionActiveAnswer = (sessionId: string, answerId: string | null) => {
+    setStore((prev) => ({
+      ...prev,
+      sessions: prev.sessions.map((session) =>
+        session.id === sessionId ? { ...session, activeAnswerId: answerId } : session,
+      ),
+    }))
+  }
+
+  const focusInput = () => {
+    window.setTimeout(() => document.getElementById('v5-input')?.focus(), 0)
+  }
+
+  const send = async (raw: string) => {
+    const question = raw.trim()
+    if (!question || busy) return
+    const sessionId = activeSessionId
+    if (!sessionId) return
+    if (window.matchMedia('(max-width: 1120px)').matches) {
+      setRailOpen(false)
+      setSidebarOpen(false)
+    }
+
+    const userId = createMessageId('u')
+    const assistantId = createMessageId('a')
+    const userMessage: ChatMessage = { id: userId, role: 'user', text: question }
+    const assistantMessage: ChatMessage = {
+      id: assistantId,
+      role: 'assistant',
+      question,
+      pending: true,
+      status: '正在理解问题',
+    }
+
+    updateSessionMessages(sessionId, (list) => [...list, userMessage, assistantMessage])
+    setInput('')
+    setBusy(true)
+    setActiveCitationId(undefined)
+    setFilter(null)
+
+    const finish = (result: AgentResult, uiExpected = false) => {
+      updateAssistant(sessionId, assistantId, {
+        pending: false,
+        result,
+        status: undefined,
+        statusDetail: undefined,
+        uiExpected,
+        ui: uiExpected ? '' : undefined,
+        uiStreaming: uiExpected,
+        uiFailed: false,
+      })
+      setSessionActiveAnswer(sessionId, assistantId)
+      setRailTab(pickTab(result))
+      setRailOpen(hasVisual(result) && window.matchMedia('(min-width: 1121px)').matches)
+      scrollToAnswerStart(assistantId)
+    }
+
+    let finalResult: AgentResult | null = null
+    const streamError = { message: '' }
+    let uiBuffer = ''
+    let uiExpected = false
+    let uiDone = false
+    let localUi: string | null = null
+    try {
+      const result = await streamAgent(
+        question,
+        {
+          onStatus: (label, detail) => {
+            updateAssistant(sessionId, assistantId, { status: label, statusDetail: detail })
+          },
+          onResult: (result, meta) => {
+            finalResult = result
+            if (meta?.ui === false) {
+              uiExpected = false
+              finish(result, false)
+            } else if (meta?.ui === true) {
+              uiExpected = true
+              finish(result, true)
+            } else {
+              // 服务端只给结构化结果、没有 ui 事件时，体验层本地做确定性编排
+              uiExpected = true
+              uiDone = true
+              localUi = composeOpenUI(result)
+              uiBuffer = localUi
+              finish(result, true)
+              updateAssistant(sessionId, assistantId, {
+                ui: localUi,
+                uiStreaming: false,
+                uiFailed: false,
+              })
+            }
+          },
+          onUiChunk: (delta) => {
+            uiBuffer += delta
+            updateAssistant(sessionId, assistantId, {
+              ui: uiBuffer,
+              uiStreaming: true,
+              uiFailed: false,
+            })
+          },
+          onUiDone: () => {
+            uiDone = true
+            updateAssistant(sessionId, assistantId, { uiStreaming: false })
+          },
+          onError: (err) => {
+            streamError.message = err.message
+          },
+        },
+        undefined,
+        sessionId,
+      )
+      if (!finalResult) {
+        finalResult = result
+        finish(result, false)
+      }
+      if (uiExpected) {
+        if (!uiBuffer) {
+          updateAssistant(sessionId, assistantId, {
+            uiExpected: false,
+            uiStreaming: false,
+            uiFailed: true,
+          })
+        } else if (localUi === null && (!uiDone || streamError.message)) {
+          updateAssistant(sessionId, assistantId, {
+            uiStreaming: false,
+            uiFailed: true,
+          })
+        }
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        navigate('/login')
+        return
+      }
+      // SSE 不可用时回退一次性接口
+      try {
+        const fallback = await askOnce(question, sessionId)
+        finalResult = fallback
+        finish(fallback, false)
+      } catch (fallbackErr) {
+        const message =
+          streamError.message ||
+          (fallbackErr instanceof Error ? fallbackErr.message : '查询失败')
+        updateAssistant(sessionId, assistantId, {
+          pending: false,
+          error: message,
+          status: undefined,
+          statusDetail: undefined,
+          uiStreaming: false,
+          uiFailed: true,
+        })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openCitation = (id: string) => {
+    setActiveCitationId(id)
+    setRailTab('sources')
+    setRailOpen(true)
+  }
+
+  const openCitationFrom = (messageId: string, citationId: string) => {
+    if (messageId !== effectiveActiveId) setFilter(null)
+    setSessionActiveAnswer(activeSessionId, messageId)
+    openCitation(citationId)
+  }
+
+  const openWorkbenchFor = (messageId: string) => {
+    const message = messages.find((item) => item.id === messageId)
+    if (!message || message.role !== 'assistant' || !message.result) return
+    if (messageId !== effectiveActiveId) setFilter(null)
+    setSessionActiveAnswer(activeSessionId, messageId)
+    setRailOpen(true)
+    setRailTab(pickTab(message.result))
+  }
+
+  const handleFilterChange = (messageId: string, next: ChartFilter | null) => {
+    if (!messageId) return
+    setSessionActiveAnswer(activeSessionId, messageId)
+    setFilter(next)
+    if (next && window.matchMedia('(min-width: 1121px)').matches) {
+      setRailOpen(true)
+      setRailTab('data')
+    }
+  }
+
+  const selectSession = (id: string) => {
+    if (busy) return
+    setStore((prev) => ({ ...prev, activeSessionId: id }))
+    setFilter(null)
+    setActiveCitationId(undefined)
+    setRailOpen(false)
+    if (window.matchMedia('(max-width: 1120px)').matches) setSidebarOpen(false)
+  }
+
+  const newSession = () => {
+    if (busy) return
+    if (activeSession && activeSession.messages.length === 0) {
+      if (window.matchMedia('(max-width: 1120px)').matches) setSidebarOpen(false)
+      focusInput()
+      return
+    }
+    const next = createSession()
+    setStore((prev) => ({
+      sessions: [...prev.sessions, next],
+      activeSessionId: next.id,
+    }))
+    setFilter(null)
+    setActiveCitationId(undefined)
+    setRailOpen(false)
+    if (window.matchMedia('(max-width: 1120px)').matches) setSidebarOpen(false)
+    focusInput()
+  }
+
+  const deleteSession = (id: string) => {
+    if (busy) return
+    if (!window.confirm('删除这个对话？此操作不可撤销。')) return
+    setStore((prev) => {
+      const remaining = prev.sessions.filter((session) => session.id !== id)
+      const nextSessions = remaining.length ? remaining : [createSession()]
+      if (prev.activeSessionId !== id) {
+        return { ...prev, sessions: nextSessions }
+      }
+      const next = [...nextSessions].sort((a, b) => b.updatedAt - a.updatedAt)[0]
+      return { sessions: nextSessions, activeSessionId: next.id }
+    })
+    if (id === activeSessionId) {
+      setFilter(null)
+      setActiveCitationId(undefined)
+      setRailOpen(false)
+    }
+  }
+
+  const clearHistory = () => {
+    if (busy) return
+    if (!window.confirm('清空全部对话历史？此操作不可撤销。')) return
+    const next = createSession()
+    setStore({ sessions: [next], activeSessionId: next.id })
+    setFilter(null)
+    setActiveCitationId(undefined)
+    setRailOpen(false)
+    focusInput()
+  }
+
+  const openFullGraph = () => {
+    const focus = activeResult?.graph?.center.label || activeResult?.title || '字节跳动'
+    navigate(`/graph?focus=${encodeURIComponent(focus)}&depth=2`)
+  }
+
+  if (!user) return null
+
+  const isEmpty = messages.length === 0
+  const pending = [...messages].reverse().find(
+    (message): message is Extract<ChatMessage, { role: 'assistant' }> =>
+      message.role === 'assistant' && Boolean(message.pending),
+  )
+  const liveMessage = pending
+    ? pending.status || '正在处理'
+    : busy
+      ? '正在处理'
+      : activeResult
+        ? '回答已更新'
+        : ''
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#v5-main">
+        跳到主要内容
+      </a>
+      <TopBar
+        user={user}
+        railOpen={railOpen}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        onToggleRail={() => setRailOpen((open) => !open)}
+        onLogout={async () => {
+          await logout()
+          navigate('/login', { replace: true })
+        }}
+      />
+
+      <div className="shell-body">
+        {sidebarOpen && (
+          <SessionSidebar
+            sessions={sessions}
+            activeSessionId={activeSessionId}
+            busy={busy}
+            onSelect={selectSession}
+            onNew={newSession}
+            onDelete={deleteSession}
+            onClear={clearHistory}
+            onClose={() => setSidebarOpen(false)}
+          />
+        )}
+
+        <main
+          className="workspace"
+          id="v5-main"
+          tabIndex={-1}
+          aria-busy={busy}
+          style={{ ['--rail-width' as string]: `${railWidth}%` }}
+        >
+          <section className="conversation" aria-label="对话">
+            <div className="conversation-scroll" ref={scrollRef}>
+              {isEmpty ? (
+                <div className="idle">
+                  <div className="idle-inner">
+                    <span className="eyebrow">ASK ANYTHING</span>
+                    <h1>今天想从数据里知道什么？</h1>
+                    <p>
+                      我会把取数、证据和可视化整理成一个回答；不确定的地方会直接说明。
+                    </p>
+                    <Composer
+                      id="v5-input"
+                      value={input}
+                      onChange={setInput}
+                      onSend={() => send(input)}
+                      busy={busy}
+                      variant="idle"
+                      placeholder="问一个关于公司数据的问题，例如：2026 Q3 各产品线营收"
+                    />
+                    <div className="suggestions">
+                      {SUGGESTIONS[user.role].map((question) => (
+                        <button
+                          type="button"
+                          className="suggestion-chip"
+                          key={question}
+                          onClick={() => send(question)}
+                        >
+                          {question}
+                          <ArrowUpRight size={13} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                    <div className="idle-foot">
+                      <span>只读查询</span>
+                      <span>·</span>
+                      <span>权限随角色</span>
+                      <span>·</span>
+                      <span>结果可回溯</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="message-list">
+                  {messages.map((message) =>
+                    message.role === 'user' ? (
+                      <div className="message user-message" key={message.id}>
+                        <div className="user-bubble">{message.text}</div>
+                      </div>
+                    ) : (
+                      <div
+                        className="message assistant-message"
+                        key={message.id}
+                        data-message-id={message.id}
+                      >
+                        {message.pending ? (
+                          <div className="answer answer-pending">
+                            <div className="thinking-line">
+                              <span className="thinking-dot" />
+                              <strong>{message.status || '正在处理'}</strong>
+                              {message.statusDetail && <small>{message.statusDetail}</small>}
+                            </div>
+                            <div className="skeleton skeleton-line" />
+                            <div className="skeleton skeleton-line short" />
+                            <div className="skeleton skeleton-card" />
+                          </div>
+                        ) : message.error ? (
+                          <div className="answer answer-error">
+                            <strong>查询失败</strong>
+                            <p>{message.error}</p>
+                            <button
+                              type="button"
+                              className="primary-ghost"
+                              onClick={() => send(message.question)}
+                            >
+                              重试
+                            </button>
+                          </div>
+                        ) : message.result ? (
+                          message.uiExpected && !message.uiFailed ? (
+                            <OpenUIAnswer
+                              result={message.result}
+                              ui={message.ui || ''}
+                              streaming={Boolean(message.uiStreaming)}
+                              onCitation={(id) => openCitationFrom(message.id, id)}
+                              onAsk={send}
+                              onOpenWorkbench={() => openWorkbenchFor(message.id)}
+                              filter={message.id === effectiveActiveId ? filter : null}
+                              onFilterChange={(next) => handleFilterChange(message.id, next)}
+                            />
+                          ) : (
+                            <AnswerView
+                              result={message.result}
+                              onCitation={(id) => openCitationFrom(message.id, id)}
+                              onAsk={send}
+                              onOpenWorkbench={() => openWorkbenchFor(message.id)}
+                              filter={message.id === effectiveActiveId ? filter : null}
+                              onFilterChange={(next) => handleFilterChange(message.id, next)}
+                            />
+                          )
+                        ) : null}
+                      </div>
+                    ),
+                  )}
+                  <div ref={endRef} />
+                </div>
+              )}
+            </div>
+
+            {!isEmpty && (
+              <div className="composer-dock">
+                <Composer
+                  id="v5-input"
+                  value={input}
+                  onChange={setInput}
+                  onSend={() => send(input)}
+                  busy={busy}
+                  placeholder="继续问，或换一个角度…"
+                />
+              </div>
+            )}
+          </section>
+
+          {railOpen && (
+            <>
+              <div
+                className="resize-handle"
+                role="separator"
+                aria-label="调整工作区宽度"
+                aria-orientation="vertical"
+                aria-valuemin={32}
+                aria-valuemax={72}
+                aria-valuenow={railWidth}
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                  event.preventDefault()
+                  setRailWidth((value) =>
+                    Math.min(72, Math.max(32, value + (event.key === 'ArrowLeft' ? 2 : -2))),
+                  )
+                }}
+                onPointerDown={(event) => {
+                  dragRef.current = true
+                  document.body.classList.add('is-resizing')
+                  event.preventDefault()
+                }}
+              >
+                <span />
+              </div>
+              <div className="workbench-shell">
+                <Workbench
+                  result={activeResult}
+                  tab={railTab}
+                  onTab={setRailTab}
+                  activeCitationId={activeCitationId}
+                  onCitation={openCitation}
+                  onClose={() => setRailOpen(false)}
+                  onOpenGraph={openFullGraph}
+                  filter={filter}
+                  onFilterChange={(next) => handleFilterChange(effectiveActiveId ?? '', next)}
+                />
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveMessage}
+      </div>
+    </div>
+  )
+}
