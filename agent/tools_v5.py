@@ -1,4 +1,4 @@
-"""V5 工具实现：describe / search_docs / ask_kg / ask。
+"""V5 工具实现：describe / search_docs / ask_kg / ask / find_rows / aggregate。
 
 工具返回形状尽量沿用 V4（hits / facts / note），但数据全部来自 V5 适配器。
 `ask` 当前只接四类核心指标；`find_rows`、`aggregate` 等通用表格工具后续再接。
@@ -25,13 +25,14 @@ def _doc_sample(role: str) -> dict[str, Any]:
     }
 
 
-def tool_describe(role: str) -> dict[str, Any]:
+def tool_describe(role: str, table: str = "") -> dict[str, Any]:
     graph = graph_v5.catalog(role)
     docs = _doc_sample(role)
-    table_catalog = tables_v5.catalog()
+    table_catalog = tables_v5.catalog(role)
+    table_columns = tables_v5.columns_info(role, table) if table else None
     metrics = metrics_v5.supported_for(role)
     vector_ready, vector_reason = docs_v5.vector_status()
-    return {
+    result = {
         "tool": "describe",
         "role": role,
         "classes": graph["classes"],
@@ -50,10 +51,14 @@ def tool_describe(role: str) -> dict[str, Any]:
             f"图里可见 {len(graph['classes'])} 类，另有 {graph['hidden_classes']} 类不在当前角色范围；"
             f"可见文档 {docs['visible_total']} 份、{docs['visible_chunks']} 块，"
             f"另有 {docs['hidden_total']} 份不可见。"
-            f"数据层 {table_catalog['base_table_count']} 张原始表；"
+            f"数据层 {table_catalog['base_table_count']} 张原始表，"
+            f"当前角色通用表格工具可用 {len(table_catalog['base_tables'])} 张；"
             f"当前指标 ask 支持：{'、'.join(metrics) or '无'}。"
         ),
     }
+    if table_columns is not None:
+        result["table_columns"] = table_columns
+    return result
 
 
 def _flat_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -121,6 +126,36 @@ def tool_ask(q: str, role: str) -> dict[str, Any]:
     result["tool"] = "ask"
     result["role"] = role
     return result
+
+
+def tool_find_rows(
+    role: str,
+    table: str,
+    where: dict[str, Any] | None = None,
+    columns: list[str] | None = None,
+    limit: int = 20,
+) -> dict[str, Any]:
+    return tables_v5.find_rows(role, table, where=where, columns=columns, limit=limit)
+
+
+def tool_aggregate(
+    role: str,
+    table: str,
+    column: str,
+    op: str,
+    where: dict[str, Any] | None = None,
+    group_by: list[str] | None = None,
+    limit: int = 20,
+) -> dict[str, Any]:
+    return tables_v5.aggregate(
+        role,
+        table,
+        column,
+        op,
+        where=where,
+        group_by=group_by,
+        limit=limit,
+    )
 
 
 def role_tools(role: str) -> list[str]:

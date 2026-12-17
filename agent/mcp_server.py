@@ -1,4 +1,4 @@
-"""V5 工具服务：V4 的 MCP 骨架，暴露 describe / search_docs / ask_kg / ask。
+"""V5 工具服务：V4 的 MCP 骨架，暴露 describe / search_docs / ask_kg / ask / find_rows / aggregate。
 
 身份走请求头 X-Role，工具参数里没有 role；API 服务端只允许把登录 token
 解析出的角色键放进这个头。没有 X-Role 时不默认成 boss。
@@ -9,6 +9,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote
 
 HERE = Path(__file__).resolve().parent
@@ -60,6 +61,7 @@ mcp = MCPServer(
         "V5 知识库工具：describe 看图/文档目录和可见边界；"
         "search_docs 检索 v5_chunks 原文；ask_kg 查某个 V5 图谱实体的事实和关系。"
         "ask 把指标统计问题交给 V5 语义层；当前支持四类核心指标，角色没有权限时会拒绝。"
+        "find_rows / aggregate 做单表只读明细和聚合，当前只对 boss 开放；不要传 SQL。"
         "可见范围由请求头 X-Role 对应的角色卡决定，工具参数里没有角色。"
         "返回空结果时先读 note：看不到/被权限挡和确实不存在不是一回事。"
     ),
@@ -67,16 +69,17 @@ mcp = MCPServer(
 
 
 @mcp.tool()
-def describe(ctx: Context | None = None) -> dict:
+def describe(table: str = "", ctx: Context | None = None) -> dict:
     """查看当前角色能看到的图谱类/关系和文档清单，以及数据层目录。
 
     这是现场查询的目录：图或文档有变化，它返回的就是新的。
     `docs_hidden` 告诉模型哪些文档存在但当前角色看不到，避免把“看不到”说成“没有”。
+    通用表格工具可用时，可传 table（例如 contract）获取该表字段；字段名大小写敏感。
     """
     role = _role_of(ctx)
     if not _allowed(role, "describe"):
         return _denied("describe", role)
-    out = T.tool_describe(role)
+    out = T.tool_describe(role, table=table or "")
     out["role"] = role
     return out
 
@@ -127,6 +130,58 @@ def ask(q: str, ctx: Context | None = None) -> dict:
     return T.tool_ask(q, role)
 
 
+@mcp.tool()
+def find_rows(
+    table: str,
+    where: dict[str, Any] | None = None,
+    columns: list[str] | None = None,
+    limit: int = 20,
+    ctx: Context | None = None,
+) -> dict:
+    """只读查询一张 V5 业务表的明细行（当前只对 boss 开放）。
+
+    table 用 describe 返回的表名；where 是 {"列名": 等值}，例如 {"status": "执行中"}；
+    columns 省略返回全部列；limit 自动限制在 1–50。返回 rows、table（可直接出表）、n 和来源。
+    仅单表等值筛选、不写 SQL、不跨表 JOIN。
+    """
+    role = _role_of(ctx)
+    if not _allowed(role, "find_rows"):
+        return _denied("find_rows", role)
+    return T.tool_find_rows(
+        role, table, where=where, columns=columns, limit=limit
+    )
+
+
+@mcp.tool()
+def aggregate(
+    table: str,
+    column: str,
+    op: str,
+    where: dict[str, Any] | None = None,
+    group_by: list[str] | None = None,
+    limit: int = 20,
+    ctx: Context | None = None,
+) -> dict:
+    """对一张 V5 业务表的单列做只读聚合（当前只对 boss 开放）。
+
+    op 只能是 count / sum / avg / min / max；where 是 {"列名": 等值}；
+    group_by 最多两个字段，结果按聚合值降序并自动限制 1–50 行。
+    返回 rows、table、可能的 chart、n 和来源。不写 SQL；比率、跨表指标请用 ask 或说明不支持。
+    """
+    role = _role_of(ctx)
+    if not _allowed(role, "aggregate"):
+        return _denied("aggregate", role)
+    return T.tool_aggregate(
+        role,
+        table,
+        column,
+        op,
+        where=where,
+        group_by=group_by,
+        limit=limit,
+    )
+
+
 def main() -> int:
     global DEFAULT_ROLE, ROLES
     ap = argparse.ArgumentParser()
@@ -140,7 +195,7 @@ def main() -> int:
         return 1
     DEFAULT_ROLE = args.role
     print(f"MCP 工具服务：http://{args.host}:{args.port}/mcp")
-    print("工具：describe / search_docs / ask_kg；身份用 X-Role 请求头；角色：" + "、".join(ROLES))
+    print("工具：describe / search_docs / ask_kg / ask / find_rows / aggregate；身份用 X-Role 请求头；角色：" + "、".join(ROLES))
     mcp.run(transport="streamable-http", host=args.host, port=args.port)
     return 0
 

@@ -1,6 +1,6 @@
-# V5 智能体层（第一阶段 + P2.1）
+# V5 智能体层（第一阶段 + P2.1 + P2.2a）
 
-沿用 V4 的角色卡 + MCP 工具 + 受控循环；第一阶段接文档和图谱问答，P2.1 增加四类核心指标问答。
+沿用 V4 的角色卡 + MCP 工具 + 受控循环；第一阶段接文档和图谱问答，P2.1 增加四类核心指标问答，P2.2a 先给 boss 打开单表通用查询。
 
 ## 进程
 
@@ -18,7 +18,7 @@ cd D:\企业本体智能体\project-v5
 agent/
   agent_v4.py       手写版循环（兜底）；V4 的 action/args、步数上限、答案形状
   lc_agent.py       LangChain 版循环（默认）
-  mcp_server.py     工具服务：describe / search_docs / ask_kg / ask
+  mcp_server.py     工具服务：describe / search_docs / ask_kg / ask / find_rows / aggregate
   mcp_client.py     同步 MCP 客户端 + collector
   roles_v5.json     角色卡：boss / sales / admin / rd
   tools_v5.py       工具适配层
@@ -29,7 +29,7 @@ retrieval/
   docs_v5.py        v5_chunks 混合检索（字面锚点 + 可选 bge-m3 向量 + RRF）
   graph_v5.py       Kuzu 实体、事实、子图、角色标签/字段过滤
   metrics_v5.py     P2.1 指标语义层（四类核心指标的安全参数化 SQL）
-  tables_v5.py      表格目录（find_rows/aggregate 第二阶段接）
+  tables_v5.py      表格目录 + 单表只读 find_rows / aggregate（当前只对 boss 开放）
 ```
 
 ## 角色与边界
@@ -53,7 +53,7 @@ V5_GRAPH_PATH=v5_export/kuzu/v5.kuzu
 V5_EMBED_MODEL_PATH=models/bge-m3
 ```
 
-当前本机使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。`lc_agent` 默认；LangChain/provider 出错时 `agent.server` 切回手写版。两套都只看到角色卡白名单里的工具（当前 boss/admin 含 `ask`，sales/rd 不含）。
+当前本机使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。`lc_agent` 默认；LangChain/provider 出错时 `agent.server` 切回手写版。两套都只看到角色卡白名单里的工具（boss 含 `ask` / `find_rows` / `aggregate`；admin 含 `ask`；sales/rd 不含）。
 
 向量召回用 `BAAI/bge-m3`：把模型放到 `models/bge-m3`（默认从 ModelScope/HuggingFace 获取，目录已 gitignore）；本机已放。目录缺失时 `search_docs` 自动退回字面锚点/关键词检索，`/api/health` 的 `vector_ready` 会显示 `false` 和原因。
 
@@ -65,11 +65,12 @@ V5_EMBED_MODEL_PATH=models/bge-m3
 .venv\Scripts\python.exe -m unittest discover -s agent/tests -v
 ```
 
-测试覆盖四角色映射、文档/图谱权限、字段脱敏、答案投影和引用核验，以及 P2.1 指标意图、角色门禁、表格/图表投影与重复 ask 去重；不需要启动 LLM。
+测试覆盖四角色映射、文档/图谱权限、字段脱敏、答案投影和引用核验，以及 P2.1 指标意图、角色门禁、表格/图表投影与重复 ask 去重，P2.2a 通用表格角色门禁和投影；不需要启动 LLM。
 
 ## 当前限制
 
 - `ask` 目前只支持四类指标（分产品线营收、Top 客户、在职人数、合同状态）；boss 可用全部，admin 只可用在职人数，sales/rd 无指标工具；
-- `find_rows` / `aggregate` / `verify` / `profile` / `compare` / `assess` 尚未接入；
+- `find_rows` / `aggregate` 当前只对 boss 开放，仅单表等值筛选、单列 count/sum/avg/min/max 和最多两字段分组；不写 SQL、不跨表、不算比率；
+- `verify` / `profile` / `compare` / `assess` 尚未接入；
 - 还没有个人账号；目前是角色账号；
 - SSE 不推模型思考内容，只推固定中文状态、最终 `AgentResult` 和 `done`；不推 `ui` 分片，由体验层本地 composer 渲染 OpenUI。

@@ -75,6 +75,28 @@ class ToolClient:
                 parsed = json.loads(raw)
             except Exception:
                 parsed = {"_raw": raw}
+            is_error = bool(
+                getattr(result, "isError", False)
+                or getattr(result, "is_error", False)
+            )
+            if is_error:
+                if not isinstance(parsed, dict):
+                    parsed = {"_raw": raw}
+                if not parsed.get("error"):
+                    parsed = {
+                        "error": "tool_error",
+                        "note": (raw or "工具调用失败")[:1000],
+                    }
+                if self.collector is not None:
+                    self.collector.record(
+                        name,
+                        clean_args,
+                        parsed,
+                        round((time.perf_counter() - started) * 1000),
+                        False,
+                        str(parsed.get("error") or "tool_error"),
+                    )
+                return parsed
             if self.collector is not None:
                 self.collector.record(
                     name,

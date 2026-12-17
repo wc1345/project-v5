@@ -159,7 +159,7 @@ class _CitationBuilder:
         self._full_text[cid] = quote
         return cid
 
-    def add_metric(self, result: dict[str, Any]) -> str:
+    def add_metric(self, result: dict[str, Any], kind: str = "metric") -> str:
         cid = f"c{len(self.items) + 1}"
         title = _text((result.get("table") or {}).get("title") or result.get("metric"))
         source = _text(result.get("source") or "PG v5")
@@ -170,7 +170,7 @@ class _CitationBuilder:
                 "title": title or "指标查询",
                 "source": source,
                 "snippet": snippet[:260],
-                "kind": "metric",
+                "kind": kind,
             }
         )
         self._full_text[cid] = snippet
@@ -236,7 +236,7 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
     builder = _CitationBuilder()
     graph: dict[str, Any] | None = None
     metric_visuals: list[tuple[str, dict[str, Any]]] = []
-    seen_metrics: set[tuple[str, str, str]] = set()
+    seen_metrics: set[tuple[str, str, str, str]] = set()
 
     for call in collector.calls:
         result = call.result
@@ -253,14 +253,34 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
             if not result.get("error") and (
                 result.get("rows") or result.get("table") or result.get("chart")
             ):
+                table_spec = result.get("table")
                 metric_key = (
+                    call.name,
                     _text(result.get("intent")),
-                    _text((result.get("table") or {}).get("title") or result.get("metric")),
+                    _text((table_spec or {}).get("title") if isinstance(table_spec, dict) else ""),
                     _text(result.get("source")),
                 )
                 if metric_key not in seen_metrics:
                     seen_metrics.add(metric_key)
                     cid = builder.add_metric(result)
+                    metric_visuals.append((cid, result))
+        elif call.name in ("find_rows", "aggregate"):
+            if not result.get("error") and (
+                result.get("rows") or result.get("table") or result.get("chart")
+            ):
+                table_spec = result.get("table")
+                args_key = json.dumps(
+                    call.args, ensure_ascii=False, sort_keys=True, default=str
+                )
+                metric_key = (
+                    call.name,
+                    args_key,
+                    _text((table_spec or {}).get("title") if isinstance(table_spec, dict) else ""),
+                    _text(result.get("source")),
+                )
+                if metric_key not in seen_metrics:
+                    seen_metrics.add(metric_key)
+                    cid = builder.add_metric(result, kind="table")
                     metric_visuals.append((cid, result))
 
     evidence_items = _norm_evidence(answer.get("依据"))

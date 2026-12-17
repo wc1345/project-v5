@@ -17,7 +17,7 @@ import requests
 from .collector import EvidenceCollector
 from .config import LLM_API_KEY, LLM_BASE, LLM_MODEL, require_llm
 from .mcp_client import DEFAULT_URL, ToolClient
-from retrieval import graph_v5, metrics_v5
+from retrieval import graph_v5, metrics_v5, tables_v5
 from retrieval.policy import load_roles
 
 MAX_STEPS = 4
@@ -66,10 +66,13 @@ def _catalog_text(cat: dict[str, Any]) -> str:
 
 def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
     seen, hidden = _seen_text(cat)
-    ask_enabled = "ask" in (cfg.get("tools") or [])
+    tools_all = cfg.get("tools") or []
+    ask_enabled = "ask" in tools_all
+    generic_enabled = "find_rows" in tools_all or "aggregate" in tools_all
     supported_metrics = "、".join(metrics_v5.supported_for(role)) or "无"
+    desc_extra = "传 table 可看该表字段。" if generic_enabled else ""
     tool_lines = [
-        "1. `describe`: 看当前角色能看到的类、关系和文档边界；不确定先调它。",
+        f"1. `describe`: 看当前角色能看到的类、关系和文档边界；不确定先调它。{desc_extra}",
         '2. `search_docs`: `{"q": "检索词", "k": 4}`。找原文片段，每条带文档名和 chunk。',
         "   编号（HT-0001、EMP-0001、HF-054）直接写进 q 命中率最高。",
         '3. `ask_kg`: `{"name": "实体名或编号", "what": "收窄词（可空）", "reverse": false}`。',
@@ -78,7 +81,7 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
     ]
     if ask_enabled:
         tool_lines.append(
-            '4. `ask`: `{"q": "整个问题"}`。把指标统计/排名/分布问题交给 V5 语义层；'
+            f"{len(tool_lines) + 1}. `ask`: `{{\"q\": \"整个问题\"}}`。把指标统计/排名/分布问题交给 V5 语义层；"
             f"当前角色可用：{supported_metrics}。"
             "返回 rows / table / chart / source / note；它不查文档原文，也不查单实体属性。"
         )
@@ -88,12 +91,38 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
             "   返回 unsupported/denied 时照实说明这个指标或角色权限不可用，不自己写 SQL，\n"
             "   也不要把检索到的几行当成全量统计。"
         )
+    elif generic_enabled:
+        tool_rule = (
+            "7. **当前只有单表通用表格工具。** 需要明细或分组统计时用 find_rows/aggregate；\n"
+            "   先 describe(table=表名) 看字段，不能写 SQL、不能跨表，也不要把检索行当全量。"
+        )
     else:
         tool_rule = (
             "7. **当前没有表格聚合工具。** 如果问题需要按条件求和/去重计数/分组统计，\n"
             "   而 describe 和 ask_kg 只给类总数或单实体事实，不要拿检索到的几行当全量，\n"
             "   说明需要表格/指标工具（当前角色不可用）或缺什么。只能用工具实际给出的数字。"
         )
+    if "find_rows" in tools_all:
+        tool_lines.append(
+            f"{len(tool_lines) + 1}. `find_rows`: `{{\"table\": \"表名\", \"where\": {{\"列\": \"值\"}}, \"columns\": [\"列\"], \"limit\": 20}}`。\n"
+            "   单表只读明细；where 只接受等值条件；用 describe(table=...) 先看字段。"
+        )
+    if "aggregate" in tools_all:
+        tool_lines.append(
+            f"{len(tool_lines) + 1}. `aggregate`: `{{\"table\": \"表名\", \"column\": \"列\", \"op\": \"sum|avg|min|max|count\", \"where\": {{}}, \"group_by\": [\"列\"], \"limit\": 20}}`。\n"
+            "   单列聚合/分组；不写 SQL、不做跨表连接、不算毛利率/占比/逾期率等比率。"
+        )
+    if generic_enabled:
+        table_names = "、".join(tables_v5.allowed_tables(role)) or "无"
+        table_rule = (
+            "12. **通用表格工具只做单表列级查询。** 可查表（先 describe(table=表名) 看字段）：\n"
+            f"    {table_names}\n"
+            "    find_rows 查明细；aggregate 对单列做 count/sum/avg/min/max，"
+            "where 只支持等值条件，group_by 最多两个字段。\n"
+            "    不写 SQL、不做跨表连接；比率/占比/跨表指标用 ask，ask 不支持就说明缺什么。"
+        )
+    else:
+        table_rule = ""
     tools_text = "\n".join(tool_lines)
     return f"""你是{cfg.get('title') or role}。
 
@@ -130,6 +159,7 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
     字段名或 rel_ 关系名（如 total_amount、rel_contract_customer、search_docs）；
     需要说字段时用中文业务名称。依据可以引用原文，但不要把工具名当结论。
 11. 需要合计/汇总时直接用工具返回的 `total` 或“合计”行，不要自己心算已经四舍五入的明细。
+{table_rule}
 
 **怎么作答：** 分四段，一段一行，不铺垫。
 - 结论：一行写完事实，60 字以内，关键对象和数字要写进去。
@@ -209,6 +239,15 @@ def _fmt_describe(result: dict[str, Any]) -> str:
     hidden = result.get("docs_hidden") or []
     if hidden:
         lines.append(f"看不到的文档：{'、'.join(hidden)}")
+    table_columns = result.get("table_columns") or {}
+    if table_columns.get("columns"):
+        columns = "、".join(
+            f"{item.get('name')}（{item.get('type')}）"
+            for item in table_columns["columns"]
+        )
+        lines.append(f"表 {table_columns.get('table')} 字段：{columns}")
+    elif table_columns.get("error"):
+        lines.append(f"表字段：{table_columns.get('note')}")
     lines.append(result.get("note", ""))
     return "\n".join(x for x in lines if x)
 
@@ -216,7 +255,7 @@ def _fmt_describe(result: dict[str, Any]) -> str:
 def _fmt_ask(result: dict[str, Any]) -> str:
     note = result.get("note", "")
     if result.get("error"):
-        return f"（ask 无法回答：{note}）"
+        return f"（工具无法回答：{note}）"
     rows = result.get("rows") or []
     lines = [note]
     for row in rows[:20]:
@@ -236,8 +275,8 @@ def prefetch(
 ) -> str:
     """查询前的系统预检索。
 
-    V4 的 LC 版原来在 ask 落空时自动补 search_docs。V5 第一阶段没有 ask，
-    这里对原问题做一次原文预检索；问题里带显式编号时再预查一次实体。
+    V4 的 LC 版原来在 ask 落空时自动补 search_docs。V5 这里对原问题做一次
+    原文预检索；命中四类核心指标时预查 ask；带显式编号/实体名时再预查图谱。
     预检索不是替 agent 作答，模型仍可继续调工具；它输出答案时模型看到的
     工具证据和答案适配器引用的是同一批真实结果。
     """
@@ -446,6 +485,9 @@ def ask(
                     {"q": str(args.get("q") or question)},
                 )
                 rendered = _fmt_ask(result)
+            elif action in ("find_rows", "aggregate"):
+                result = client.call(action, args)
+                rendered = _fmt_ask(result)
             elif action == "ask_kg":
                 result = client.call(
                     "ask_kg",
@@ -457,7 +499,10 @@ def ask(
                 )
                 rendered = _fmt_kg(result)
             elif action == "describe":
-                result = client.call("describe", {})
+                result = client.call(
+                    "describe",
+                    {"table": str(args.get("table") or "")} if args.get("table") else {},
+                )
                 rendered = _fmt_describe(result)
             else:
                 rendered = (

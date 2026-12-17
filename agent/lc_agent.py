@@ -62,6 +62,34 @@ class _MCPToolbox:
             self._cli = None
 
 
+def _schema_type(spec: dict[str, Any]) -> Any:
+    if not isinstance(spec, dict):
+        return Any
+    if "anyOf" in spec:
+        variants = [
+            _schema_type(option)
+            for option in spec.get("anyOf") or []
+            if option.get("type") != "null"
+        ]
+        variants = [variant for variant in variants if variant is not None]
+        if not variants:
+            return Any
+        first = variants[0]
+        return first if all(variant == first for variant in variants) else Any
+    kind = spec.get("type")
+    if kind == "array":
+        item = _schema_type(spec.get("items") or {})
+        return list[item] if item is not Any else list
+    if kind == "object":
+        return dict
+    return {
+        "string": str,
+        "number": float,
+        "integer": int,
+        "boolean": bool,
+    }.get(kind, Any)
+
+
 def _schema_to_model(name: str, schema: dict[str, Any]) -> Any:
     from pydantic import Field, create_model
 
@@ -69,19 +97,13 @@ def _schema_to_model(name: str, schema: dict[str, Any]) -> Any:
     required = set(schema.get("required") or [])
     fields: dict[str, tuple[Any, Any]] = {}
     for key, spec in props.items():
-        typ = {
-            "string": str,
-            "number": float,
-            "integer": int,
-            "boolean": bool,
-            "array": list,
-            "object": dict,
-        }.get(spec.get("type"), str)
+        typ = _schema_type(spec)
         desc = spec.get("description", "")
+        optional = Any if typ is Any else typ | None
         if key in required:
             fields[key] = (typ, Field(..., description=desc))
         else:
-            fields[key] = (typ | None, Field(default=None, description=desc))
+            fields[key] = (optional, Field(default=None, description=desc))
     return create_model(f"{name}_args", **fields)
 
 
