@@ -1,7 +1,8 @@
-"""V5 表格适配器：目录 + 通用只读查询（P2.2a，先只对 boss 开放）。
+"""V5 表格适配器：目录 + 通用只读查询（P2.2c-1，按角色表白名单开放）。
 
 所有 SQL 都用参数化条件和 psycopg2.sql.Identifier；模型只传表名、列名和等值条件，
-不能传 SQL 片段。当前通用工具只开放给 boss，其他角色只能走各自受限的 ask 指标。
+不能传 SQL 片段。角色能在 `roles_v5.json.data_tables` 里声明可查表；字段脱敏同样
+读取角色卡的 `redact_attributes`。sales 暂不开放，等个人账号行级绑定。
 """
 from __future__ import annotations
 
@@ -12,6 +13,8 @@ from typing import Any
 
 import psycopg2
 from psycopg2 import sql
+
+from .policy import role_config
 
 DB_KW = {
     "dbname": os.getenv("V5_PG_DB", "v5"),
@@ -32,7 +35,6 @@ SPECIAL_TABLES = {
     "_ingest_log",
     "pipeline_runs",
 }
-GENERIC_ROLES = {"boss"}
 _TABLES_CACHE: list[str] | None = None
 _COLUMNS_CACHE: dict[str, list[dict[str, str]]] = {}
 
@@ -77,23 +79,50 @@ def _base_tables() -> list[str]:
     return [name for name in _all_tables() if name not in SPECIAL_TABLES]
 
 
-def allowed_tables(role: str) -> list[str]:
-    if role not in GENERIC_ROLES:
+def _declared_tables(role: str) -> list[str]:
+    try:
+        cfg = role_config(role)
+    except ValueError:
         return []
-    return _base_tables()
+    return list(cfg.get("data_tables") or [])
+
+
+def allowed_tables(role: str) -> list[str]:
+    declared = _declared_tables(role)
+    if "*" in declared:
+        return _base_tables()
+    return [
+        name
+        for name in declared
+        if name not in SPECIAL_TABLES
+    ]
+
+
+def redacted_columns(role: str, table: str) -> list[str]:
+    try:
+        cfg = role_config(role)
+    except ValueError:
+        return []
+    return list((cfg.get("redact_attributes") or {}).get(table) or [])
+
+
+def _visible_columns(role: str, table: str) -> list[dict[str, str]]:
+    denied = set(redacted_columns(role, table))
+    return [col for col in _columns(table) if col["name"] not in denied]
 
 
 def catalog(role: str | None = None) -> dict[str, Any]:
     tables = allowed_tables(role) if role else _base_tables()
+    enabled = bool(allowed_tables(role)) if role else True
     return {
-        "enabled": bool(GENERIC_ROLES),
+        "enabled": enabled,
         "phase": 2,
         "base_tables": tables,
         "base_table_count": len(_base_tables()),
         "note": (
-            "通用 find_rows / aggregate 已接 PG；当前只对 boss 开放单表只读查询。"
-            if role in GENERIC_ROLES
-            else "当前角色没有通用表格工具；表格权限后续按角色放开。"
+            f"通用 find_rows / aggregate 已接 PG；当前角色可查 {len(tables)} 张表。"
+            if enabled
+            else "当前角色没有通用表格白名单；sales 等个人账号行级绑定后再开。"
         ),
     }
 
@@ -126,17 +155,17 @@ def _columns(table: str) -> list[dict[str, str]]:
 
 
 def columns_info(role: str, table: str) -> dict[str, Any]:
-    if role not in GENERIC_ROLES:
+    if table not in allowed_tables(role):
         return {
             "tool": "describe",
             "role": role,
             "table": table,
             "error": "denied",
             "columns": [],
-            "note": "当前角色没有通用表格工具，不能查看列目录。",
+            "note": "这张表不在当前角色的表格白名单里，不能查看列目录。",
         }
     try:
-        cols = _columns(table)
+        cols = _visible_columns(role, table)
     except ValueError as exc:
         return {
             "tool": "describe",
@@ -156,16 +185,14 @@ def columns_info(role: str, table: str) -> dict[str, Any]:
 
 
 def _validate(role: str, table: str, columns: list[str] | None = None) -> tuple[list[dict[str, str]], list[str]]:
-    if role not in GENERIC_ROLES:
-        raise PermissionError("当前角色没有通用表格工具")
-    if table not in _base_tables():
-        raise ValueError(f"表不存在或不允许：{table}")
-    cols = _columns(table)
+    if table not in allowed_tables(role):
+        raise PermissionError(f"表不在当前角色的表格白名单：{table}")
+    cols = _visible_columns(role, table)
     names = [col["name"] for col in cols]
     if columns is not None:
         bad = [name for name in columns if name not in names]
         if bad:
-            raise ValueError(f"{table} 没有列：{', '.join(bad)}")
+            raise ValueError(f"{table} 没有列或该列已脱敏：{', '.join(bad)}")
     return cols, names
 
 

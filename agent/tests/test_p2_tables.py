@@ -1,4 +1,4 @@
-"""P2.2a 通用表格工具的权限与投影测试（不需要数据库）。"""
+"""P2.2a/c 通用表格工具的权限、脱敏与投影测试（不需要数据库）。"""
 from __future__ import annotations
 
 import unittest
@@ -10,17 +10,38 @@ from retrieval import tables_v5
 
 
 class GenericRoleTest(unittest.TestCase):
-    def test_non_boss_roles_are_denied(self) -> None:
-        for role in ("sales", "admin", "rd"):
-            self.assertEqual(tables_v5.find_rows(role, "contract")["error"], "denied")
-            self.assertEqual(
-                tables_v5.aggregate(role, "contract", "total_amount", "sum")["error"],
-                "denied",
-            )
-            self.assertEqual(
-                tables_v5.columns_info(role, "contract")["error"], "denied"
-            )
-            self.assertEqual(tables_v5.allowed_tables(role), [])
+    def test_sales_still_has_no_generic_tables(self) -> None:
+        self.assertEqual(tables_v5.allowed_tables("sales"), [])
+        self.assertEqual(tables_v5.find_rows("sales", "contract")["error"], "denied")
+        self.assertEqual(
+            tables_v5.columns_info("sales", "contract")["error"], "denied"
+        )
+
+    def test_admin_table_allowlist(self) -> None:
+        tables = tables_v5.allowed_tables("admin")
+        self.assertIn("employee", tables)
+        self.assertIn("salary_record", tables)
+        self.assertIn("budget", tables)
+        self.assertIn("asset", tables)
+        self.assertNotIn("contract", tables)
+        self.assertNotIn("api_usage_daily", tables)
+        self.assertNotIn("gpu_usage_daily", tables)
+        self.assertNotIn("hardware_failure", tables)
+        self.assertEqual(tables_v5.find_rows("admin", "contract")["error"], "denied")
+
+    def test_rd_table_allowlist_and_contract_redaction(self) -> None:
+        tables = tables_v5.allowed_tables("rd")
+        self.assertIn("contract", tables)
+        self.assertIn("gpu_usage_daily", tables)
+        self.assertIn("model_perf_month", tables)
+        self.assertNotIn("receipt", tables)
+        self.assertNotIn("salary_record", tables)
+        self.assertNotIn("cost_record", tables)
+        self.assertNotIn("budget", tables)
+        self.assertIn("total_amount", tables_v5.redacted_columns("rd", "contract"))
+        self.assertEqual(
+            tables_v5.redacted_columns("admin", "contract"), []
+        )
 
     def test_bad_aggregate_op_is_rejected_before_query(self) -> None:
         result = tables_v5.aggregate("boss", "contract", "total_amount", "median")

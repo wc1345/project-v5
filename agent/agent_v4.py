@@ -120,6 +120,7 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
             f"    {table_names}\n"
             "    find_rows 查明细；aggregate 对单列做 count/sum/avg/min/max，"
             "where 只支持等值条件，group_by 最多两个字段。\n"
+            "    字段以 describe 返回为准；不在可查表/列里的字段不存在或已脱敏，不要猜。\n"
             "    不写 SQL、不做跨表连接；比率/占比/跨表指标用 ask，ask 不支持就说明缺什么。"
         )
     else:

@@ -75,9 +75,9 @@ python tools/graph_view.py        # http://127.0.0.1:8770
 Cypher 输入框、图/表切换、点节点看属性、双击展开邻居、全库概览、核心实体图、全量密度图。
 只读打开图文件。
 
-## 体验层（P0/P1/P2/P3 + 第一阶段 + P2.1/P2.2a/P2.2b 真实接入）
+## 体验层（P0/P1/P2/P3 + 第一阶段 + P2.1/P2.2a/P2.2b/P2.2c-1 真实接入）
 
-`web/` 是 React + Vite + TypeScript 体验层；第一阶段已通过 `agent/` + `retrieval/` 接上 V5 文档/图谱，P2.1 接上四类核心指标，P2.2a 给 boss 接上单表通用查询，P2.2b 补齐更多指标，保留 V4 智能体层架构：
+`web/` 是 React + Vite + TypeScript 体验层；第一阶段已通过 `agent/` + `retrieval/` 接上 V5 文档/图谱，P2.1 接上四类核心指标，P2.2a 给 boss 接上单表通用查询，P2.2b 补齐更多指标，P2.2c-1 打开 admin/rd 角色级表格权限，保留 V4 智能体层架构：
 
 ```text
 web → agent（lc_agent 默认 / agent_v4 兜底）→ MCP(8765) → retrieval → PG v5 + Kuzu
@@ -110,7 +110,8 @@ LLM 配置在项目根 `.env` 的 `LLM_BASE` / `LLM_API_KEY` / `LLM_MODEL`；本
 - P2.1 指标真实接入（2026-12-17）：`ask` 支持 boss 的分产品线营收 / Top 客户 / 在职人数 / 合同状态，admin 只开放在职人数；结果自动带表格、图表、合计和指标来源，工作区“数据”tab 可直接打开
 - P2.2a 通用表格真实接入（2026-12-17）：boss 可用单表只读 `find_rows` / `aggregate`，支持等值筛选、count/sum/avg/min/max 和最多两个字段分组；范围为 68 张业务表，结果投影成表格/图表和 `table` 来源
 - P2.2b 指标扩展（2026-12-17）：`ask` 新增毛利率、预算执行、API 用量与错误率、GPU 利用率；boss 全部，admin 可用预算执行，rd 可用 API/GPU，sales 仍无指标工具
-- 后续阶段：P2.2c 角色级通用表格权限、个人账号本人数据范围；之后接 `verify` / `profile` / `compare` / `assess`
+- P2.2c-1 角色级表格权限（2026-12-17）：admin 开放 14 张表白名单、rd 开放 37 张，RD 的 `contract.total_amount` 在通用表格层隐藏；sales 仍空，等个人账号行级范围
+- 后续阶段：P2.2c-2 个人账号 `app_user → employee_id` 和销售本人行级过滤；之后接 `verify` / `profile` / `compare` / `assess`
 
 接口契约见 [docs/体验层接口契约.md](docs/体验层接口契约.md)。mock 仍覆盖营收、Top 客户、组织、合同、故障文档、薪酬权限、歧义澄清，供离线开发和 E2E 使用。OpenUI 组件库提示词快照在 `web/openui-system-prompt.md`，校验：`npm run openui:verify`，E2E：`cd web && npm run e2e`。
 
@@ -179,4 +180,5 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 - 已完成：P2.1 指标问答（`ask` 四类指标 + 工作区图表/表格 + 角色门禁）
 - 已完成：P2.2a 通用表格工具（boss 单表 `find_rows` / `aggregate` + 表格/图表投影）
 - 已完成：P2.2b 指标扩展（毛利率/预算执行/API 用量/GPU 利用率 + 角色门禁）
-- 下一步：P2.2c 角色级通用表格权限、个人账号 `app_user` → `employee_id` 绑定；之后 `verify`/`profile`/`compare`/`assess`
+- 已完成：P2.2c-1 角色级通用表格权限（admin 14 张、rd 37 张白名单 + RD 字段脱敏；sales 暂空）
+- 下一步：P2.2c-2 个人账号 `app_user` → `employee_id` 绑定和销售本人行级过滤；之后 `verify`/`profile`/`compare`/`assess`

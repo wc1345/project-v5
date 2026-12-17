@@ -61,7 +61,7 @@ mcp = MCPServer(
         "V5 知识库工具：describe 看图/文档目录和可见边界；"
         "search_docs 检索 v5_chunks 原文；ask_kg 查某个 V5 图谱实体的事实和关系。"
         "ask 把指标统计问题交给 V5 语义层；当前支持四类核心指标，角色没有权限时会拒绝。"
-        "find_rows / aggregate 做单表只读明细和聚合，当前只对 boss 开放；不要传 SQL。"
+        "find_rows / aggregate 做单表只读明细和聚合，按角色表白名单开放（sales 暂未开放）；不要传 SQL。"
         "可见范围由请求头 X-Role 对应的角色卡决定，工具参数里没有角色。"
         "返回空结果时先读 note：看不到/被权限挡和确实不存在不是一回事。"
     ),
@@ -138,7 +138,7 @@ def find_rows(
     limit: int = 20,
     ctx: Context | None = None,
 ) -> dict:
-    """只读查询一张 V5 业务表的明细行（当前只对 boss 开放）。
+    """只读查询一张 V5 业务表的明细行（按角色表格白名单开放）。
 
     table 用 describe 返回的表名；where 是 {"列名": 等值}，例如 {"status": "执行中"}；
     columns 省略返回全部列；limit 自动限制在 1–50。返回 rows、table（可直接出表）、n 和来源。
@@ -162,7 +162,7 @@ def aggregate(
     limit: int = 20,
     ctx: Context | None = None,
 ) -> dict:
-    """对一张 V5 业务表的单列做只读聚合（当前只对 boss 开放）。
+    """对一张 V5 业务表的单列做只读聚合（按角色表格白名单开放）。
 
     op 只能是 count / sum / avg / min / max；where 是 {"列名": 等值}；
     group_by 最多两个字段，结果按聚合值降序并自动限制 1–50 行。

@@ -9,6 +9,7 @@
     "redact_attributes": {},
     "panel": "boss",
     "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate"],
+    "data_tables": ["*"],
     "persona": "先要数字和口径，再问是谁做的。材料里有几个版本就要看见几个版本，别替他挑一个；拿不准就说不准。"
   },
   "sales": {
@@ -36,6 +37,7 @@
     "redact_attributes": {},
     "panel": "sales",
     "tools": ["describe", "search_docs", "ask_kg"],
+    "data_tables": [],
     "persona": "先照对客承诺的原话答；合同、订单、回款以材料为准，对不上时把冲突摆出来，不自己裁定。"
   },
   "admin": {
@@ -56,7 +58,23 @@
     ],
     "redact_attributes": {},
     "panel": "admin",
-    "tools": ["describe", "search_docs", "ask_kg", "ask"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate"],
+    "data_tables": [
+      "employee",
+      "department",
+      "team",
+      "job_level_system",
+      "salary_record",
+      "attendance_monthly",
+      "cost_record",
+      "budget",
+      "asset",
+      "purchase_request",
+      "training_record",
+      "expense_claim",
+      "product_line",
+      "product"
+    ],
     "persona": "组织、薪酬、成本、预算的口径要分清；敏感数据只给该看的人看，拿不准就说明依据。"
   },
   "rd": {
@@ -102,7 +120,46 @@
       "contract": ["total_amount"]
     },
     "panel": "rd",
-    "tools": ["describe", "search_docs", "ask_kg", "ask"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate"],
+    "data_tables": [
+      "model_catalog",
+      "model_version",
+      "model_perf_month",
+      "training_job",
+      "training_record",
+      "experiment",
+      "dataset",
+      "project",
+      "milestone",
+      "sprint",
+      "task",
+      "test_case",
+      "test_run",
+      "bug",
+      "deploy_record",
+      "acceptance",
+      "change_order",
+      "hardware_failure",
+      "api_incident",
+      "api_tenant",
+      "api_key",
+      "quota_plan",
+      "api_usage_daily",
+      "gpu_usage_daily",
+      "gpu_cluster",
+      "gpu_order",
+      "gpu_cost_month",
+      "employee",
+      "team",
+      "department",
+      "product_line",
+      "product",
+      "contract",
+      "customer",
+      "agent_app",
+      "agent_template",
+      "subscription"
+    ],
     "persona": "只认线上的数和写进流程的东西；合同金额、回款和薪酬不在你的可见范围，该查原文就直接查。"
   }
 }
