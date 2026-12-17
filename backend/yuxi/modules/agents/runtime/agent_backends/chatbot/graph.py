@@ -21,7 +21,6 @@ from yuxi.modules.agents.runtime.middlewares import (
 )
 from yuxi.modules.agents.runtime.middlewares.authorization import RuntimeAuthorizationMiddleware
 from yuxi.modules.agents.runtime.middlewares.cooperation import create_cooperation_middleware
-from yuxi.modules.agents.runtime.middlewares.filesystem import create_agent_filesystem_middleware
 from yuxi.modules.agents.runtime.middlewares.skills import SkillsMiddleware
 from yuxi.modules.agents.runtime.sandbox.backend import create_agent_composite_backend
 from yuxi.modules.agents.runtime.tool_approval import create_tool_approval_middleware, normalize_tool_approval_mode
@@ -37,10 +36,7 @@ async def _build_middlewares(context, backend, *, cleanup_model=None):
         # 最外层隔离普通工具异常，保留取消与 interrupt 的传播。
         ToolErrorGuardMiddleware(),
         SteerMiddleware(),
-        create_agent_filesystem_middleware(
-            getattr(context, "tool_token_limit", DEFAULT_TOOL_RESULT_EVICTION_K_TOKENS) * 1024,
-            backend=backend,
-        ),
+        # 平台裁剪：不再挂文件系统/沙箱工具中间件（ls/read_file/write_file/edit_file/glob/grep/execute 全部不给模型）
         SkillsMiddleware(),
     ]
     tool_call_limit = int(getattr(context, "max_tool_calls", 0) or 0)
