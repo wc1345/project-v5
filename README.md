@@ -13,6 +13,8 @@
 
 `v4` 分支和 `main` 的提交历史不相连（V5 是从 V4 拷了 96 个文件后另起的第一个提交）。只看 V5 不用管它；要翻 V4 的 agent 层就切到 `v4` 分支。
 
+本机已把 `v4` 分支的当前快照（commit `380baf1`，247 个文件）导出到 `project-v5/v4/`，可直接翻 `v4/src_v4/` 下的 agent 层和工具层；需要继续更新时以 GitHub 的 `v4` 分支为准。
+
 ## 目录
 
 ```
@@ -20,6 +22,7 @@ tools/              数据处理脚本（按阶段跑，见下）+ run_pipeline.
   graph_web/        本地看图页面（index.html + vis-network.min.js）
 ontology/           本体文件（v5_ontology_v1.0.json = 当前版本，带 sha256）
 docs/               设计文档；docs/数据处理方案-20261215.md 是方案总纲
+web/                体验层（React + Vite + OpenUI）；mock API 在 web/mock/
 ```
 
 ## 一条龙：run_pipeline.py
@@ -72,21 +75,58 @@ python tools/graph_view.py        # http://127.0.0.1:8770
 Cypher 输入框、图/表切换、点节点看属性、双击展开邻居、全库概览、核心实体图、全量密度图。
 只读打开图文件。
 
+## 体验层（P0/P1/P2/P3 + 第一阶段真实接入）
+
+`web/` 是 React + Vite + TypeScript 体验层；第一阶段已通过 `agent/` + `retrieval/` 接上 V5 数据/图谱，保留 V4 智能体层架构：
+
+```text
+web → agent（lc_agent 默认 / agent_v4 兜底）→ MCP(8765) → retrieval → PG v5 + Kuzu
+```
+
+真实模式（项目根目录）：
+
+```powershell
+.venv\Scripts\python.exe -m agent.mcp_server   # 终端 1：MCP 工具，8765
+.venv\Scripts\python.exe -m agent.server       # 终端 2：API，8787
+cd web
+npm run dev                                    # 终端 3：http://127.0.0.1:5173
+```
+
+LLM 配置在项目根 `.env` 的 `LLM_BASE` / `LLM_API_KEY` / `LLM_MODEL`；本机当前使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。演示账号：`boss` / `sales` / `rd` / `admin`，密码任意非空（`pm` 已删除）。
+
+只做前端离线开发时仍可用 `cd web && npm run mock`；E2E 会使用隔离的 mock(8797) 与 Vite(5174)，不会占用真实 API。
+
+已实现：
+
+- `/login` 四角色登录（boss / sales / rd / admin），token 由服务端解析出角色
+- `/chat` 首屏提问 → 对话；答案对象化（不是五段式模板）
+- 内联引用 chip，点击打开右侧“来源”面板
+- 右侧工作区可向左拖拽加宽，宽度记忆
+- 数据 / 图谱 / 来源三个 tab；图表用 ECharts
+- `/graph` 独立全屏图谱，支持搜索、类型筛选、1–3 跳、力导向/环形
+- P2：`AgentResult.blocks` 确定性映射成 OpenUI Lang，`@openuidev/react-lang` 按 SSE `ui` 事件流式渲染；`ui=false` / 解析失败回退 `AnswerView`
+- P3：多会话历史（按用户隔离）、图表点击联动过滤、Markdown/JSON/CSV 导出、无障碍、Playwright E2E（`npm run e2e`）
+- 第一阶段真实接入（2026-12-17）：`describe` / `search_docs` / `ask_kg` 三个 V5 工具；文档权限按 `v5_chunks.permission`、图谱按角色标签和字段脱敏；SSE 不暴露模型 thought，结果走本地 OpenUI composer
+- 未接（第二阶段）：`ask` / `find_rows` / `aggregate` / `verify` / `profile` / `compare` / `assess`，以及个人账号的本人数据范围
+
+接口契约见 [docs/体验层接口契约.md](docs/体验层接口契约.md)。mock 仍覆盖营收、Top 客户、组织、合同、故障文档、薪酬权限、歧义澄清，供离线开发和 E2E 使用。OpenUI 组件库提示词快照在 `web/openui-system-prompt.md`，校验：`npm run openui:verify`，E2E：`cd web && npm run e2e`。
+
 ## 注意：Kùzu 图文件的路径
 
-Kùzu 0.11.3 打不开含中文的路径（实测 `E:\项目\...` 报 Error 3）。所以本地建了一个目录联接：
+Kùzu 0.11.3 打不开含中文的路径（实测 `E:\项目\...` 报 Error 3）。数据处理阶段仍按旧方式写 `E:\v5_graph`；**第一阶段 agent 检索改读项目内 `v5_export/kuzu/v5.kuzu`**，从项目根用相对 ASCII 路径打开，不依赖 `E:` 联接：
 
 ```
-mklink /J E:\v5_graph "E:\项目\v5\data\v5\graph"
+cd D:\企业本体智能体\project-v5
+# retrieval/graph_v5.py 使用相对路径 v5_export/kuzu/v5.kuzu
 ```
 
-脚本走 `E:\v5_graph\v5.kuzu`，文件实际落在 `data/v5/graph/`。**新机器上要先执行这条 mklink。**
+若重新生成图，数据管线脚本（`tools/build_graph_kuzu.py`）仍写 `E:\v5_graph\v5.kuzu`，需要同步拷贝/改路径。换机器时保证进程工作目录是项目根，或把 `V5_GRAPH_PATH` 设成纯 ASCII 路径。
 
 Kùzu 另外两个坑：表名/列名撞 Cypher 保留字（`order`、`end`）要加反引号；**不支持复合主键**，所以每张节点表额外有一列 `_key`（主键值拼起来）当主键。
 
 ## 依赖
 
-Python 3.12（`E:\项目\.venv`）：`psycopg2` `pyyaml` `jieba` `python-docx` `openpyxl` `pymupdf` `kuzu` `torch`(cu130) `transformers`。
+数据处理侧沿用 3.12 环境；第一阶段 agent/检索的本机环境是项目根 `.venv`（Python 3.10，继承本机 Anaconda 的 `psycopg2` / `kuzu` / `torch` / `transformers`，新增 `mcp` / `httpx2` / `langchain` / `langchain-openai`）。`.venv` 和 `.env` 都不入库。
 
 数据库：PostgreSQL 17（库名 `v5`，含 `vector` 扩展）；图库 Kùzu 0.11.3（嵌入式，无服务）。
 模型：`BAAI/bge-m3`（本地缓存，离线加载）。
@@ -132,4 +172,5 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
   - 68 表 / 90,601 行 · 文档块 1,961 + 明细摘要 1,847 = 向量 3,808
   - 图 20,514 节点 / 41,093 边 · 本体 v1.0（40 类型 / 39 关系）
   - 别名证据 8,477 条（编号 / 全名 / 索引实体 / 语义）
-- 下一步：agent 层（意图分流 / 混合检索 / 引用回答 / 拒答）
+- 已完成：智能体层第一阶段（V5 文档 + 图谱，V4 架构；LangChain 默认、手写兜底）
+- 下一步：第二阶段 `ask`/`find_rows`/`aggregate`/`verify`，以及个人账号 `app_user` → `employee_id` 的权限绑定

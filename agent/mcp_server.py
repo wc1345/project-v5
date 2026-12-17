@@ -1,0 +1,134 @@
+"""V5 工具服务：V4 的 MCP 骨架，第一阶段暴露 describe / search_docs / ask_kg。
+
+身份走请求头 X-Role，工具参数里没有 role；API 服务端只允许把登录 token
+解析出的角色键放进这个头。没有 X-Role 时不默认成 boss。
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from urllib.parse import unquote
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from mcp.server.mcpserver import Context, MCPServer  # noqa: E402
+
+from agent import tools_v5 as T  # noqa: E402
+from retrieval.policy import load_roles  # noqa: E402
+
+DEFAULT_ROLE = ""
+ROLES: dict = {}
+
+
+def _role_of(ctx: Context | None) -> str:
+    raw = ""
+    if ctx is not None:
+        try:
+            headers = ctx.headers or {}
+            raw = (headers.get("x-role") or headers.get("X-Role") or "").strip()
+        except Exception:
+            raw = ""
+    if raw:
+        raw = unquote(raw)
+        if raw in ROLES:
+            return raw
+    if DEFAULT_ROLE and DEFAULT_ROLE in ROLES:
+        return DEFAULT_ROLE
+    return ""
+
+
+def _allowed(role: str, tool: str) -> bool:
+    return role in ROLES and tool in ((ROLES.get(role) or {}).get("tools") or [])
+
+
+def _denied(tool: str, role: str) -> dict:
+    if not role:
+        note = "请求没有有效的 X-Role；拒绝调用。"
+    else:
+        note = f"当前角色 {role} 没有 {tool} 这个工具。"
+    return {"tool": tool, "role": role, "error": "denied", "n": 0, "note": note}
+
+
+mcp = MCPServer(
+    name="v5-tools",
+    instructions=(
+        "V5 知识库工具第一阶段：describe 看图/文档目录和可见边界；"
+        "search_docs 检索 v5_chunks 原文；ask_kg 查某个 V5 图谱实体的事实和关系。"
+        "可见范围由请求头 X-Role 对应的角色卡决定，工具参数里没有角色。"
+        "返回空结果时先读 note：看不到/被权限挡和确实不存在不是一回事。"
+    ),
+)
+
+
+@mcp.tool()
+def describe(ctx: Context | None = None) -> dict:
+    """查看当前角色能看到的图谱类/关系和文档清单，以及数据层目录。
+
+    这是现场查询的目录：图或文档有变化，它返回的就是新的。
+    `docs_hidden` 告诉模型哪些文档存在但当前角色看不到，避免把“看不到”说成“没有”。
+    """
+    role = _role_of(ctx)
+    if not _allowed(role, "describe"):
+        return _denied("describe", role)
+    out = T.tool_describe(role)
+    out["role"] = role
+    return out
+
+
+@mcp.tool()
+def search_docs(q: str, k: int = 4, ctx: Context | None = None) -> dict:
+    """检索 V5 文档原文片段（v5_chunks，按角色权限过滤）。
+
+    q 里直接写编号（HT-0001、EMP-0001、HF-054）命中率最高。
+    返回 hits，每条带 doc、section、text、chunk_id、source_file。只回相关度最高的几条。
+    """
+    role = _role_of(ctx)
+    if not _allowed(role, "search_docs"):
+        return _denied("search_docs", role)
+    return T.tool_search(q, role, k=k)
+
+
+@mcp.tool()
+def ask_kg(
+    name: str,
+    what: str = "",
+    reverse: bool = False,
+    ctx: Context | None = None,
+) -> dict:
+    """查 V5 图谱中某个实体的事实（节点属性）和相邻关系。
+
+    name 用实体名或编号（字节跳动、HT-0001、HF-054）；what 收窄字段/关系名；
+    reverse=true 只查指向它的关系（例如“谁签了这份合同”）。
+    返回 facts 数组，每条带 subject、rel、object、source；有歧义时 error=ambiguous 并给 candidates。
+    """
+    role = _role_of(ctx)
+    if not _allowed(role, "ask_kg"):
+        return _denied("ask_kg", role)
+    return T.tool_kg(name, role, what=what or "", reverse=bool(reverse))
+
+
+def main() -> int:
+    global DEFAULT_ROLE, ROLES
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=int(os.getenv("V5_MCP_PORT", "8765")))
+    ap.add_argument("--role", default=os.getenv("V5_MCP_DEFAULT_ROLE", ""))
+    args = ap.parse_args()
+    ROLES = load_roles()
+    if args.role and args.role not in ROLES:
+        print(f"没有这个默认角色：{args.role}（有 {'、'.join(ROLES)}）")
+        return 1
+    DEFAULT_ROLE = args.role
+    print(f"MCP 工具服务：http://{args.host}:{args.port}/mcp")
+    print("工具：describe / search_docs / ask_kg；身份用 X-Role 请求头；角色：" + "、".join(ROLES))
+    mcp.run(transport="streamable-http", host=args.host, port=args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

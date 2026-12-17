@@ -1,0 +1,18 @@
+# 智能体层与检索层直接依赖
+mcp==2.3.0
+httpx2==2.14.0
+langchain==1.4.10
+langchain-openai==1.7.4
+requests>=2.28
+
+# 检索数据访问
+psycopg2-binary>=2.9
+kuzu==0.11.3
+PyYAML>=6
+jieba>=0.42
+
+# 向量查询模型（不装时 docs_v5 自动降级为字面/关键词检索）
+# torch==2.5.1
+# transformers==4.46.3
+# huggingface_hub==0.26.5
+# sentencepiece

@@ -1,0 +1,73 @@
+# V5 智能体层（第一阶段）
+
+沿用 V4 的角色卡 + MCP 工具 + 受控循环，第一阶段只接文档和图谱问答。
+
+## 进程
+
+```powershell
+cd D:\企业本体智能体\project-v5
+.venv\Scripts\python.exe -m agent.mcp_server   # HTTP MCP 工具，127.0.0.1:8765
+.venv\Scripts\python.exe -m agent.server       # 体验层 API，127.0.0.1:8787
+```
+
+`agent.server` 提供现有 `web/` 需要的 `/api/auth/*`、`/api/agent/*`、`/api/graph/*`；浏览器只带登录 token，服务端解析角色后才向 MCP 注入 `X-Role`。
+
+## 结构
+
+```text
+agent/
+  agent_v4.py       手写版循环（兜底）；V4 的 action/args、步数上限、答案形状
+  lc_agent.py       LangChain 版循环（默认）
+  mcp_server.py     工具服务：describe / search_docs / ask_kg
+  mcp_client.py     同步 MCP 客户端 + collector
+  roles_v5.json     角色卡：boss / sales / admin / rd
+  tools_v5.py       工具适配层
+  answer_adapter.py V4 答案 → AgentResult
+  server.py         体验层 API + token/角色映射
+  collector.py      记录真实工具返回，供引用/trace 使用
+retrieval/
+  docs_v5.py        v5_chunks 混合检索（字面锚点 + 可选 bge-m3 向量 + RRF）
+  graph_v5.py       Kuzu 实体、事实、子图、角色标签/字段过滤
+  tables_v5.py      表格目录（find_rows/aggregate 第二阶段接）
+```
+
+## 角色与边界
+
+- 当前登录账号：`boss / sales / admin / rd`，密码任意非空；`pm` 已删除。
+- 文档：`v5_chunks.permission` 为 `hr` 的块只允许 `boss`、`admin`；其他角色不可见。
+- 图谱：`roles_v5.json` 的 `graph_labels` 控制可见类，`redact_attributes` 控制字段脱敏（如 `rd` 看不到 `contract.total_amount`）。
+- 第一阶段 `sales` 的“本人名下”行级过滤尚未实现：需要后续 `app_user → employee_id` 个人账号绑定，再做客户/合同/回款归属过滤。
+- 文档目前只有 `hr` 权限标记；合同正文中的字段级脱敏还未实现，属于数据层权限标记的待补项。
+- 浏览器不能自己指定 `X-Role`；MCP 的 `X-Role` 只由 `agent.server` 注入。
+
+## 运行配置
+
+项目根 `.env`（gitignored）：
+
+```text
+LLM_BASE=...
+LLM_API_KEY=...
+LLM_MODEL=...
+V5_GRAPH_PATH=v5_export/kuzu/v5.kuzu
+V5_EMBED_MODEL_PATH=models/bge-m3
+```
+
+当前本机使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。`lc_agent` 默认；LangChain/provider 出错时 `agent.server` 切回手写版。两套都只看到角色卡白名单里的三个工具。
+
+向量召回用 `BAAI/bge-m3`：把模型放到 `models/bge-m3`（默认从 ModelScope/HuggingFace 获取，目录已 gitignore）；本机已放。目录缺失时 `search_docs` 自动退回字面锚点/关键词检索，`/api/health` 的 `vector_ready` 会显示 `false` 和原因。
+
+`Kuzu` 在 Windows 上不能打开含中文的路径。`retrieval/graph_v5.py` 从项目根使用相对 ASCII 路径 `v5_export/kuzu/v5.kuzu`，不需要项目外的 `E:\v5_graph` 联结。
+
+## 离线测试
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s agent/tests -v
+```
+
+测试覆盖四角色映射、文档/图谱权限、字段脱敏、答案投影和引用核验；不需要启动 LLM。
+
+## 当前限制
+
+- 还没有 `ask` / `find_rows` / `aggregate` / `verify` / `profile` / `compare` / `assess`，所以按条件求和/分组统计问题会明确说明需要第二阶段表格工具；
+- 还没有个人账号；目前是角色账号；
+- SSE 不推模型思考内容，只推固定中文状态、最终 `AgentResult` 和 `done`；不推 `ui` 分片，由体验层本地 composer 渲染 OpenUI。
