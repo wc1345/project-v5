@@ -39,6 +39,30 @@ METRICS: dict[str, dict[str, Any]] = {
         "source": "contract",
         "unit": "份",
     },
+    "gross_margin": {
+        "title": "毛利率",
+        "roles": {"boss"},
+        "source": "revenue_monthly",
+        "unit": "%",
+    },
+    "budget_execution": {
+        "title": "预算执行",
+        "roles": {"boss", "admin"},
+        "source": "budget",
+        "unit": "%",
+    },
+    "api_usage": {
+        "title": "API 用量与错误率",
+        "roles": {"boss", "rd"},
+        "source": "api_usage_daily",
+        "unit": "",
+    },
+    "gpu_utilization": {
+        "title": "GPU 利用率",
+        "roles": {"boss", "rd"},
+        "source": "gpu_usage_daily",
+        "unit": "%",
+    },
 }
 
 def _connect():
@@ -80,11 +104,56 @@ def _period(question: str) -> tuple[str, str, str, int]:
     return f"{year}-01", f"{year}-12", f"{year} 年", year
 
 
+def _year_of(question: str) -> int:
+    match = re.search(r"(20\d{2})", question)
+    return int(match.group(1)) if match else DEFAULT_YEAR
+
+
+def _quarter_of(question: str) -> int | None:
+    normalized = question.replace(" ", "").upper()
+    match = re.search(r"Q([1-4])", normalized)
+    if match:
+        return int(match.group(1))
+    match = re.search(r"第?([一二三四1-4])季度", question)
+    if match:
+        return {"一": 1, "二": 2, "三": 3, "四": 4}.get(
+            match.group(1), int(match.group(1)) if match.group(1).isdigit() else 0
+        ) or None
+    month_match = re.search(r"(\d{1,2})\s*月", question)
+    if month_match:
+        month = int(month_match.group(1))
+        if 1 <= month <= 12:
+            return (month + 2) // 3
+    return None
+
+
+def _pct(numerator: Any, denominator: Any, digits: int = 1) -> float | None:
+    if not denominator:
+        return None
+    return round(float(numerator) / float(denominator) * 100, digits)
+
+
 def detect_intent(question: str) -> dict[str, Any]:
     q = (question or "").strip()
     lower = q.lower()
     if "合同" in q and ("状态" in q or "分布" in q):
         return {"intent": "contract_status"}
+    if "预算" in q and any(
+        word in q for word in ("执行", "使用", "消耗", "实际", "情况", "部门")
+    ):
+        return {"intent": "budget_execution"}
+    if (
+        ("api" in lower or "接口" in q or "token" in lower)
+        and any(word in lower for word in ("用量", "调用", "请求", "错误率", "失败率", "token"))
+    ):
+        return {"intent": "api_usage"}
+    if (
+        ("gpu" in lower or "算力" in q or "显卡" in q)
+        and any(word in q for word in ("利用率", "使用率", "空闲率", "利用情况"))
+    ):
+        return {"intent": "gpu_utilization"}
+    if "毛利" in q:
+        return {"intent": "gross_margin"}
     top = re.search(r"(?:top\s*(\d+)|前\s*(\d+))", lower)
     if top and "客户" in q:
         count = int(top.group(1) or top.group(2) or 5)
@@ -371,6 +440,349 @@ def _contract_status(question: str, role: str) -> dict[str, Any]:
     return result
 
 
+def _bar(
+    title: str,
+    categories: list[str],
+    values: list[float | None],
+    series_name: str,
+    unit: str,
+) -> dict[str, Any] | None:
+    if not categories or any(value is None for value in values):
+        return None
+    return {
+        "type": "bar",
+        "title": title,
+        "categories": categories,
+        "series": [{"name": series_name, "data": [float(v) for v in values]}],
+        "unit": unit,
+    }
+
+
+def _gross_margin(question: str, role: str) -> dict[str, Any]:
+    intent = "gross_margin"
+    result = _base_result(question, role, intent)
+    start, end, label, year = _period(question)
+    grouped = any(word in question for word in ("产品线", "业务线", "各线", "分线"))
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT business_line, SUM(revenue), SUM(direct_cost), SUM(gross_profit)
+                FROM revenue_monthly
+                WHERE month BETWEEN %s AND %s
+                GROUP BY business_line
+                ORDER BY SUM(revenue) DESC
+                """,
+                (start, end),
+            )
+            raw_rows = cur.fetchall()
+    finally:
+        conn.close()
+    detail = [row for row in raw_rows if row[0] != "合计"]
+    total_row = next((row for row in raw_rows if row[0] == "合计"), None)
+    if total_row is None and detail:
+        total_row = (
+            "合计",
+            sum(row[1] for row in detail),
+            sum(row[2] for row in detail),
+            sum(row[3] for row in detail),
+        )
+    title = f"{label} 分业务线毛利率" if grouped else f"{label} 毛利率"
+    table_rows: list[list[Any]] = []
+    categories: list[str] = []
+    margin_values: list[float | None] = []
+    rows: list[dict[str, Any]] = []
+
+    def add_row(line: str, revenue: Any, cost: Any, profit: Any) -> None:
+        margin = _pct(profit, revenue, 1)
+        rows.append(
+            {
+                "业务线": line,
+                "营业收入(万元)": _num(float(revenue) / 10000),
+                "毛利(万元)": _num(float(profit) / 10000),
+                "毛利率(%)": margin,
+            }
+        )
+        table_rows.append(
+            [
+                line,
+                _num(float(revenue) / 10000),
+                _num(float(profit) / 10000),
+                margin,
+            ]
+        )
+        if grouped and line != "合计":
+            categories.append(line)
+            margin_values.append(margin)
+
+    if grouped:
+        for row in detail:
+            add_row(*row)
+    if total_row:
+        add_row(*total_row)
+    total_margin = _pct(total_row[3], total_row[1], 1) if total_row else None
+    table = {
+        "title": title,
+        "columns": ["业务线", "营业收入（万元）", "毛利（万元）", "毛利率（%）"],
+        "rows": table_rows,
+    }
+    chart = _bar(title, categories, margin_values, "毛利率", "%") if grouped else None
+    result.update(
+        {
+            "period": label,
+            "entities": [{"name": label, "label": "时间", "how": "exact"}],
+            "rows": rows,
+            "columns": table["columns"],
+            "table": table,
+            "chart": chart,
+            "n": len(rows),
+            "total": total_margin,
+            "note": (
+                f"{label} 按 revenue_monthly 汇总，不含成本明细口径；毛利率 = 毛利 / 营业收入，"
+                "毛利率以百分比展示；明细与合计都按原始金额计算后四舍五入。"
+            ),
+        }
+    )
+    return result
+
+
+def _budget_execution(question: str, role: str) -> dict[str, Any]:
+    intent = "budget_execution"
+    result = _base_result(question, role, intent)
+    year = _year_of(question)
+    quarter = _quarter_of(question)
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            if quarter:
+                scope = f"{year}Q{quarter}"
+                cur.execute(
+                    """
+                    SELECT department, SUM(budget_amount), SUM(actual_amount)
+                    FROM budget
+                    WHERE quarter = %s
+                    GROUP BY department
+                    ORDER BY SUM(actual_amount) / NULLIF(SUM(budget_amount), 0) DESC NULLS LAST
+                    """,
+                    (scope,),
+                )
+                label = f"{year} Q{quarter}"
+            else:
+                scope = f"{year}Q%"
+                cur.execute(
+                    """
+                    SELECT department, SUM(budget_amount), SUM(actual_amount)
+                    FROM budget
+                    WHERE quarter LIKE %s
+                    GROUP BY department
+                    ORDER BY SUM(actual_amount) / NULLIF(SUM(budget_amount), 0) DESC NULLS LAST
+                    """,
+                    (scope,),
+                )
+                label = f"{year} 年"
+            raw_rows = cur.fetchall()
+    finally:
+        conn.close()
+    title = f"{label} 各部门预算执行"
+    rows: list[dict[str, Any]] = []
+    table_rows: list[list[Any]] = []
+    categories: list[str] = []
+    rates: list[float | None] = []
+    total_budget = 0.0
+    total_actual = 0.0
+    for department, budget, actual in raw_rows:
+        rate = _pct(actual, budget, 1)
+        budget_wan = _num(float(budget) / 10000)
+        actual_wan = _num(float(actual) / 10000)
+        total_budget += float(budget)
+        total_actual += float(actual)
+        rows.append(
+            {
+                "部门": department,
+                "预算(万元)": budget_wan,
+                "实际(万元)": actual_wan,
+                "执行率(%)": rate,
+            }
+        )
+        table_rows.append([department, budget_wan, actual_wan, rate])
+        categories.append(department)
+        rates.append(rate)
+    total_rate = _pct(total_actual, total_budget, 1)
+    if rows:
+        table_rows.append(
+            [
+                "合计",
+                _num(total_budget / 10000),
+                _num(total_actual / 10000),
+                total_rate,
+            ]
+        )
+    table = {
+        "title": title,
+        "columns": ["部门", "预算（万元）", "实际（万元）", "执行率（%）"],
+        "rows": table_rows,
+    }
+    month_match = re.search(r"(\d{1,2})\s*月", question)
+    month_note = (
+        f"问题提到 {month_match.group(1)} 月，预算表按季度汇总，这里返回包含该月的季度。"
+        if month_match and quarter
+        else ""
+    )
+    result.update(
+        {
+            "period": label,
+            "entities": [{"name": label, "label": "时间", "how": "exact"}],
+            "rows": rows,
+            "columns": table["columns"],
+            "table": table,
+            "chart": _bar(title, categories, rates, "执行率", "%") if rows else None,
+            "n": len(rows),
+            "total": total_rate,
+            "note": (
+                f"按 budget 表 {label} 按部门汇总；执行率 = actual_amount / budget_amount；"
+                f"{month_note}"
+            ).strip(),
+        }
+    )
+    return result
+
+
+def _api_usage(question: str, role: str) -> dict[str, Any]:
+    intent = "api_usage"
+    result = _base_result(question, role, intent)
+    start, end, label, year = _period(question)
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT COALESCE(SUM(requests), 0),
+                       COALESCE(SUM(tokens_in + tokens_out), 0),
+                       COALESCE(SUM(error_count), 0)
+                FROM api_usage_daily
+                WHERE to_char(date, 'YYYY-MM') BETWEEN %s AND %s
+                """,
+                (start, end),
+            )
+            requests, tokens, errors = cur.fetchone()
+    finally:
+        conn.close()
+    requests_i = int(requests or 0)
+    tokens_i = int(tokens or 0)
+    errors_i = int(errors or 0)
+    title = f"{label} API 用量与错误率"
+    rows: list[dict[str, Any]] = []
+    table = None
+    if requests_i > 0:
+        rate = _pct(errors_i, requests_i, 2)
+        rows.append(
+            {
+                "请求数": requests_i,
+                "Token数": tokens_i,
+                "错误数": errors_i,
+                "错误率(%)": rate,
+            }
+        )
+        table = {
+            "title": title,
+            "columns": ["请求数", "Token 数", "错误数", "错误率（%）"],
+            "rows": [[requests_i, tokens_i, errors_i, rate]],
+        }
+    result.update(
+        {
+            "period": label,
+            "entities": [{"name": label, "label": "时间", "how": "exact"}],
+            "rows": rows,
+            "columns": ["请求数", "Token 数", "错误数", "错误率（%）"],
+            "table": table,
+            "chart": None,
+            "n": len(rows),
+            "note": (
+                f"{label} 按 api_usage_daily 汇总；错误率 = error_count / requests，"
+                "Token 数 = tokens_in + tokens_out。"
+                if requests_i > 0
+                else f"{label} 在 api_usage_daily 中没有记录。"
+            ),
+        }
+    )
+    return result
+
+
+def _gpu_utilization(question: str, role: str) -> dict[str, Any]:
+    intent = "gpu_utilization"
+    result = _base_result(question, role, intent)
+    start, end, label, year = _period(question)
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT cluster_id, SUM(card_hours), SUM(utilized_hours)
+                FROM gpu_usage_daily
+                WHERE to_char(date, 'YYYY-MM') BETWEEN %s AND %s
+                GROUP BY cluster_id
+                ORDER BY SUM(utilized_hours) / NULLIF(SUM(card_hours), 0) DESC NULLS LAST
+                """,
+                (start, end),
+            )
+            raw_rows = cur.fetchall()
+    finally:
+        conn.close()
+    title = f"{label} 分集群 GPU 利用率"
+    rows: list[dict[str, Any]] = []
+    table_rows: list[list[Any]] = []
+    categories: list[str] = []
+    rates: list[float | None] = []
+    total_card_hours = 0.0
+    total_utilized = 0.0
+    for cluster_id, card_hours, utilized_hours in raw_rows:
+        rate = _pct(utilized_hours, card_hours, 1)
+        card_wan = _num(float(card_hours), 1)
+        utilized_wan = _num(float(utilized_hours), 1)
+        total_card_hours += float(card_hours)
+        total_utilized += float(utilized_hours)
+        rows.append(
+            {
+                "集群": cluster_id,
+                "卡时": card_wan,
+                "利用卡时": utilized_wan,
+                "利用率(%)": rate,
+            }
+        )
+        table_rows.append([cluster_id, card_wan, utilized_wan, rate])
+        categories.append(cluster_id)
+        rates.append(rate)
+    total_rate = _pct(total_utilized, total_card_hours, 1)
+    if rows:
+        table_rows.append(
+            ["合计", _num(total_card_hours, 1), _num(total_utilized, 1), total_rate]
+        )
+    table = {
+        "title": title,
+        "columns": ["集群", "卡时", "利用卡时", "利用率（%）"],
+        "rows": table_rows,
+    }
+    result.update(
+        {
+            "period": label,
+            "entities": [{"name": label, "label": "时间", "how": "exact"}],
+            "rows": rows,
+            "columns": table["columns"],
+            "table": table,
+            "chart": _bar(title, categories, rates, "利用率", "%") if rows else None,
+            "n": len(rows),
+            "total": total_rate if rows else None,
+            "note": (
+                f"{label} 按 gpu_usage_daily 按集群汇总；利用率 = utilized_hours / card_hours。"
+                if rows
+                else f"{label} 在 gpu_usage_daily 中没有记录。"
+            ),
+        }
+    )
+    return result
+
+
 def ask(question: str, role: str) -> dict[str, Any]:
     q = (question or "").strip()
     detected = detect_intent(q)
@@ -424,4 +836,12 @@ def ask(question: str, role: str) -> dict[str, Any]:
         return _top_customers(q, role, int(detected.get("limit") or 5))
     if intent == "headcount":
         return _headcount(q, role, detected.get("group_by"))
-    return _contract_status(q, role)
+    if intent == "contract_status":
+        return _contract_status(q, role)
+    if intent == "gross_margin":
+        return _gross_margin(q, role)
+    if intent == "budget_execution":
+        return _budget_execution(q, role)
+    if intent == "api_usage":
+        return _api_usage(q, role)
+    return _gpu_utilization(q, role)

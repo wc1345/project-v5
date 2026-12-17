@@ -1,6 +1,6 @@
-# V5 智能体层（第一阶段 + P2.1 + P2.2a）
+# V5 智能体层（第一阶段 + P2.1 + P2.2a + P2.2b）
 
-沿用 V4 的角色卡 + MCP 工具 + 受控循环；第一阶段接文档和图谱问答，P2.1 增加四类核心指标问答，P2.2a 先给 boss 打开单表通用查询。
+沿用 V4 的角色卡 + MCP 工具 + 受控循环；第一阶段接文档和图谱问答，P2.1 加四类核心指标，P2.2a 给 boss 打开单表通用查询，P2.2b 增加毛利率、预算执行、API 用量/错误率、GPU 利用率。
 
 ## 进程
 
@@ -53,7 +53,7 @@ V5_GRAPH_PATH=v5_export/kuzu/v5.kuzu
 V5_EMBED_MODEL_PATH=models/bge-m3
 ```
 
-当前本机使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。`lc_agent` 默认；LangChain/provider 出错时 `agent.server` 切回手写版。两套都只看到角色卡白名单里的工具（boss 含 `ask` / `find_rows` / `aggregate`；admin 含 `ask`；sales/rd 不含）。
+当前本机使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。`lc_agent` 默认；LangChain/provider 出错时 `agent.server` 切回手写版。两套都只看到角色卡白名单里的工具（boss 含 `ask` / `find_rows` / `aggregate`；admin 含 `ask`；rd 含 `ask`；sales 均不含 `ask`）。
 
 向量召回用 `BAAI/bge-m3`：把模型放到 `models/bge-m3`（默认从 ModelScope/HuggingFace 获取，目录已 gitignore）；本机已放。目录缺失时 `search_docs` 自动退回字面锚点/关键词检索，`/api/health` 的 `vector_ready` 会显示 `false` 和原因。
 
@@ -65,11 +65,11 @@ V5_EMBED_MODEL_PATH=models/bge-m3
 .venv\Scripts\python.exe -m unittest discover -s agent/tests -v
 ```
 
-测试覆盖四角色映射、文档/图谱权限、字段脱敏、答案投影和引用核验，以及 P2.1 指标意图、角色门禁、表格/图表投影与重复 ask 去重，P2.2a 通用表格角色门禁和投影；不需要启动 LLM。
+测试覆盖四角色映射、文档/图谱权限、字段脱敏、答案投影和引用核验，以及 P2.1 指标意图、角色门禁、表格/图表投影与重复 ask 去重，P2.2a 通用表格角色门禁和投影，P2.2b 新指标意图与角色门禁；不需要启动 LLM。
 
 ## 当前限制
 
-- `ask` 目前只支持四类指标（分产品线营收、Top 客户、在职人数、合同状态）；boss 可用全部，admin 只可用在职人数，sales/rd 无指标工具；
+- `ask` 当前 8 类指标：分产品线营收、Top 客户、在职人数、合同状态、毛利率、预算执行、API 用量/错误率、GPU 利用率；boss 全部，admin 可用在职人数/预算执行，rd 可用 API/GPU，sales 仍无指标工具；
 - `find_rows` / `aggregate` 当前只对 boss 开放，仅单表等值筛选、单列 count/sum/avg/min/max 和最多两字段分组；不写 SQL、不跨表、不算比率；
 - `verify` / `profile` / `compare` / `assess` 尚未接入；
 - 还没有个人账号；目前是角色账号；

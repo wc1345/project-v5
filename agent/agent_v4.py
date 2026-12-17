@@ -86,8 +86,9 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
             "返回 rows / table / chart / source / note；它不查文档原文，也不查单实体属性。"
         )
         tool_rule = (
-            "7. **指标统计先用 `ask`。** 问数量、金额、排名、分布（如分产品线营收、Top 客户、\n"
-            "   在职人数、合同状态）时，直接把整个问题交给 `ask`；它返回的 rows/table 就是表格口径。\n"
+            "7. **指标统计先用 `ask`。** 问数量、金额、排名、分布、比率（如营收、Top 客户、\n"
+            "   在职人数、合同状态、毛利率、预算执行、API 用量、GPU 利用率）时，直接把整个问题交给 `ask`；\n"
+            "   它返回的 rows/table 就是表格口径。\n"
             "   返回 unsupported/denied 时照实说明这个指标或角色权限不可用，不自己写 SQL，\n"
             "   也不要把检索到的几行当成全量统计。"
         )

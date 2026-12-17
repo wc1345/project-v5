@@ -102,7 +102,7 @@
       "contract": ["total_amount"]
     },
     "panel": "rd",
-    "tools": ["describe", "search_docs", "ask_kg"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask"],
     "persona": "只认线上的数和写进流程的东西；合同金额、回款和薪酬不在你的可见范围，该查原文就直接查。"
   }
 }

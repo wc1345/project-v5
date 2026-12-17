@@ -32,8 +32,28 @@ class IntentTest(unittest.TestCase):
         self.assertTrue(metrics_v5.can_answer("boss", "revenue_by_line"))
         self.assertTrue(metrics_v5.can_answer("admin", "headcount"))
         self.assertFalse(metrics_v5.can_answer("admin", "revenue_by_line"))
+        self.assertTrue(metrics_v5.can_answer("admin", "budget_execution"))
+        self.assertFalse(metrics_v5.can_answer("admin", "api_usage"))
+        self.assertTrue(metrics_v5.can_answer("rd", "api_usage"))
+        self.assertTrue(metrics_v5.can_answer("rd", "gpu_utilization"))
+        self.assertFalse(metrics_v5.can_answer("rd", "budget_execution"))
         self.assertFalse(metrics_v5.can_answer("sales", "top_customers"))
         self.assertEqual(metrics_v5.supported_for("sales"), [])
+
+    def test_new_metric_intents(self) -> None:
+        self.assertEqual(metrics_v5.detect_intent("2026 Q3 各产品线毛利率")["intent"], "gross_margin")
+        self.assertEqual(
+            metrics_v5.detect_intent("2026 Q3 各部门预算执行情况")["intent"],
+            "budget_execution",
+        )
+        self.assertEqual(
+            metrics_v5.detect_intent("2026年11月 API 调用量与错误率")["intent"],
+            "api_usage",
+        )
+        self.assertEqual(
+            metrics_v5.detect_intent("2026年11月 GPU 利用率")["intent"],
+            "gpu_utilization",
+        )
 
 
 class MetricProjectionTest(unittest.TestCase):
