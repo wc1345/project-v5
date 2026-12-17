@@ -27,7 +27,7 @@ export default defineConfig({
       env: { V5_MOCK_PORT: String(mockPort), V5_MOCK_LOG: '0' },
     },
     {
-      command: 'npm run dev',
+      command: 'npm run dev -- --bypass-lock',
       url: `http://127.0.0.1:${webPort}`,
       reuseExistingServer: true,
       timeout: 30_000,

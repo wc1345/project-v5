@@ -42,6 +42,7 @@ npm run dev      # 终端 2：http://127.0.0.1:5173
 - 导出（P3）：答案导出 Markdown / JSON / CSV（表格与图表数据）
 - 无障碍（P3）：skip link、语义化区域、`aria-live` 状态、键盘可操作的工作区 tabs/筛选按钮、图表隐藏数据表与 `role=img` 标签、减少动效偏好
 - 五层融合第一阶段：V5 文档 + Kuzu 图谱问答，保留 V4 的 `lc_agent`（默认）/`agent_v4`（兜底）+ MCP 工具架构；角色由服务端 token 解析，浏览器不传 `X-Role`
+- 五层融合第二阶段（P2.1）：boss 可分产品线营收 / Top 客户 / 在职人数 / 合同状态；admin 可查在职人数；指标结果自动出表格、图表和工作区“数据”tab，仍带来源与角色限制
 
 ## 目录
 
@@ -75,11 +76,14 @@ npm run e2e          # 无头；自动启动隔离的 mock(8797) 与 vite(5174)
 npm run e2e:headed   # 有头调试
 ```
 
+隔离的 Vite 带 `--bypass-lock`，真实 Vite(5173) 也在运行时可以同时跑 E2E；它不会访问真实 API。
+
 默认使用本机 Edge（`channel=msedge`）；其他浏览器可设 `PW_CHANNEL=chrome`。测试覆盖：OpenUI 渲染与引用、ECharts 画布点击筛选、多会话新建/切换/刷新恢复、Markdown/JSON 导出、键盘 skip link、`aria-live`、图表语义和分类按钮。
 
 ## 下一步
 
-- 第一阶段：文档 + 图谱问答已接真实 agent；第二阶段接 `ask` / `find_rows` / `aggregate` 与表格取数；
+- 第一阶段：文档 + 图谱问答；P2.1：`ask` 四类指标、表格/图表和指标来源已接真实 agent；
+- 后续：扩展 `ask` 指标、接通用 `find_rows` / `aggregate` 与判断工具；
 - 个人账号：把 `app_user` → `employee_id` → 角色/权限做成 Principal，再实现 sales 的“本人名下”行级过滤；
 - 多会话历史后续可加会话重命名、搜索和跨设备同步。
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
 import re
 from typing import Any
@@ -158,6 +159,23 @@ class _CitationBuilder:
         self._full_text[cid] = quote
         return cid
 
+    def add_metric(self, result: dict[str, Any]) -> str:
+        cid = f"c{len(self.items) + 1}"
+        title = _text((result.get("table") or {}).get("title") or result.get("metric"))
+        source = _text(result.get("source") or "PG v5")
+        snippet = _text(result.get("note"))
+        self.items.append(
+            {
+                "id": cid,
+                "title": title or "指标查询",
+                "source": source,
+                "snippet": snippet[:260],
+                "kind": "metric",
+            }
+        )
+        self._full_text[cid] = snippet
+        return cid
+
     def match_evidence(self, doc: str, quote: str) -> str | None:
         """只认工具返回里真实出现过的依据，避免把模型编的文档变成引用。"""
         needle = quote.replace("\n", " ").strip()
@@ -217,6 +235,8 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
     """返回与 web/src/api/types.ts 的 AgentResult 对齐的字典。"""
     builder = _CitationBuilder()
     graph: dict[str, Any] | None = None
+    metric_visuals: list[tuple[str, dict[str, Any]]] = []
+    seen_metrics: set[tuple[str, str, str]] = set()
 
     for call in collector.calls:
         result = call.result
@@ -229,6 +249,19 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
             builder.add_graph(result)
             if result.get("graph") and not result.get("error"):
                 graph = result["graph"]
+        elif call.name == "ask":
+            if not result.get("error") and (
+                result.get("rows") or result.get("table") or result.get("chart")
+            ):
+                metric_key = (
+                    _text(result.get("intent")),
+                    _text((result.get("table") or {}).get("title") or result.get("metric")),
+                    _text(result.get("source")),
+                )
+                if metric_key not in seen_metrics:
+                    seen_metrics.add(metric_key)
+                    cid = builder.add_metric(result)
+                    metric_visuals.append((cid, result))
 
     evidence_items = _norm_evidence(answer.get("依据"))
     evidence_blocks: list[dict[str, Any]] = []
@@ -249,7 +282,7 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
                 "text": f"依据：{prefix}{quote_text}{marker}",
             }
         )
-    if not evidence_blocks:
+    if not evidence_blocks and not metric_visuals:
         # 模型没有给出可核实的引文时，用本次工具真实返回的片段兜底展示证据，
         # 不让“模型自己写的文档名”变成引用。
         if builder._graph_ids:
@@ -281,6 +314,15 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
     if counter and counter not in {"未见相反材料", "未见相反材料。", "无"}:
         blocks.append({"type": "paragraph", "text": f"反向：{counter}"})
     blocks.extend(evidence_blocks)
+    for cid, metric in metric_visuals:
+        chart_spec = copy.deepcopy(metric.get("chart"))
+        if chart_spec:
+            chart_spec["refs"] = [cid]
+            blocks.append({"type": "chart", "spec": chart_spec, "refs": [cid]})
+        table_spec = copy.deepcopy(metric.get("table"))
+        if table_spec:
+            table_spec["refs"] = [cid]
+            blocks.append({"type": "table", "spec": table_spec, "refs": [cid]})
     missing = _text(answer.get("没有的"))
     if missing:
         blocks.append(

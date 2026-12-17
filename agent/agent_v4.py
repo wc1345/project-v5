@@ -17,7 +17,7 @@ import requests
 from .collector import EvidenceCollector
 from .config import LLM_API_KEY, LLM_BASE, LLM_MODEL, require_llm
 from .mcp_client import DEFAULT_URL, ToolClient
-from retrieval import graph_v5
+from retrieval import graph_v5, metrics_v5
 from retrieval.policy import load_roles
 
 MAX_STEPS = 4
@@ -66,6 +66,35 @@ def _catalog_text(cat: dict[str, Any]) -> str:
 
 def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
     seen, hidden = _seen_text(cat)
+    ask_enabled = "ask" in (cfg.get("tools") or [])
+    supported_metrics = "、".join(metrics_v5.supported_for(role)) or "无"
+    tool_lines = [
+        "1. `describe`: 看当前角色能看到的类、关系和文档边界；不确定先调它。",
+        '2. `search_docs`: `{"q": "检索词", "k": 4}`。找原文片段，每条带文档名和 chunk。',
+        "   编号（HT-0001、EMP-0001、HF-054）直接写进 q 命中率最高。",
+        '3. `ask_kg`: `{"name": "实体名或编号", "what": "收窄词（可空）", "reverse": false}`。',
+        "   查某个已知实体的节点属性和相邻关系；问“谁指向它”用 reverse=true。",
+        "   返回 facts（subject/rel/object/source）和 entities；有歧义时先看 candidates。",
+    ]
+    if ask_enabled:
+        tool_lines.append(
+            '4. `ask`: `{"q": "整个问题"}`。把指标统计/排名/分布问题交给 V5 语义层；'
+            f"当前角色可用：{supported_metrics}。"
+            "返回 rows / table / chart / source / note；它不查文档原文，也不查单实体属性。"
+        )
+        tool_rule = (
+            "7. **指标统计先用 `ask`。** 问数量、金额、排名、分布（如分产品线营收、Top 客户、\n"
+            "   在职人数、合同状态）时，直接把整个问题交给 `ask`；它返回的 rows/table 就是表格口径。\n"
+            "   返回 unsupported/denied 时照实说明这个指标或角色权限不可用，不自己写 SQL，\n"
+            "   也不要把检索到的几行当成全量统计。"
+        )
+    else:
+        tool_rule = (
+            "7. **当前没有表格聚合工具。** 如果问题需要按条件求和/去重计数/分组统计，\n"
+            "   而 describe 和 ask_kg 只给类总数或单实体事实，不要拿检索到的几行当全量，\n"
+            "   说明需要表格/指标工具（当前角色不可用）或缺什么。只能用工具实际给出的数字。"
+        )
+    tools_text = "\n".join(tool_lines)
     return f"""你是{cfg.get('title') or role}。
 
 {cfg.get('persona', '')}
@@ -82,13 +111,8 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
 
 {_catalog_text(cat)}
 
-**可用工具（只有这三个）：**
-1. `describe`: 看当前角色能看到的类、关系和文档边界；不确定先调它。
-2. `search_docs`: `{{"q": "检索词", "k": 4}}`。找原文片段，每条带文档名和 chunk。
-   编号（HT-0001、EMP-0001、HF-054）直接写进 q 命中率最高。
-3. `ask_kg`: `{{"name": "实体名或编号", "what": "收窄词（可空）", "reverse": false}}`。
-   查某个已知实体的节点属性和相邻关系；问“谁指向它”用 reverse=true。
-   返回 facts（subject/rel/object/source）和 entities；有歧义时先看 candidates。
+**可用工具（角色白名单）：**
+{tools_text}
 
 规矩：
 1. 先查再答。没查过就说“没有”是错的；图和文档都空，才说“查不到”。
@@ -97,9 +121,7 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
 4. 两份材料对不上时，把冲突摆出来，不替谁裁定。
 5. 问句指不出是哪一条、工具返回多个候选都能答时，先反问，把候选摆出来。
 6. 问概念可以解释常识，但公司事实只能查库；查不到就说“我的可见范围里没有”。
-7. **当前没有表格聚合工具。** 如果问题需要按条件求和/去重计数/分组统计，
-   而 describe 和 ask_kg 只给类总数或单实体事实，不要拿检索到的几行当全量，
-   说明“这个数需要表格工具（第二阶段）”或缺什么。只能用工具实际给出的数字。
+{tool_rule}
 8. 问“有哪些 / 哪几个 / 列出来”时，如果工具返回了多条事实，答案要逐条写出
    关键编号或名称（例如合同编号、故障编号），不能只概括成“多个”。
 9. 依据里的文档名、字段和引文必须来自本次工具返回；找不到工具证据时宁可把
@@ -107,6 +129,7 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
 10. 答案正文给业务读者看：不要在结论/倾向/反向里出现内部工具名、英文 snake_case
     字段名或 rel_ 关系名（如 total_amount、rel_contract_customer、search_docs）；
     需要说字段时用中文业务名称。依据可以引用原文，但不要把工具名当结论。
+11. 需要合计/汇总时直接用工具返回的 `total` 或“合计”行，不要自己心算已经四舍五入的明细。
 
 **怎么作答：** 分四段，一段一行，不铺垫。
 - 结论：一行写完事实，60 字以内，关键对象和数字要写进去。
@@ -190,6 +213,21 @@ def _fmt_describe(result: dict[str, Any]) -> str:
     return "\n".join(x for x in lines if x)
 
 
+def _fmt_ask(result: dict[str, Any]) -> str:
+    note = result.get("note", "")
+    if result.get("error"):
+        return f"（ask 无法回答：{note}）"
+    rows = result.get("rows") or []
+    lines = [note]
+    for row in rows[:20]:
+        lines.append("  " + " | ".join(f"{key}={value}" for key, value in row.items()))
+    if len(rows) > 20:
+        lines.append(f"  …另有 {len(rows) - 20} 行")
+    if result.get("total") is not None:
+        lines.append(f"  合计={result['total']}{result.get('unit') or ''}")
+    return "\n".join(x for x in lines if x)
+
+
 def prefetch(
     question: str,
     role: str,
@@ -213,6 +251,19 @@ def prefetch(
              thought="系统预检索", n=0, hit=_fmt_search(result)[:200])
     except Exception as exc:
         lines.append(f"（原文预检索失败：{type(exc).__name__}: {exc}）")
+
+    try:
+        roles = load_roles()
+        role_tools = (roles.get(role) or {}).get("tools") or []
+        detected = metrics_v5.detect_intent(question)
+        intent = detected.get("intent")
+        if "ask" in role_tools and intent and metrics_v5.can_answer(role, intent):
+            result = call("ask", {"q": question})
+            lines.append(_fmt_ask(result))
+            emit("step", tool="ask", args={"q": question},
+                 thought="系统预检索指标", n=0, hit=_fmt_ask(result)[:200])
+    except Exception as exc:
+        lines.append(f"（指标预检索失败：{type(exc).__name__}: {exc}）")
 
     ids = re.findall(r"(?<![A-Za-z0-9])[A-Za-z]{2,}-\d{3,}(?![\d-])", question)
     seen: set[str] = set()
@@ -389,6 +440,12 @@ def ask(
                     {"q": str(args.get("q") or question), "k": int(args.get("k") or 4)},
                 )
                 rendered = _fmt_search(result)
+            elif action == "ask":
+                result = client.call(
+                    "ask",
+                    {"q": str(args.get("q") or question)},
+                )
+                rendered = _fmt_ask(result)
             elif action == "ask_kg":
                 result = client.call(
                     "ask_kg",
@@ -404,7 +461,7 @@ def ask(
                 rendered = _fmt_describe(result)
             else:
                 rendered = (
-                    f"（当前没有这个工具：{action}；只有 describe、search_docs、ask_kg）"
+                    f"（当前没有这个工具：{action}；可用工具见角色卡白名单）"
                 )
             trace.append(f"{action}({json.dumps(args, ensure_ascii=False)[:80]})")
             if verbose:

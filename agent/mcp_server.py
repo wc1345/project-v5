@@ -1,4 +1,4 @@
-"""V5 工具服务：V4 的 MCP 骨架，第一阶段暴露 describe / search_docs / ask_kg。
+"""V5 工具服务：V4 的 MCP 骨架，暴露 describe / search_docs / ask_kg / ask。
 
 身份走请求头 X-Role，工具参数里没有 role；API 服务端只允许把登录 token
 解析出的角色键放进这个头。没有 X-Role 时不默认成 boss。
@@ -57,8 +57,9 @@ def _denied(tool: str, role: str) -> dict:
 mcp = MCPServer(
     name="v5-tools",
     instructions=(
-        "V5 知识库工具第一阶段：describe 看图/文档目录和可见边界；"
+        "V5 知识库工具：describe 看图/文档目录和可见边界；"
         "search_docs 检索 v5_chunks 原文；ask_kg 查某个 V5 图谱实体的事实和关系。"
+        "ask 把指标统计问题交给 V5 语义层；当前支持四类核心指标，角色没有权限时会拒绝。"
         "可见范围由请求头 X-Role 对应的角色卡决定，工具参数里没有角色。"
         "返回空结果时先读 note：看不到/被权限挡和确实不存在不是一回事。"
     ),
@@ -110,6 +111,20 @@ def ask_kg(
     if not _allowed(role, "ask_kg"):
         return _denied("ask_kg", role)
     return T.tool_kg(name, role, what=what or "", reverse=bool(reverse))
+
+
+@mcp.tool()
+def ask(q: str, ctx: Context | None = None) -> dict:
+    """把指标统计问题交给 V5 语义层（当前支持四类核心指标）。
+
+    注册的指标：分产品线营收、Top 客户营收、在职员工人数、合同状态分布。
+    返回 intent、entities、rows、table、chart、note；n 为行数。问题不属于这四类时
+    返回 error=unsupported，不会自由生成 SQL；当前角色没有指标权限时返回 error=denied。
+    """
+    role = _role_of(ctx)
+    if not _allowed(role, "ask"):
+        return _denied("ask", role)
+    return T.tool_ask(q, role)
 
 
 def main() -> int:

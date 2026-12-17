@@ -75,9 +75,9 @@ python tools/graph_view.py        # http://127.0.0.1:8770
 Cypher 输入框、图/表切换、点节点看属性、双击展开邻居、全库概览、核心实体图、全量密度图。
 只读打开图文件。
 
-## 体验层（P0/P1/P2/P3 + 第一阶段真实接入）
+## 体验层（P0/P1/P2/P3 + 第一阶段 + P2.1 真实接入）
 
-`web/` 是 React + Vite + TypeScript 体验层；第一阶段已通过 `agent/` + `retrieval/` 接上 V5 数据/图谱，保留 V4 智能体层架构：
+`web/` 是 React + Vite + TypeScript 体验层；第一阶段已通过 `agent/` + `retrieval/` 接上 V5 文档/图谱，P2.1 接上四类核心指标，保留 V4 智能体层架构：
 
 ```text
 web → agent（lc_agent 默认 / agent_v4 兜底）→ MCP(8765) → retrieval → PG v5 + Kuzu
@@ -94,7 +94,7 @@ npm run dev                                    # 终端 3：http://127.0.0.1:517
 
 LLM 配置在项目根 `.env` 的 `LLM_BASE` / `LLM_API_KEY` / `LLM_MODEL`；本机当前使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。演示账号：`boss` / `sales` / `rd` / `admin`，密码任意非空（`pm` 已删除）。
 
-只做前端离线开发时仍可用 `cd web && npm run mock`；E2E 会使用隔离的 mock(8797) 与 Vite(5174)，不会占用真实 API。
+只做前端离线开发时仍可用 `cd web && npm run mock`；E2E 会使用隔离的 mock(8797) 与 Vite(5174)，并通过 `--bypass-lock` 在真实 Vite 也在运行时独立启动，不会占用真实 API。
 
 已实现：
 
@@ -107,7 +107,8 @@ LLM 配置在项目根 `.env` 的 `LLM_BASE` / `LLM_API_KEY` / `LLM_MODEL`；本
 - P2：`AgentResult.blocks` 确定性映射成 OpenUI Lang，`@openuidev/react-lang` 按 SSE `ui` 事件流式渲染；`ui=false` / 解析失败回退 `AnswerView`
 - P3：多会话历史（按用户隔离）、图表点击联动过滤、Markdown/JSON/CSV 导出、无障碍、Playwright E2E（`npm run e2e`）
 - 第一阶段真实接入（2026-12-17）：`describe` / `search_docs` / `ask_kg` 三个 V5 工具；文档权限按 `v5_chunks.permission`、图谱按角色标签和字段脱敏；SSE 不暴露模型 thought，结果走本地 OpenUI composer
-- 未接（第二阶段）：`ask` / `find_rows` / `aggregate` / `verify` / `profile` / `compare` / `assess`，以及个人账号的本人数据范围
+- P2.1 指标真实接入（2026-12-17）：`ask` 支持 boss 的分产品线营收 / Top 客户 / 在职人数 / 合同状态，admin 只开放在职人数；结果自动带表格、图表、合计和指标来源，工作区“数据”tab 可直接打开
+- 后续阶段：`ask` 扩展更多指标、`find_rows` / `aggregate` / `verify` / `profile` / `compare` / `assess` 通用表格与判断工具，以及个人账号的本人数据范围
 
 接口契约见 [docs/体验层接口契约.md](docs/体验层接口契约.md)。mock 仍覆盖营收、Top 客户、组织、合同、故障文档、薪酬权限、歧义澄清，供离线开发和 E2E 使用。OpenUI 组件库提示词快照在 `web/openui-system-prompt.md`，校验：`npm run openui:verify`，E2E：`cd web && npm run e2e`。
 
@@ -173,4 +174,5 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
   - 图 20,514 节点 / 41,093 边 · 本体 v1.0（40 类型 / 39 关系）
   - 别名证据 8,477 条（编号 / 全名 / 索引实体 / 语义）
 - 已完成：智能体层第一阶段（V5 文档 + 图谱，V4 架构；LangChain 默认、手写兜底）
-- 下一步：第二阶段 `ask`/`find_rows`/`aggregate`/`verify`，以及个人账号 `app_user` → `employee_id` 的权限绑定
+- 已完成：P2.1 指标问答（`ask` 四类指标 + 工作区图表/表格 + 角色门禁）
+- 下一步：P2.2 扩展指标并接 `find_rows`/`aggregate`；之后 `verify`/`profile`/`compare`/`assess`，以及个人账号 `app_user` → `employee_id` 的权限绑定

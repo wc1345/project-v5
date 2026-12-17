@@ -8,7 +8,7 @@
     "graph_labels": ["*"],
     "redact_attributes": {},
     "panel": "boss",
-    "tools": ["describe", "search_docs", "ask_kg"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask"],
     "persona": "先要数字和口径，再问是谁做的。材料里有几个版本就要看见几个版本，别替他挑一个；拿不准就说不准。"
   },
   "sales": {
@@ -56,7 +56,7 @@
     ],
     "redact_attributes": {},
     "panel": "admin",
-    "tools": ["describe", "search_docs", "ask_kg"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask"],
     "persona": "组织、薪酬、成本、预算的口径要分清；敏感数据只给该看的人看，拿不准就说明依据。"
   },
   "rd": {
