@@ -21,6 +21,7 @@ from retrieval import docs_v5, graph_v5, tables_v5
 from retrieval.policy import load_roles
 
 from . import answer_adapter
+from .auth import get_app_user, verify_password
 from .collector import EvidenceCollector
 from .config import (
     API_HOST,
@@ -63,6 +64,17 @@ def _user_for(role: str) -> dict[str, str]:
     }
 
 
+def _personal_user(app_user: dict[str, Any]) -> dict[str, str]:
+    role = str(app_user.get("role_key") or "")
+    return {
+        "username": str(app_user.get("username") or ""),
+        "display": str(app_user.get("display_name") or app_user.get("username") or ""),
+        "role": role,
+        "roleLabel": ROLE_LABELS.get(role, role),
+        "employeeId": str(app_user.get("employee_id") or ""),
+    }
+
+
 def _read_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
     size = int(handler.headers.get("Content-Length") or 0)
     if size > 2_000_000:
@@ -82,6 +94,7 @@ def _run_agent(
     question: str,
     on_step,
     requested_mode: str | None = None,
+    employee_id: str = "",
 ) -> tuple[dict[str, Any], EvidenceCollector, str]:
     """LangChain 默认，异常时切手写版；collector 只保留最终运行的那一遍。"""
     mode = (requested_mode or "auto").lower()
@@ -93,7 +106,11 @@ def _run_agent(
             from . import lc_agent
 
             answer = lc_agent.ask(
-                role, question, on_step=on_step, collector=collector
+                role,
+                question,
+                on_step=on_step,
+                collector=collector,
+                employee_id=employee_id,
             )
             return answer, collector, "lc"
         except Exception as exc:
@@ -105,7 +122,13 @@ def _run_agent(
     require_llm()
     from . import agent_v4
 
-    answer = agent_v4.ask(role, question, on_step=on_step, collector=collector)
+    answer = agent_v4.ask(
+        role,
+        question,
+        on_step=on_step,
+        collector=collector,
+        employee_id=employee_id,
+    )
     if last_error is not None:
         print("[agent] 已由手写版完成本轮。")
     return answer, collector, "hand"
@@ -195,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         role = user["role"]
         if path == "/api/auth/me":
-            self._json(200, _user_for(role))
+            self._json(200, user)
             return
         if path == "/api/graph/neighbors":
             focus = (query.get("focus") or ["字节跳动"])[0]
@@ -258,13 +281,29 @@ class Handler(BaseHTTPRequestHandler):
             return
         username = str(body.get("username") or "").strip()
         password = str(body.get("password") or "")
-        if username not in ROLE_LABELS or not password:
+        if not username or not password:
+            self._error("INVALID_CREDENTIALS", 401, "账号或密码不对")
+            return
+        app_user = get_app_user(username)
+        if app_user is not None:
+            role = str(app_user.get("role_key") or "")
+            if (
+                app_user.get("status") != "active"
+                or role not in ROLE_LABELS
+                or not verify_password(password, str(app_user.get("password_hash") or ""))
+            ):
+                self._error("INVALID_CREDENTIALS", 401, "账号或密码不对")
+                return
+            user = _personal_user(app_user)
+        elif username in ROLE_LABELS:
+            user = _user_for(username)
+        else:
             self._error("INVALID_CREDENTIALS", 401, "账号或密码不对")
             return
         token = f"v5-{username}-{secrets.token_urlsafe(18)}"
         with SESSION_LOCK:
-            SESSIONS[token] = _user_for(username)
-        self._json(200, {"token": token, "user": _user_for(username)})
+            SESSIONS[token] = user
+        self._json(200, {"token": token, "user": user})
 
     def _question(self) -> tuple[dict[str, Any] | None, str]:
         try:
@@ -291,7 +330,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         try:
-            answer, collector, mode = _run_agent(user["role"], question, on_step, str(body.get("mode") or "auto"))
+            answer, collector, mode = _run_agent(
+                user["role"],
+                question,
+                on_step,
+                str(body.get("mode") or "auto"),
+                str(user.get("employeeId") or ""),
+            )
             result = answer_adapter.project(answer, collector, request_id, mode)
             self._json(200, {**result, "requestId": request_id})
         except Exception as exc:
@@ -338,7 +383,11 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             answer, collector, mode = _run_agent(
-                user["role"], question, on_step, str(body.get("mode") or "auto")
+                user["role"],
+                question,
+                on_step,
+                str(body.get("mode") or "auto"),
+                str(user.get("employeeId") or ""),
             )
             result = answer_adapter.project(answer, collector, request_id, mode)
             # 不带 ui 字段：体验层会本地 composeOpenUI；真实 agent 不推 ui 分片。

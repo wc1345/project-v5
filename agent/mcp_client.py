@@ -28,10 +28,12 @@ class ToolClient:
         url: str = DEFAULT_URL,
         role: str = "boss",
         collector: EvidenceCollector | None = None,
+        employee_id: str = "",
     ):
         self.url = url
         self.role = role
         self.collector = collector
+        self.employee_id = employee_id
         self._loop = asyncio.new_event_loop()
         self._stack: AsyncExitStack | None = None
         self._session: ClientSession | None = None
@@ -42,9 +44,12 @@ class ToolClient:
 
     async def _connect(self) -> None:
         self._stack = AsyncExitStack()
+        headers = {"X-Role": quote(self.role)}
+        if self.employee_id:
+            headers["X-Employee-Id"] = quote(self.employee_id)
         http_client = await self._stack.enter_async_context(
             httpx2.AsyncClient(
-                headers={"X-Role": quote(self.role)},
+                headers=headers,
                 timeout=180,
             )
         )

@@ -134,8 +134,16 @@ def tool_find_rows(
     where: dict[str, Any] | None = None,
     columns: list[str] | None = None,
     limit: int = 20,
+    employee_id: str = "",
 ) -> dict[str, Any]:
-    return tables_v5.find_rows(role, table, where=where, columns=columns, limit=limit)
+    return tables_v5.find_rows(
+        role,
+        table,
+        where=where,
+        columns=columns,
+        limit=limit,
+        employee_id=employee_id,
+    )
 
 
 def tool_aggregate(
@@ -146,6 +154,7 @@ def tool_aggregate(
     where: dict[str, Any] | None = None,
     group_by: list[str] | None = None,
     limit: int = 20,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     return tables_v5.aggregate(
         role,
@@ -155,6 +164,7 @@ def tool_aggregate(
         where=where,
         group_by=group_by,
         limit=limit,
+        employee_id=employee_id,
     )
 
 

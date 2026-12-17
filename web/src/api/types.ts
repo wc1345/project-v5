@@ -5,6 +5,7 @@ export interface User {
   display: string
   role: Role
   roleLabel: string
+  employeeId?: string
 }
 
 export interface Citation {

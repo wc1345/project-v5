@@ -125,6 +125,11 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
         )
     else:
         table_rule = ""
+    if role == "sales":
+        table_rule += (
+            " 销售通用表格只按登录个人账号绑定的员工过滤本人名下数据；"
+            "未绑定员工的角色演示账号会被拒绝。不得绕过工具查询或声称看到了他人数据。"
+        )
     tools_text = "\n".join(tool_lines)
     return f"""你是{cfg.get('title') or role}。
 
@@ -417,6 +422,7 @@ def ask(
     on_step: Callable[[dict[str, Any]], None] | None = None,
     collector: EvidenceCollector | None = None,
     max_steps: int = MAX_STEPS,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     require_llm()
     roles = load_roles()
@@ -432,7 +438,12 @@ def ask(
             except Exception:
                 pass
 
-    client = ToolClient(url=url, role=role, collector=collector).connect()
+    client = ToolClient(
+        url=url,
+        role=role,
+        collector=collector,
+        employee_id=employee_id,
+    ).connect()
     try:
         emit("step", tool="describe", thought="先看图和文档清单", n=0)
         cat = client.call("describe")

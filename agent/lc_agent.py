@@ -30,16 +30,21 @@ class _MCPToolbox:
         role: str,
         url: str = DEFAULT_URL,
         collector: EvidenceCollector | None = None,
+        employee_id: str = "",
     ):
         self.role = role
         self.url = url
         self.collector = collector
+        self.employee_id = employee_id
         self._cli: ToolClient | None = None
 
     def _ensure(self) -> ToolClient:
         if self._cli is None:
             self._cli = ToolClient(
-                url=self.url, role=self.role, collector=self.collector
+                url=self.url,
+                role=self.role,
+                collector=self.collector,
+                employee_id=self.employee_id,
             ).connect()
         return self._cli
 
@@ -248,6 +253,7 @@ def ask(
     max_calls: int | None = None,
     on_step=None,
     collector: EvidenceCollector | None = None,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     require_llm()
     max_calls = max_calls if max_calls is not None else MAX_TOOL_CALLS
@@ -273,7 +279,12 @@ def ask(
     if role not in roles:
         raise SystemExit(f"没有这个角色：{role}（有 {'、'.join(roles)}）")
     cfg = roles[role]
-    box = _MCPToolbox(role=role, url=url, collector=collector)
+    box = _MCPToolbox(
+        role=role,
+        url=url,
+        collector=collector,
+        employee_id=employee_id,
+    )
     messages: list[Any] = []
     text = ""
     trace: list[str] = []

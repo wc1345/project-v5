@@ -46,6 +46,7 @@ npm run dev      # 终端 2：http://127.0.0.1:5173
 - 五层融合第二阶段（P2.2a）：boss 增加通用只读 `find_rows` / `aggregate`（单表等值筛选、最多两字段分组、行数 1–50），结果同样投影为表格/图表和 `table` 来源；admin/rd 后由 P2.2c-1 按白名单加入
 - 五层融合第二阶段（P2.2b）：`ask` 新增毛利率、预算执行、API 用量与错误率、GPU 利用率；boss 全开，admin 可用预算执行和在职人数，rd 可用 API/GPU 指标，sales 仍无指标工具
 - 五层融合第二阶段（P2.2c-1）：admin/rd 按角色表白名单使用 `find_rows` / `aggregate`；admin 14 张，rd 37 张，RD 的 `contract.total_amount` 在表格层隐藏；admin 示例增加“2026年11月各部门薪酬总成本”
+- 五层融合第二阶段（P2.2c-2）：登录页销售示例改为个人账号 `sales_0096 / demo`；销售会话带 `employeeId`，`find_rows` / `aggregate` 只返回本人合同/订单/回款/客户/跟进；角色演示账号 `sales` 仍可登录但不具备个人表格范围
 
 ## 目录
 
@@ -86,7 +87,7 @@ npm run e2e:headed   # 有头调试
 ## 下一步
 
 - 第一阶段：文档 + 图谱问答；P2.1：`ask` 四类指标、表格/图表和指标来源已接真实 agent；
-- 后续：P2.2c-2 个人账号与销售行级范围，再判断工具；
+- 后续：P2.2c-3 图谱/文档的销售本人范围与销售指标，再判断工具；
 - 个人账号：把 `app_user` → `employee_id` → 角色/权限做成 Principal，再实现 sales 的“本人名下”行级过滤；
 - 多会话历史后续可加会话重命名、搜索和跨设备同步。
 

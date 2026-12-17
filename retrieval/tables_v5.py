@@ -34,6 +34,7 @@ SPECIAL_TABLES = {
     "entity_candidates",
     "_ingest_log",
     "pipeline_runs",
+    "app_user",
 }
 _TABLES_CACHE: list[str] | None = None
 _COLUMNS_CACHE: dict[str, list[dict[str, str]]] = {}
@@ -196,23 +197,99 @@ def _validate(role: str, table: str, columns: list[str] | None = None) -> tuple[
     return cols, names
 
 
-def _where_clause(where: dict[str, Any] | None, valid: list[str]) -> tuple[sql.Composable, list[Any]]:
-    if not where:
-        return sql.SQL(""), []
-    if not isinstance(where, dict):
-        raise ValueError("where 必须是字段到值的对象")
+_EMPLOYEE_NAME_CACHE: dict[str, str] = {}
+
+
+def _employee_name(employee_id: str) -> str:
+    if not employee_id:
+        raise PermissionError("销售表格工具需要个人账号绑定的 employee_id")
+    if employee_id in _EMPLOYEE_NAME_CACHE:
+        return _EMPLOYEE_NAME_CACHE[employee_id]
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT name FROM employee WHERE employee_id = %s AND status = '在职'",
+                (employee_id,),
+            )
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise PermissionError("个人账号没有绑定有效的在职员工")
+    _EMPLOYEE_NAME_CACHE[employee_id] = str(row[0])
+    return _EMPLOYEE_NAME_CACHE[employee_id]
+
+
+def _row_condition(
+    role: str,
+    table: str,
+    employee_id: str,
+) -> tuple[sql.Composable | None, list[Any]]:
+    """销售通用表格的行级条件；其他角色不附加。"""
+    if role != "sales":
+        return None, []
+    owner = _employee_name(employee_id)
+    if table == "contract":
+        return sql.SQL("owner = %s"), [owner]
+    if table == "order":
+        return (
+            sql.SQL(
+                "contract_id IN (SELECT contract_id FROM contract WHERE owner = %s)"
+            ),
+            [owner],
+        )
+    if table == "receipt":
+        return (
+            sql.SQL(
+                "invoice_id IN ("
+                "SELECT i.invoice_id FROM invoice i "
+                "JOIN \"order\" o ON o.order_id = i.order_id "
+                "JOIN contract c ON c.contract_id = o.contract_id "
+                "WHERE c.owner = %s)"
+            ),
+            [owner],
+        )
+    if table == "customer_followup":
+        return sql.SQL("owner = %s"), [owner]
+    if table == "customer":
+        return (
+            sql.SQL(
+                "name IN ("
+                "SELECT customer_name FROM contract WHERE owner = %s "
+                "UNION SELECT target_name FROM customer_followup WHERE owner = %s)"
+            ),
+            [owner, owner],
+        )
+    raise PermissionError(f"销售角色没有为 {table} 配置本人范围过滤")
+
+
+def _where_clause(
+    where: dict[str, Any] | None,
+    valid: list[str],
+    row_sql: sql.Composable | None = None,
+    row_params: list[Any] | None = None,
+) -> tuple[sql.Composable, list[Any]]:
     parts: list[sql.Composable] = []
     params: list[Any] = []
-    for column, value in where.items():
-        if column not in valid:
-            raise ValueError(f"where 里的列不存在：{column}")
-        if value is None:
-            parts.append(sql.SQL("{} IS NULL").format(sql.Identifier(column)))
-        else:
-            parts.append(
-                sql.SQL("{} = %s").format(sql.Identifier(column))
-            )
-            params.append(value)
+    if row_sql is not None:
+        parts.append(row_sql)
+        params.extend(row_params or [])
+    if where:
+        if not isinstance(where, dict):
+            raise ValueError("where 必须是字段到值的对象")
+        for column, value in where.items():
+            if column not in valid:
+                raise ValueError(f"where 里的列不存在：{column}")
+            if value is None:
+                parts.append(sql.SQL("{} IS NULL").format(sql.Identifier(column)))
+            else:
+                parts.append(
+                    sql.SQL("{} = %s").format(sql.Identifier(column))
+                )
+                params.append(value)
+    if not parts:
+        return sql.SQL(""), []
     return sql.SQL(" WHERE ") + sql.SQL(" AND ").join(parts), params
 
 
@@ -242,13 +319,15 @@ def find_rows(
     where: dict[str, Any] | None = None,
     columns: list[str] | None = None,
     limit: int = 20,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     try:
         cols, valid = _validate(role, table, columns)
         names = list(columns) if columns else valid
         if not names:
             raise ValueError("columns 不能为空")
-        where_sql, params = _where_clause(where, valid)
+        row_sql, row_params = _row_condition(role, table, employee_id)
+        where_sql, params = _where_clause(where, valid, row_sql, row_params)
         limit = _limit(limit)
         query = (
             sql.SQL("SELECT {} FROM {}").format(
@@ -291,7 +370,10 @@ def find_rows(
             "rows": [[row[name] for name in names] for row in rows],
         },
         "chart": None,
-        "note": f"只读查询 {table}，等值条件 {where or '无'}，按 {names[0]} 升序取 {limit} 行。",
+        "note": (
+            f"只读查询 {table}，等值条件 {where or '无'}，按 {names[0]} 升序取 {limit} 行。"
+            + ("已按登录员工的本人名下范围过滤。" if row_sql is not None else "")
+        ),
     }
 
 
@@ -303,6 +385,7 @@ def aggregate(
     where: dict[str, Any] | None = None,
     group_by: list[str] | None = None,
     limit: int = 20,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     op = (op or "").strip().lower()
     if op not in {"count", "sum", "avg", "min", "max"}:
@@ -325,7 +408,8 @@ def aggregate(
         for name in group_by:
             if name not in valid:
                 raise ValueError(f"{table} 没有列：{name}")
-        where_sql, params = _where_clause(where, valid)
+        row_sql, row_params = _row_condition(role, table, employee_id)
+        where_sql, params = _where_clause(where, valid, row_sql, row_params)
         limit = _limit(limit)
         selects = [sql.Identifier(name) for name in group_by] + [agg]
         query = sql.SQL("SELECT {} FROM {}").format(
@@ -391,5 +475,6 @@ def aggregate(
         "note": (
             f"只读聚合：{table} 对 {column} 做 {op.upper()}，等值条件 {where or '无'}，"
             f"分组 {group_by or '无'}，按结果值降序取 {limit} 行。"
+            + ("已按登录员工的本人名下范围过滤。" if row_sql is not None else "")
         ),
     }

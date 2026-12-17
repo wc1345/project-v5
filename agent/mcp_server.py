@@ -43,6 +43,21 @@ def _role_of(ctx: Context | None) -> str:
     return ""
 
 
+def _employee_of(ctx: Context | None) -> str:
+    raw = ""
+    if ctx is not None:
+        try:
+            headers = ctx.headers or {}
+            raw = (
+                headers.get("x-employee-id")
+                or headers.get("X-Employee-Id")
+                or ""
+            ).strip()
+        except Exception:
+            raw = ""
+    return unquote(raw) if raw else ""
+
+
 def _allowed(role: str, tool: str) -> bool:
     return role in ROLES and tool in ((ROLES.get(role) or {}).get("tools") or [])
 
@@ -61,7 +76,7 @@ mcp = MCPServer(
         "V5 知识库工具：describe 看图/文档目录和可见边界；"
         "search_docs 检索 v5_chunks 原文；ask_kg 查某个 V5 图谱实体的事实和关系。"
         "ask 把指标统计问题交给 V5 语义层；当前支持四类核心指标，角色没有权限时会拒绝。"
-        "find_rows / aggregate 做单表只读明细和聚合，按角色表白名单开放（sales 暂未开放）；不要传 SQL。"
+        "find_rows / aggregate 做单表只读明细和聚合，按角色表白名单开放；sales 需个人账号并自动按本人范围过滤；不要传 SQL。"
         "可见范围由请求头 X-Role 对应的角色卡决定，工具参数里没有角色。"
         "返回空结果时先读 note：看不到/被权限挡和确实不存在不是一回事。"
     ),
@@ -148,7 +163,12 @@ def find_rows(
     if not _allowed(role, "find_rows"):
         return _denied("find_rows", role)
     return T.tool_find_rows(
-        role, table, where=where, columns=columns, limit=limit
+        role,
+        table,
+        where=where,
+        columns=columns,
+        limit=limit,
+        employee_id=_employee_of(ctx),
     )
 
 
@@ -179,6 +199,7 @@ def aggregate(
         where=where,
         group_by=group_by,
         limit=limit,
+        employee_id=_employee_of(ctx),
     )
 
 

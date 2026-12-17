@@ -11,6 +11,10 @@ const ROLES: { role: Role; label: string; hint: string }[] = [
   { role: 'admin', label: '行政', hint: '组织、薪酬、成本、预算' },
 ]
 
+const DEMO_USERNAMES: Partial<Record<Role, string>> = {
+  sales: 'sales_0096',
+}
+
 export function LoginPage() {
   const { user, login } = useAuth()
   const navigate = useNavigate()
@@ -27,7 +31,7 @@ export function LoginPage() {
 
   const chooseRole = (next: Role) => {
     setRole(next)
-    setUsername(next)
+    setUsername(DEMO_USERNAMES[next] || next)
     setError('')
   }
 
@@ -138,7 +142,8 @@ export function LoginPage() {
           </button>
 
           <p className="login-foot">
-            演示账号：{ROLES.map((item) => item.role).join(' / ')}，密码任意非空。
+            演示账号：老板 / 研发 / 行政为 <code>boss</code> / <code>rd</code> / <code>admin</code>（密码任意非空）；
+            销售个人账号为 <code>sales_0096</code> / <code>demo</code>（仅本人名下数据）。
           </p>
         </form>
       </section>

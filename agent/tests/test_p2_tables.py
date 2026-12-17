@@ -10,12 +10,13 @@ from retrieval import tables_v5
 
 
 class GenericRoleTest(unittest.TestCase):
-    def test_sales_still_has_no_generic_tables(self) -> None:
-        self.assertEqual(tables_v5.allowed_tables("sales"), [])
-        self.assertEqual(tables_v5.find_rows("sales", "contract")["error"], "denied")
+    def test_sales_has_own_tables_but_needs_employee_binding(self) -> None:
         self.assertEqual(
-            tables_v5.columns_info("sales", "contract")["error"], "denied"
+            tables_v5.allowed_tables("sales"),
+            ["contract", "order", "receipt", "customer_followup", "customer"],
         )
+        self.assertEqual(tables_v5.find_rows("sales", "contract")["error"], "denied")
+        self.assertIn("employee_id", tables_v5.find_rows("sales", "contract")["note"])
 
     def test_admin_table_allowlist(self) -> None:
         tables = tables_v5.allowed_tables("admin")

@@ -36,8 +36,14 @@
     ],
     "redact_attributes": {},
     "panel": "sales",
-    "tools": ["describe", "search_docs", "ask_kg"],
-    "data_tables": [],
+    "tools": ["describe", "search_docs", "ask_kg", "find_rows", "aggregate"],
+    "data_tables": [
+      "contract",
+      "order",
+      "receipt",
+      "customer_followup",
+      "customer"
+    ],
     "persona": "先照对客承诺的原话答；合同、订单、回款以材料为准，对不上时把冲突摆出来，不自己裁定。"
   },
   "admin": {
