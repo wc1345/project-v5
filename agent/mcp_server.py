@@ -75,7 +75,7 @@ mcp = MCPServer(
     instructions=(
         "V5 知识库工具：describe 看图/文档目录和可见边界；"
         "search_docs 检索 v5_chunks 原文；ask_kg 查某个 V5 图谱实体的事实和关系。"
-        "ask 把指标统计问题交给 V5 语义层；当前支持四类核心指标，角色没有权限时会拒绝。"
+        "ask 把指标统计/排名/分布/比率问题交给 V5 语义层；可用指标随角色变化，角色没有权限时会拒绝。"
         "find_rows / aggregate 做单表只读明细和聚合，按角色表白名单开放；sales 需个人账号并自动按本人范围过滤；不要传 SQL。"
         "可见范围由请求头 X-Role 对应的角色卡决定，工具参数里没有角色。"
         "返回空结果时先读 note：看不到/被权限挡和确实不存在不是一回事。"
@@ -133,16 +133,17 @@ def ask_kg(
 
 @mcp.tool()
 def ask(q: str, ctx: Context | None = None) -> dict:
-    """把指标统计问题交给 V5 语义层（当前支持四类核心指标）。
+    """把指标统计/排名/分布/比率问题交给 V5 语义层。
 
-    注册的指标：分产品线营收、Top 客户营收、在职员工人数、合同状态分布。
-    返回 intent、entities、rows、table、chart、note；n 为行数。问题不属于这四类时
-    返回 error=unsupported，不会自由生成 SQL；当前角色没有指标权限时返回 error=denied。
+    可用指标由当前角色决定（见 describe 和角色提示词；例如 boss 可用已接入的全部指标，
+    admin 可用在职人数/预算执行，rd 可用 API 用量/GPU 利用率，sales 仅本人 Top 客户/合同状态）。
+    返回 intent、entities、rows、table、chart、note；n 为行数。不支持的指标返回
+    error=unsupported，不自由生成 SQL；当前角色/个人账号没有权限时返回 error=denied。
     """
     role = _role_of(ctx)
     if not _allowed(role, "ask"):
         return _denied("ask", role)
-    return T.tool_ask(q, role)
+    return T.tool_ask(q, role, employee_id=_employee_of(ctx))
 
 
 @mcp.tool()

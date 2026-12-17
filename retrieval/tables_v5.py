@@ -221,6 +221,11 @@ def _employee_name(employee_id: str) -> str:
     return _EMPLOYEE_NAME_CACHE[employee_id]
 
 
+def employee_name(employee_id: str) -> str:
+    """供指标行级过滤使用的在职员工姓名。"""
+    return _employee_name(employee_id)
+
+
 def _row_condition(
     role: str,
     table: str,

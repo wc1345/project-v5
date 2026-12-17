@@ -121,8 +121,8 @@ def tool_kg(
     return result
 
 
-def tool_ask(q: str, role: str) -> dict[str, Any]:
-    result = metrics_v5.ask(q, role)
+def tool_ask(q: str, role: str, employee_id: str = "") -> dict[str, Any]:
+    result = metrics_v5.ask(q, role, employee_id=employee_id)
     result["tool"] = "ask"
     result["role"] = role
     return result

@@ -36,7 +36,7 @@
     ],
     "redact_attributes": {},
     "panel": "sales",
-    "tools": ["describe", "search_docs", "ask_kg", "find_rows", "aggregate"],
+    "tools": ["describe", "search_docs", "ask_kg", "find_rows", "aggregate", "ask"],
     "data_tables": [
       "contract",
       "order",

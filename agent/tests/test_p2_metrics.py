@@ -37,8 +37,12 @@ class IntentTest(unittest.TestCase):
         self.assertTrue(metrics_v5.can_answer("rd", "api_usage"))
         self.assertTrue(metrics_v5.can_answer("rd", "gpu_utilization"))
         self.assertFalse(metrics_v5.can_answer("rd", "budget_execution"))
-        self.assertFalse(metrics_v5.can_answer("sales", "top_customers"))
-        self.assertEqual(metrics_v5.supported_for("sales"), [])
+        self.assertTrue(metrics_v5.can_answer("sales", "top_customers"))
+        self.assertTrue(metrics_v5.can_answer("sales", "contract_status"))
+        self.assertEqual(
+            metrics_v5.supported_for("sales"),
+            ["Top 客户营收", "合同状态分布"],
+        )
 
     def test_new_metric_intents(self) -> None:
         self.assertEqual(metrics_v5.detect_intent("2026 Q3 各产品线毛利率")["intent"], "gross_margin")
@@ -54,6 +58,12 @@ class IntentTest(unittest.TestCase):
             metrics_v5.detect_intent("2026年11月 GPU 利用率")["intent"],
             "gpu_utilization",
         )
+
+    def test_sales_metrics_require_employee_binding(self) -> None:
+        for question in ("我名下 Top 5 客户", "我名下合同状态分布"):
+            result = metrics_v5.ask(question, "sales")
+            self.assertEqual(result["error"], "denied")
+            self.assertIn("employee_id", result["note"])
 
 
 class MetricProjectionTest(unittest.TestCase):

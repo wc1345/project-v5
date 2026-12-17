@@ -1,6 +1,6 @@
-# V5 智能体层（第一阶段 + P2.1 + P2.2a + P2.2b + P2.2c-1 + P2.2c-2）
+# V5 智能体层（第一阶段 + P2.1 + P2.2a + P2.2b + P2.2c-1 + P2.2c-2 + P2.2c-3a）
 
-沿用 V4 的角色卡 + MCP 工具 + 受控循环；第一阶段接文档和图谱问答，P2.1 加四类核心指标，P2.2a 给 boss 打开单表通用查询，P2.2b 增加毛利率、预算执行、API 用量/错误率、GPU 利用率，P2.2c-1 按角色表白名单开放通用查询并对 RD 的合同金额脱敏，P2.2c-2 接入个人销售账号和本人名下表格行级过滤。
+沿用 V4 的角色卡 + MCP 工具 + 受控循环；第一阶段接文档和图谱问答，P2.1 加四类核心指标，P2.2a 给 boss 打开单表通用查询，P2.2b 增加毛利率、预算执行、API 用量/错误率、GPU 利用率，P2.2c-1 按角色表白名单开放通用查询并对 RD 的合同金额脱敏，P2.2c-2 接入个人销售账号和本人名下表格行级过滤，P2.2c-3a 开放个人销售本人的 Top 客户/合同状态指标。
 
 ## 进程
 
@@ -57,7 +57,7 @@ V5_GRAPH_PATH=v5_export/kuzu/v5.kuzu
 V5_EMBED_MODEL_PATH=models/bge-m3
 ```
 
-当前本机使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。`lc_agent` 默认；LangChain/provider 出错时 `agent.server` 切回手写版。两套都只看到角色卡白名单里的工具（boss/admin/rd 含 `ask` / `find_rows` / `aggregate`；个人 sales 含 `find_rows` / `aggregate` 但不含 `ask`）。
+当前本机使用用户的中转站 DeepSeek，模型 `deepseek-v4.1-flash`。`lc_agent` 默认；LangChain/provider 出错时 `agent.server` 切回手写版。两套都只看到角色卡白名单里的工具（boss/admin/rd 含 `ask` / `find_rows` / `aggregate`；个人 sales 含 `ask` / `find_rows` / `aggregate`，但 `ask` 只开放本人 Top 客户/合同状态）。
 
 向量召回用 `BAAI/bge-m3`：把模型放到 `models/bge-m3`（默认从 ModelScope/HuggingFace 获取，目录已 gitignore）；本机已放。目录缺失时 `search_docs` 自动退回字面锚点/关键词检索，`/api/health` 的 `vector_ready` 会显示 `false` 和原因。
 
@@ -69,11 +69,11 @@ V5_EMBED_MODEL_PATH=models/bge-m3
 .venv\Scripts\python.exe -m unittest discover -s agent/tests -v
 ```
 
-测试覆盖四角色映射、文档/图谱权限、字段脱敏、答案投影和引用核验，以及 P2.1 指标意图、角色门禁、表格/图表投影与重复 ask 去重，P2.2a 通用表格角色门禁和投影，P2.2b 新指标意图与角色门禁，P2.2c-1 角色表白名单与 RD 字段脱敏，P2.2c-2 PBKDF2 个人账号和销售白名单/绑定要求；不需要启动 LLM。
+测试覆盖四角色映射、文档/图谱权限、字段脱敏、答案投影和引用核验，以及 P2.1 指标意图、角色门禁、表格/图表投影与重复 ask 去重，P2.2a 通用表格角色门禁和投影，P2.2b 新指标意图与角色门禁，P2.2c-1 角色表白名单与 RD 字段脱敏，P2.2c-2 PBKDF2 个人账号和销售白名单/绑定要求，P2.2c-3a sales 指标角色门禁和缺 employeeId 拒绝；不需要启动 LLM。
 
 ## 当前限制
 
-- `ask` 当前 8 类指标：分产品线营收、Top 客户、在职人数、合同状态、毛利率、预算执行、API 用量/错误率、GPU 利用率；boss 全部，admin 可用在职人数/预算执行，rd 可用 API/GPU，sales 仍无指标工具；
+- `ask` 当前 8 类指标：分产品线营收、Top 客户、在职人数、合同状态、毛利率、预算执行、API 用量/错误率、GPU 利用率；boss 全部，admin 可用在职人数/预算执行，rd 可用 API/GPU，个人 sales 只可查本人 Top 客户/合同状态；
 - `find_rows` / `aggregate` 按角色 `data_tables` 开放（admin 14 张、rd 37 张，sales 仍空），仅单表等值筛选、单列 count/sum/avg/min/max 和最多两字段分组；不写 SQL、不跨表、不算比率；
 - `verify` / `profile` / `compare` / `assess` 尚未接入；
 - 个人账号当前只覆盖销售部员工（`sales_<工号数字>`）；boss/admin/rd 仍是旧角色账号，图谱/文档未接销售本人行级；

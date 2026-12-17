@@ -23,7 +23,7 @@ METRICS: dict[str, dict[str, Any]] = {
     },
     "top_customers": {
         "title": "Top 客户营收",
-        "roles": {"boss"},
+        "roles": {"boss", "sales"},
         "source": "revenue_detail",
         "unit": "万元",
     },
@@ -35,7 +35,7 @@ METRICS: dict[str, dict[str, Any]] = {
     },
     "contract_status": {
         "title": "合同状态分布",
-        "roles": {"boss"},
+        "roles": {"boss", "sales"},
         "source": "contract",
         "unit": "份",
     },
@@ -284,23 +284,37 @@ def _revenue_by_line(question: str, role: str) -> dict[str, Any]:
     return result
 
 
-def _top_customers(question: str, role: str, limit: int) -> dict[str, Any]:
+def _top_customers(
+    question: str, role: str, limit: int, employee_id: str = ""
+) -> dict[str, Any]:
     intent = "top_customers"
     result = _base_result(question, role, intent)
     start, end, label, year = _period(question)
+    owner = tables_v5.employee_name(employee_id) if role == "sales" else None
+    scope_sql = ""
+    params: list[Any] = [start, end]
+    if owner:
+        scope_sql = (
+            " AND customer_name IN ("
+            "SELECT customer_name FROM contract WHERE owner = %s "
+            "UNION SELECT target_name FROM customer_followup WHERE owner = %s)"
+        )
+        params.extend([owner, owner])
+    params.append(limit)
     conn = _connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                """
+                f"""
                 SELECT customer_name, SUM(amount)
                 FROM revenue_detail
                 WHERE month BETWEEN %s AND %s
+                {scope_sql}
                 GROUP BY customer_name
                 ORDER BY SUM(amount) DESC
                 LIMIT %s
                 """,
-                (start, end, limit),
+                params,
             )
             raw_rows = cur.fetchall()
     finally:
@@ -333,6 +347,11 @@ def _top_customers(question: str, role: str, limit: int) -> dict[str, Any]:
             "note": (
                 f"{label} 按 revenue_detail 的客户累计营收，金额换算为万元，取前 {limit} 名；"
                 f"这 {limit} 家合计 {total} 万元（明细项各自四舍五入）。"
+                + (
+                    "已按登录销售个人账号的本人名下客户范围过滤。"
+                    if role == "sales"
+                    else ""
+                )
             ),
         }
     )
@@ -398,20 +417,35 @@ def _headcount(question: str, role: str, group_by: str | None) -> dict[str, Any]
     return result
 
 
-def _contract_status(question: str, role: str) -> dict[str, Any]:
+def _contract_status(
+    question: str, role: str, employee_id: str = ""
+) -> dict[str, Any]:
     intent = "contract_status"
     result = _base_result(question, role, intent)
+    owner = tables_v5.employee_name(employee_id) if role == "sales" else None
     conn = _connect()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT status, COUNT(*), SUM(total_amount)
-                FROM contract
-                GROUP BY status
-                ORDER BY COUNT(*) DESC, status
-                """
-            )
+            if owner:
+                cur.execute(
+                    """
+                    SELECT status, COUNT(*), SUM(total_amount)
+                    FROM contract
+                    WHERE owner = %s
+                    GROUP BY status
+                    ORDER BY COUNT(*) DESC, status
+                    """,
+                    (owner,),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT status, COUNT(*), SUM(total_amount)
+                    FROM contract
+                    GROUP BY status
+                    ORDER BY COUNT(*) DESC, status
+                    """
+                )
             raw_rows = cur.fetchall()
     finally:
         conn.close()
@@ -434,7 +468,14 @@ def _contract_status(question: str, role: str) -> dict[str, Any]:
             "table": table,
             "chart": chart,
             "n": len(rows),
-            "note": "按 contract.status 分组，合同数为份数，合同金额由 total_amount 换算为万元。",
+            "note": (
+                "按 contract.status 分组，合同数为份数，合同金额由 total_amount 换算为万元。"
+                + (
+                    "已按登录销售个人账号的本人名下合同范围过滤。"
+                    if role == "sales"
+                    else ""
+                )
+            ),
         }
     )
     return result
@@ -783,11 +824,12 @@ def _gpu_utilization(question: str, role: str) -> dict[str, Any]:
     return result
 
 
-def ask(question: str, role: str) -> dict[str, Any]:
+def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
     q = (question or "").strip()
     detected = detect_intent(q)
     intent = detected.get("intent")
     if not intent:
+        supported = "、".join(supported_for(role)) or "无"
         return {
             "tool": "ask",
             "role": role,
@@ -798,8 +840,8 @@ def ask(question: str, role: str) -> dict[str, Any]:
             "rows": [],
             "n": 0,
             "note": (
-                "当前 ask 只支持四类指标：分产品线营收、Top 客户营收、在职员工人数、"
-                "合同状态分布。其他问题请用 search_docs / ask_kg。"
+                f"当前角色可用的 ask 指标：{supported}。"
+                "其他问题请用 search_docs / ask_kg。"
             ),
         }
     if intent not in METRICS:
@@ -830,18 +872,56 @@ def ask(question: str, role: str) -> dict[str, Any]:
             "n": 0,
             "note": f"当前角色 {role} 没有“{info['title']}”的数据权限。",
         }
-    if intent == "revenue_by_line":
-        return _revenue_by_line(q, role)
-    if intent == "top_customers":
-        return _top_customers(q, role, int(detected.get("limit") or 5))
-    if intent == "headcount":
-        return _headcount(q, role, detected.get("group_by"))
-    if intent == "contract_status":
-        return _contract_status(q, role)
-    if intent == "gross_margin":
-        return _gross_margin(q, role)
-    if intent == "budget_execution":
-        return _budget_execution(q, role)
-    if intent == "api_usage":
-        return _api_usage(q, role)
-    return _gpu_utilization(q, role)
+    if role == "sales" and intent in {"top_customers", "contract_status"} and not employee_id:
+        info = METRICS[intent]
+        return {
+            "tool": "ask",
+            "role": role,
+            "query": q,
+            "intent": intent,
+            "metric": info["title"],
+            "source": info["source"],
+            "unit": info["unit"],
+            "error": "denied",
+            "entities": [],
+            "rows": [],
+            "n": 0,
+            "note": "销售指标需要个人账号绑定的 employee_id；角色演示账号没有本人范围。",
+        }
+    try:
+        if intent == "revenue_by_line":
+            return _revenue_by_line(q, role)
+        if intent == "top_customers":
+            return _top_customers(
+                q,
+                role,
+                int(detected.get("limit") or 5),
+                employee_id=employee_id,
+            )
+        if intent == "headcount":
+            return _headcount(q, role, detected.get("group_by"))
+        if intent == "contract_status":
+            return _contract_status(q, role, employee_id=employee_id)
+        if intent == "gross_margin":
+            return _gross_margin(q, role)
+        if intent == "budget_execution":
+            return _budget_execution(q, role)
+        if intent == "api_usage":
+            return _api_usage(q, role)
+        return _gpu_utilization(q, role)
+    except PermissionError as exc:
+        info = METRICS[intent]
+        return {
+            "tool": "ask",
+            "role": role,
+            "query": q,
+            "intent": intent,
+            "metric": info["title"],
+            "source": info["source"],
+            "unit": info["unit"],
+            "error": "denied",
+            "entities": [],
+            "rows": [],
+            "n": 0,
+            "note": str(exc),
+        }
