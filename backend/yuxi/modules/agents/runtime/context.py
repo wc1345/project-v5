@@ -329,6 +329,16 @@ class BaseContext:
         },
     )
 
+    max_tool_calls: int = field(
+        default=8,
+        metadata={
+            "name": "每轮工具调用上限",
+            "description": "单次 Run 最多允许的工具调用次数，超出的调用会被拦下并让模型按已有信息收尾；默认 8，0 表示不限制。",
+            "type": "number",
+            "auth": "admin",
+        },
+    )
+
     model_retry_times: int = field(
         default=2,
         metadata={

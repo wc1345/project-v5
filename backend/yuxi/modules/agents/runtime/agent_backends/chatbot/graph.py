@@ -1,5 +1,6 @@
 from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
 from langchain.agents import create_agent
+from langchain.agents.middleware import ToolCallLimitMiddleware
 
 from yuxi.infrastructure.postgres.checkpointer import get_langgraph_checkpointer
 from yuxi.infrastructure.postgres.manager import pg_manager
@@ -42,6 +43,10 @@ async def _build_middlewares(context, backend, *, cleanup_model=None):
         ),
         SkillsMiddleware(),
     ]
+    tool_call_limit = int(getattr(context, "max_tool_calls", 0) or 0)
+    if tool_call_limit > 0:
+        # 每次 Run 的工具调用硬上限：超出的调用被拦下（返回说明），让模型按已有信息收尾。
+        middlewares.append(ToolCallLimitMiddleware(run_limit=tool_call_limit, exit_behavior="continue"))
     memory_middleware = None if cleanup_model else await create_memory_middleware(context)
     if memory_middleware:
         middlewares.append(memory_middleware)
