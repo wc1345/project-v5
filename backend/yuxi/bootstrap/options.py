@@ -4,8 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from yuxi.modules.documents.options import DOCUMENT_OPTIONS
 from yuxi.modules.documents.service import migrate_mineru_configuration
-from yuxi.modules.extensions.options import WEB_PROVIDER_OPTIONS, remote_skill_source_policy
-from yuxi.modules.knowledge.options import knowledge_url_import_policy
+from yuxi.modules.extensions.options import remote_skill_source_policy
 from yuxi.modules.system.options import system_options
 from yuxi.modules.system.repositories.options import get_option, sync_option_definitions
 from yuxi.modules.system.services.options import Option
@@ -17,9 +16,7 @@ def get_option_definitions() -> dict[str, Option]:
         option.key: option
         for option in (
             *DOCUMENT_OPTIONS,
-            *WEB_PROVIDER_OPTIONS.values(),
             remote_skill_source_policy,
-            knowledge_url_import_policy,
             system_options,
         )
     }

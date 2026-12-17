@@ -8,7 +8,6 @@ from yuxi.modules.identity.repositories.departments import DepartmentRepository
 from yuxi.modules.identity.repositories.users import UserRepository
 from yuxi.modules.identity.security import AuthUtils
 from yuxi.modules.identity.services.usernames import generate_unique_uid, is_valid_phone_number, validate_username
-from yuxi.modules.schedules.repository import delete_user_schedules
 from yuxi.shared.errors import InvalidInputError, InvalidOperationError, PermissionDeniedError, ResourceNotFoundError, StateConflictError
 
 
@@ -209,7 +208,6 @@ async def delete_user(db: AsyncSession, *, current_user: User, user_id: int) -> 
 
         try:
             await user_repository.delete_for_admin(user)
-            await delete_user_schedules(db, uid=user.uid)
         except ValueError as exc:
             raise StateConflictError(str(exc)) from exc
 

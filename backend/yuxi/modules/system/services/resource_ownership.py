@@ -7,8 +7,6 @@ from yuxi.modules.extensions.skills.models import Skill
 from yuxi.modules.extensions.skills.projection import commit_skill_policy_and_refresh_projections
 from yuxi.modules.identity.models import User
 from yuxi.modules.identity.repositories.users import UserRepository
-from yuxi.modules.knowledge.cache import delete_cached_kb_config
-from yuxi.modules.knowledge.models import KnowledgeBase
 
 
 async def transfer_shared_resource(db, *, kind: str, resource_id: str, owner_uid: str, actor: User) -> None:
@@ -19,8 +17,6 @@ async def transfer_shared_resource(db, *, kind: str, resource_id: str, owner_uid
         model, key = Agent, Agent.slug
     elif kind == "skill":
         model, key = Skill, Skill.slug
-    elif kind == "knowledge":
-        model, key = KnowledgeBase, KnowledgeBase.kb_id
     else:
         raise ValueError("未知资源类型")
     resource = await db.scalar(select(model).where(key == resource_id).with_for_update(of=model))
@@ -48,8 +44,6 @@ async def transfer_shared_resource(db, *, kind: str, resource_id: str, owner_uid
     if owner is None:
         raise ValueError("接收者必须是有效管理员")
     resource.created_by = owner.uid
-    if kind == "knowledge":
-        await delete_cached_kb_config(resource_id)
     if kind == "skill":
         await commit_skill_policy_and_refresh_projections(db, resource_id)
     elif kind == "agent":

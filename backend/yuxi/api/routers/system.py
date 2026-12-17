@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from yuxi import get_version
 from yuxi.api.dependencies.auth import get_db, get_required_user, get_superadmin_user
 from yuxi.api.routers.agents.feedback import FeedbackPage
-from yuxi.bootstrap.capabilities import knowledge_enabled
 from yuxi.infrastructure.observability.logging import LOG_FILE, logger
 from yuxi.modules.agents.scope import ActorScope
 from yuxi.modules.agents.services.feedback import list_feedback
@@ -53,7 +52,7 @@ async def readiness_check(request: Request):
 @system.get("/discovery")
 async def discovery():
     """系统能力发现接口（公开接口）"""
-    enabled = knowledge_enabled()
+    enabled = False
     return {
         "name": "Yuxi",
         "version": get_version(),
@@ -133,7 +132,6 @@ async def update_config_single(
     if not isinstance(key, str) or key not in {field["key"] for field in system_options.fields}:
         raise HTTPException(status_code=400, detail=f"未知配置项: {key}")
     try:
-        await _ensure_web_provider_configured(db, {key: value})
         await save_configuration(db, system_options.key, {key: value}, current_user.username)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -148,7 +146,6 @@ async def update_config_batch(
 ) -> dict:
     """批量更新配置项"""
     try:
-        await _ensure_web_provider_configured(db, items)
         await save_configuration(db, system_options.key, items, current_user.username)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -349,18 +346,3 @@ def _serialize_system_config(values: dict) -> dict:
         for field in system_options.fields
     }
     return {**values, "_config_items": fields}
-
-
-async def _ensure_web_provider_configured(db: AsyncSession, items: dict) -> None:
-    """默认网页供应商必须已有凭据；协议与凭据 Owner 保持在 extensions。"""
-    from yuxi.modules.extensions.options import WEB_PROVIDER_OPTIONS
-
-    for field in ("web_search_provider", "web_fetch_provider"):
-        provider = items.get(field)
-        if not isinstance(provider, str) or not provider.strip():
-            continue
-        option = WEB_PROVIDER_OPTIONS.get(provider.strip().lower())
-        if option is None:
-            continue
-        if not (await option.get(db)).get("api_key"):
-            raise ValueError("请先配置该供应商的 API Key")

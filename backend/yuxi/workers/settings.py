@@ -5,7 +5,6 @@ from __future__ import annotations
 from arq import cron
 from arq.worker import func
 
-from yuxi.bootstrap.capabilities import knowledge_enabled
 from yuxi.bootstrap.worker import shutdown, startup
 from yuxi.infrastructure.redis import get_arq_redis_settings
 from yuxi.infrastructure.runtime_settings import get_int_env
@@ -31,10 +30,6 @@ class WorkerSettings:
     cron_jobs = [
         cron(cleanup_expired_mcp_oauth_attempts, second=0, run_at_startup=True),
     ]
-    if knowledge_enabled():
-        from yuxi.modules.knowledge.services.projection_cleanup import process_knowledge_projections
-
-        cron_jobs.append(cron(process_knowledge_projections, second={15, 45}, run_at_startup=True))
     max_jobs = worker_max_jobs()
     # 交互请求避免继承 ARQ 默认的 500ms 空闲轮询等待。
     poll_delay = 0.05

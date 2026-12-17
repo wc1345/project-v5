@@ -45,13 +45,6 @@ RESOURCE_PERMISSION_ORDER = {
 }
 
 DEFAULT_SCOPE = {"access_level": "global", "department_ids": [], "user_uids": []}
-KNOWLEDGE_BASE_PERMISSION_POLICY = ResourcePermissionPolicy(
-    role_ceiling={
-        "user": ResourcePermission.READ,
-        "admin": ResourcePermission.MANAGE,
-        "superadmin": ResourcePermission.MANAGE,
-    }
-)
 AGENT_PERMISSION_POLICY = ResourcePermissionPolicy(
     role_ceiling={
         "user": ResourcePermission.READ,
@@ -233,28 +226,6 @@ def require_resource_permission(
 
     if RESOURCE_PERMISSION_ORDER[actual] < RESOURCE_PERMISSION_ORDER[required]:
         raise ResourcePermissionDenied(f"需要 {required.value} 权限，当前为 {actual.value}")
-
-
-def resolve_knowledge_base_permission(user: Any, resource: ShareableResource) -> ResourcePermission:
-    """解析知识库权限，普通用户最多只能获得只读权限。"""
-
-    return resolve_resource_permission(
-        user,
-        resource,
-        KNOWLEDGE_BASE_PERMISSION_POLICY,
-    )
-
-
-def require_knowledge_base_permission(
-    user: Any,
-    resource: ShareableResource,
-    required: ResourcePermission,
-) -> ResourcePermission:
-    """校验用户是否具备知识库所需权限，并返回实际权限。"""
-
-    actual = resolve_knowledge_base_permission(user, resource)
-    require_resource_permission(actual, required)
-    return actual
 
 
 def resolve_agent_permission(user: Any, resource: ShareableResource) -> ResourcePermission:

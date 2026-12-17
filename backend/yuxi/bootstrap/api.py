@@ -6,7 +6,6 @@ from collections.abc import Callable
 from fastapi import FastAPI
 
 from yuxi import get_version
-from yuxi.bootstrap.capabilities import knowledge_enabled
 from yuxi.infrastructure.observability.logging import logger
 from yuxi.infrastructure.postgres.manager import pg_manager
 from yuxi.infrastructure.postgres.schema import require_current_schema
@@ -14,7 +13,6 @@ from yuxi.modules.agents.runtime.sandbox import check_sandbox_provider
 from yuxi.modules.agents.services.transport import get_redis_client
 from yuxi.modules.identity.oidc import get_oidc_config
 from yuxi.modules.identity.security import AuthUtils
-from yuxi.modules.knowledge.mcp.auth import require_knowledge_delegation_config
 
 
 class RequiredStartupComponentError(RuntimeError):
@@ -31,15 +29,6 @@ async def startup(app: FastAPI) -> None:
 
     app.state.startup_complete = False
     app.state.startup_components = {}
-    knowledge = knowledge_enabled()
-
-    if knowledge:
-        await _initialize_startup_component(
-            app,
-            name="knowledge_delegation_config",
-            required=True,
-            operation=require_knowledge_delegation_config,
-        )
     await _initialize_startup_component(app, name="security_secrets", required=True, operation=AuthUtils.require_security_secrets)
     await _initialize_startup_component(app, name="oidc_config", required=True, operation=get_oidc_config)
 
@@ -53,13 +42,7 @@ async def startup(app: FastAPI) -> None:
     await invalidate_option_cache(system_options.key)
 
     await _initialize_startup_component(app, name="model_cache", required=True, operation=_initialize_model_cache)
-
-    if knowledge:
-        from yuxi.modules.knowledge.runtime import knowledge_base
-
-        await _initialize_startup_component(app, name="knowledge_base", required=True, operation=knowledge_base.initialize)
-    else:
-        app.state.startup_components["knowledge_base"] = {"status": "disabled", "required": False}
+    app.state.startup_components["knowledge_base"] = {"status": "disabled", "required": False}
 
     # 预热 Redis（run 队列）
     try:
@@ -92,14 +75,6 @@ async def shutdown_component(name: str, operation: Callable[[], object]) -> None
         await _run_operation(operation)
     except Exception as exc:
         logger.error(f"Shutdown component failed: component={name}, type={type(exc).__name__}")
-
-
-def close_neo4j_connection() -> object:
-    """关闭共享图数据库连接。"""
-
-    from yuxi.infrastructure.neo4j import close_shared_neo4j_connection
-
-    return close_shared_neo4j_connection()
 
 
 async def _initialize_startup_component(app: FastAPI, *, name: str, required: bool, operation: Callable[[], object]) -> None:

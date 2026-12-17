@@ -18,11 +18,6 @@ from yuxi.modules.agents.repositories.turn import AgentTurnRepository
 from yuxi.modules.agents.scope import ActorScope
 from yuxi.modules.agents.services.thread_access import require_thread
 from yuxi.modules.agents.tool_results import normalize_tool_result
-from yuxi.modules.knowledge.mcp.references import (
-    enrich_knowledge_sources,
-    knowledge_reference_visibility,
-    knowledge_sources_from_tool,
-)
 from yuxi.modules.models.chat import load_chat_model
 from yuxi.modules.system.options import system_options
 from yuxi.shared.datetime import format_utc_datetime, utc_now
@@ -170,7 +165,7 @@ def collect_reference_sources(messages: list[Message], visible_kb_ids: set[str])
         if tool_name in WEB_REFERENCE_TOOLS:
             candidates = _web_sources({"results": [payload]} if tool_name == "web_fetch" else payload)
         else:
-            candidates = knowledge_sources_from_tool(metadata, payload, visible_kb_ids)
+            candidates = []
 
         for source in candidates:
             content_hash = hashlib.sha256(source["content"].encode()).hexdigest()
@@ -262,9 +257,7 @@ async def _load_reference_input(db, scope, thread_id, turn_id):
     if result is None:
         return None, None, []
     messages = await repo.list_retrievals(turn_id)
-    document_support = await knowledge_reference_visibility(scope.uid, messages)
-    sources = collect_reference_sources(messages, set(document_support))
-    enrich_knowledge_sources(sources, document_support)
+    sources = collect_reference_sources(messages, set())
     return *result, sources
 
 

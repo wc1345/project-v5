@@ -1,4 +1,4 @@
-"""用户个人工作区与工作区知识文件只读视图路由。"""
+"""用户个人工作区路由。"""
 
 import io
 from urllib.parse import quote
@@ -25,7 +25,6 @@ from yuxi.modules.workspace.services.files import (
 )
 
 workspace = APIRouter(prefix="/workspace", tags=["workspace"])
-workspace_knowledge = APIRouter(prefix="/workspace", tags=["workspace"])
 
 
 class CreateWorkspaceDirectoryRequest(BaseModel):
@@ -71,78 +70,6 @@ async def get_workspace_file(
     current_user: User = Depends(get_required_user),
 ):
     return render_file_result(await read_workspace_file_content(path=path, current_user=current_user))
-
-
-@workspace_knowledge.get("/knowledge/tree", response_model=dict)
-async def get_workspace_knowledge_tree(
-    kb_id: str = Query(..., description="知识库 ID"),
-    parent_id: str | None = Query(None, description="父文件夹 ID"),
-    page: int = Query(1, ge=1, description="页码"),
-    page_size: int = Query(100, ge=1, le=500, description="每页数量"),
-    recursive: bool = Query(False, description="是否递归返回子目录文件"),
-    files_only: bool = Query(False, description="是否仅返回文件"),
-    current_user: User = Depends(get_required_user),
-):
-    await _ensure_knowledge_read_access(current_user, kb_id)
-    await _ensure_knowledge_supports_documents(kb_id)
-    try:
-        data = await _get_knowledge_base().list_document_files(
-            kb_id=kb_id,
-            parent_id=parent_id,
-            page=page,
-            page_size=page_size,
-            recursive=recursive,
-            files_only=files_only,
-            include_stats=False,
-        )
-        return {
-            "entries": [_workspace_knowledge_entry(kb_id, item) for item in data.get("items", [])],
-            "readonly": True,
-            "page": data.get("page", page),
-            "page_size": data.get("page_size", page_size),
-            "total": data.get("total", 0),
-            "has_more": bool(data.get("has_more")),
-            "parent_id": data.get("parent_id"),
-        }
-    except ValueError as error:
-        _raise_knowledge_read_error(error)
-
-
-@workspace_knowledge.get("/knowledge/file")
-async def get_workspace_knowledge_file(
-    kb_id: str = Query(..., description="知识库 ID"),
-    file_id: str = Query(..., description="知识库文件 ID"),
-    current_user: User = Depends(get_required_user),
-):
-    await _ensure_knowledge_read_access(current_user, kb_id)
-    await _ensure_knowledge_supports_documents(kb_id)
-    try:
-        from yuxi.modules.knowledge.preview import read_knowledge_file_preview
-
-        return _preview_response(await read_knowledge_file_preview(kb_id=kb_id, file_id=file_id))
-    except ValueError as error:
-        _raise_knowledge_read_error(error)
-
-
-@workspace_knowledge.get("/knowledge/download")
-async def download_workspace_knowledge_file(
-    kb_id: str = Query(..., description="知识库 ID"),
-    file_id: str = Query(..., description="知识库文件 ID"),
-    variant: str = Query("original", description="下载模式：original 或 parsed"),
-    current_user: User = Depends(get_required_user),
-):
-    await _ensure_knowledge_read_access(current_user, kb_id)
-    try:
-        data = await _get_knowledge_base().get_file_download(kb_id=kb_id, file_id=file_id, variant=variant)
-    except ValueError as error:
-        _raise_knowledge_read_error(error)
-
-    filename = data["filename"]
-    return StreamingResponse(
-        io.BytesIO(data["content"]),
-        media_type=data["media_type"],
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
-    )
 
 
 @workspace.put("/file", response_model=dict)
@@ -206,68 +133,6 @@ async def download_workspace(
     current_user: User = Depends(get_required_user),
 ):
     return render_file_result(await download_workspace_file(path=path, current_user=current_user))
-
-
-def _get_knowledge_base():
-    """仅在已注册的知识库工作区路由被调用时加载重运行时。"""
-
-    from yuxi.modules.knowledge.runtime import knowledge_base
-
-    return knowledge_base
-
-
-async def _ensure_knowledge_read_access(current_user: User, kb_id: str) -> None:
-    allowed = await _get_knowledge_base().check_accessible(
-        {
-            "uid": current_user.uid,
-            "role": current_user.role,
-            "department_id": current_user.department_id,
-        },
-        kb_id,
-    )
-    if not allowed:
-        raise HTTPException(status_code=403, detail="Access denied")
-
-
-async def _ensure_knowledge_supports_documents(kb_id: str) -> None:
-    kb_info, supports_documents = await _get_knowledge_base().get_knowledge_base_document_support(kb_id)
-    if not kb_info:
-        raise HTTPException(status_code=404, detail=f"知识库 {kb_id} 不存在")
-    if not supports_documents:
-        raise HTTPException(status_code=501, detail=f"{kb_info.name or kb_info.kb_type} 不支持文件浏览")
-
-
-def _raise_knowledge_read_error(error: ValueError) -> None:
-    message = str(error) or "知识库文件读取失败"
-    if message.startswith("Dify 知识库不支持"):
-        raise HTTPException(status_code=501, detail=message) from error
-    raise HTTPException(status_code=400, detail=message) from error
-
-
-def _workspace_knowledge_entry(kb_id: str, item: dict) -> dict:
-    is_dir = bool(item.get("is_folder"))
-    file_id = item.get("file_id")
-    if is_dir:
-        path = f"/knowledge/{kb_id}/folder/{file_id}/"
-    else:
-        path = f"/knowledge/{kb_id}/file/{file_id}"
-
-    return {
-        "source": "knowledge",
-        "kb_id": kb_id,
-        "file_id": file_id,
-        "parent_id": item.get("parent_id"),
-        "path": path,
-        "virtual_path": path,
-        "name": item.get("filename") or file_id,
-        "is_dir": is_dir,
-        "size": 0 if is_dir else int(item.get("file_size") or 0),
-        "modified_at": item.get("updated_at") or item.get("created_at") or "",
-        "readonly": True,
-        "status": item.get("status") or "done",
-        "has_original_file": bool(item.get("has_original_file")),
-        "has_parsed_markdown": bool(item.get("has_parsed_markdown")),
-    }
 
 
 def _binary_preview_response(data: dict) -> StreamingResponse:

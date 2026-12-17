@@ -8,19 +8,7 @@ from yuxi.infrastructure.postgres.manager import pg_manager
 from yuxi.modules.identity.models import APIKey, User
 from yuxi.modules.identity.security import AuthUtils
 from yuxi.modules.identity.services.public_auth import verify_api_key
-from yuxi.modules.knowledge.mcp import KNOWLEDGE_MCP_PATH
 from yuxi.shared.datetime import utc_now
-
-KNOWLEDGE_TOOL_PATHS = frozenset(
-    f"/api/v1/knowledge/tools/{name}"
-    for name in (
-        "list_kbs",
-        "query_kb",
-        "open_kb_document",
-        "find_kb_document",
-        "search_file",
-    )
-)
 
 
 async def get_db():
@@ -156,7 +144,5 @@ def _api_key_route_permitted(api_key: APIKey, route_path: str) -> bool:
         return True
     permitted_root = "/api/v1/agents" if api_key.access_level == "agents" else None
     if permitted_root and (route_path == permitted_root or route_path.startswith(f"{permitted_root}/")):
-        return True
-    if api_key.access_level == "knowledge" and route_path in KNOWLEDGE_TOOL_PATHS | {KNOWLEDGE_MCP_PATH}:
         return True
     return False

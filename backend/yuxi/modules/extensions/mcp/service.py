@@ -104,6 +104,14 @@ async def ensure_builtin_mcp_servers_in_db() -> None:
                 existing.updated_by = "system"
                 any_changed = True
 
+        # 已经从内置清单里移除的旧系统预置服务（knowledge / deepwiki）从库里清掉
+        stale = (await session.execute(select(MCPServer).filter(MCPServer.created_by == "system"))).scalars().all()
+        for existing in stale:
+            if existing.slug not in BUILTIN_MCP_SERVERS:
+                await session.delete(existing)
+                any_changed = True
+                logger.info(f"Removed obsolete built-in MCP server '{existing.slug}' from database")
+
         if any_changed:
             await session.commit()
 
@@ -408,13 +416,10 @@ def runtime_mcp_failure(exc: Exception) -> tuple[str, bool]:
     """统一解释 MCP 错误；只有确定的凭据配置问题在本次运行禁用服务。"""
     from langgraph.errors import GraphBubbleUp
 
-    from yuxi.modules.knowledge.mcp.client import KnowledgeMCPRuntimeError
     from yuxi.shared.errors import PermissionDeniedError, StateConflictError
 
     if isinstance(exc, (PermissionError, PermissionDeniedError, GraphBubbleUp)):
         raise exc
-    if isinstance(exc, KnowledgeMCPRuntimeError):
-        return "运行上下文缺少可信知识库范围，能力未装配", True
     if isinstance(exc, StateConflictError):
         if exc.code == "mcp_remote_forbidden":
             return "MCP 服务方权限不足，请检查个人账号权限", False
@@ -494,17 +499,8 @@ async def inspect_mcp_server_tools(server: MCPServer, *, uid: str | None = None)
 
 
 def _delegation_connection(server, *, uid, context=None, management=False):
-    """内部服务直接提供 SDK 认证，执行请求复用通用出站策略。"""
-    from yuxi.modules.knowledge.mcp.client import knowledge_mcp_connection
-
-    policy = None if management else SharedMCPAuth(server.slug, server.to_mcp_config(), uid=uid, auth_mode=server.auth_mode)
-    return knowledge_mcp_connection(
-        server.slug,
-        uid=uid,
-        context=context,
-        management=management,
-        before_request=policy.validate_request if policy is not None else None,
-    )
+    """平台委托 MCP 随知识库移除，不再提供。"""
+    raise ValueError("平台委托 MCP 已随知识库移除，请改用 headers / 个人凭证等认证方式")
 
 
 def _to_runtime_mcp_config(server: MCPServer) -> dict[str, Any]:

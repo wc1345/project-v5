@@ -240,16 +240,6 @@ class BaseContext:
         },
     )
 
-    knowledges: ResourceSelection = field(
-        default="all",
-        metadata={
-            "name": "知识库",
-            "description": "知识库列表，可以在左侧知识库页面中创建知识库。默认选择当前用户可访问的全部知识库。",
-            "type": "list",
-            "kind": "knowledges",
-        },
-    )
-
     mcps: ResourceSelection = field(
         default_factory=list,
         metadata={
@@ -434,10 +424,6 @@ async def resolve_agent_resource_options(
             for tool in get_tool_metadata(category="builtin")
             if tool.get("slug")
         ]
-    if "knowledges" in fields_to_load:
-        from yuxi.modules.knowledge.mcp.client import knowledge_resource_options
-
-        options["knowledges"] = await knowledge_resource_options(user.uid)
     if "mcps" in fields_to_load:
         from yuxi.modules.extensions.mcp.service import get_enabled_mcp_servers
 
@@ -468,8 +454,8 @@ async def normalize_agent_context_config(
     resource_fields = schema.get_resource_fields()
     for field_name in resource_fields:
         normalized[field_name] = validate_resource_selection(field_name, normalized.get(field_name, getattr(defaults, field_name)))
-    # Knowledge 的当前权限由 MCP 执行；服务关闭不能抹掉原会话选择。
-    excluded_fields = {"preload_skills", "knowledges"}
+    # 预加载 Skill 不在这里按当前资源展开。
+    excluded_fields = {"preload_skills"}
     fields_to_load = {kind for name, kind in resource_fields.items() if name not in excluded_fields and normalized[name]}
     if fields_to_load:
         resource_options = await resolve_agent_resource_options(fields_to_load, db=db, user=user)

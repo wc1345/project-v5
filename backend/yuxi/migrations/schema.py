@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import text
 
 from yuxi.infrastructure.observability.logging import logger
-from yuxi.infrastructure.postgres.base import BusinessBase, KnowledgeBase
+from yuxi.infrastructure.postgres.base import BusinessBase
 from yuxi.infrastructure.postgres.schema import SCHEMA_VERSION_TABLE
 from yuxi.modules.agents.models.runs import AGENT_RUN_TERMINAL_STATUSES
 from yuxi.modules.identity.models import IDENTITY_CHANGE_LOCK_KEY
@@ -92,17 +92,6 @@ async def record_schema_version(manager, domain: str, version: int) -> None:
         )
 
 
-async def create_knowledge_tables(manager):
-    """使用当前 ORM metadata 建立知识域 fresh baseline。"""
-    from yuxi.infrastructure.postgres.models import load_models
-
-    load_models()
-    manager.require_initialized()
-    async with manager.async_engine.begin() as conn:
-        await conn.run_sync(KnowledgeBase.metadata.create_all)
-    logger.info("PostgreSQL knowledge tables created")
-
-
 async def create_business_tables(manager):
     """使用当前 ORM metadata 建立业务域 fresh baseline。"""
     from yuxi.infrastructure.postgres.models import load_models
@@ -112,23 +101,6 @@ async def create_business_tables(manager):
     async with manager.async_engine.begin() as conn:
         await conn.run_sync(BusinessBase.metadata.create_all)
     logger.info("PostgreSQL business tables created")
-
-
-async def ensure_knowledge_schema(manager):
-    """建立不适合由 ORM 表达的知识域访问路径索引。"""
-    manager.require_initialized()
-    statements = (
-        "CREATE INDEX IF NOT EXISTS ix_knowledge_chunks_graph_extraction_status "
-        "ON knowledge_chunks(kb_id, ((graph_extraction_details->>'status')))",
-        "CREATE INDEX IF NOT EXISTS ix_knowledge_files_kb_status_file ON knowledge_files(kb_id, status, file_id)",
-        "CREATE INDEX IF NOT EXISTS ix_knowledge_graph_entities_vector_pending "
-        "ON knowledge_graph_entities(kb_id, vector_status, vector_next_retry_at)",
-        "CREATE INDEX IF NOT EXISTS ix_knowledge_graph_triples_vector_pending "
-        "ON knowledge_graph_triples(kb_id, vector_status, vector_next_retry_at)",
-    )
-    async with manager.async_engine.begin() as conn:
-        for statement in statements:
-            await conn.execute(text(statement))
 
 
 async def ensure_business_schema(manager):
@@ -162,7 +134,7 @@ async def drop_fresh_schema(manager) -> None:
     async with manager.async_engine.begin() as conn:
         # PostgreSQL 在删除循环 FK 时要求明确 CASCADE；仅删除已确认属于本次 fresh 初始化的表。
         preparer = conn.dialect.identifier_preparer
-        for metadata in (BusinessBase.metadata, KnowledgeBase.metadata):
+        for metadata in (BusinessBase.metadata,):
             for table in metadata.tables.values():
                 await conn.execute(text(f"DROP TABLE IF EXISTS {preparer.quote(table.name)} CASCADE"))
         await conn.execute(text(f"DROP TABLE IF EXISTS {SCHEMA_VERSION_TABLE}"))

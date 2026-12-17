@@ -22,8 +22,6 @@ MODEL_MODULES = (
     "yuxi.modules.models.tables",
     "yuxi.modules.system.models",
     "yuxi.modules.background_jobs.models",
-    "yuxi.modules.schedules.models",
-    "yuxi.modules.knowledge.models",
 )
 
 

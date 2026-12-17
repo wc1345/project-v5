@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from yuxi.infrastructure.postgres.manager import PostgresManager
 
 BUSINESS_SCHEMA_VERSION = 2
-KNOWLEDGE_SCHEMA_VERSION = 2
 SCHEMA_VERSION_TABLE = "yuxi_schema_migrations"
 
 
@@ -33,7 +32,6 @@ async def require_current_schema(manager: PostgresManager) -> None:
     versions = await get_schema_versions(manager)
     required = {
         "business": BUSINESS_SCHEMA_VERSION,
-        "knowledge": KNOWLEDGE_SCHEMA_VERSION,
     }
     mismatches = [
         f"{domain}={versions.get(domain, 'missing')} (required {version})"

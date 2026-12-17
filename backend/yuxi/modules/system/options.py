@@ -1,7 +1,6 @@
 """系统配置定义；跨域汇总由 bootstrap 组合根拥有。"""
 
 from yuxi.modules.system.services.options import Option
-from yuxi.shared.web_providers import FETCH_PROVIDER_IDS, SEARCH_PROVIDER_IDS
 
 system_options = Option(
     key="system_options",
@@ -10,21 +9,6 @@ system_options = Option(
     params={
         "internal": True,
         "fields": [
-            {
-                "key": "web_search_provider",
-                "label": "默认搜索供应商",
-                "type": "string",
-                "environment": "WEB_SEARCH_PROVIDER",
-                "default": "",
-                "choices": ["", *SEARCH_PROVIDER_IDS],
-            },
-            {
-                "key": "web_fetch_provider",
-                "label": "默认网页抓取供应商",
-                "type": "string",
-                "default": "",
-                "choices": ["", *FETCH_PROVIDER_IDS],
-            },
             {
                 "key": "default_model",
                 "label": "默认对话模型",
