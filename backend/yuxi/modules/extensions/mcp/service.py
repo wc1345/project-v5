@@ -21,6 +21,7 @@ from yuxi.modules.extensions.mcp.repository import (
     save_mcp_server,
 )
 from yuxi.modules.extensions.mcp.runtime import (
+    DelegationAuth,
     SharedMCPAuth,
 )
 from yuxi.modules.extensions.mcp.runtime import (
@@ -385,8 +386,8 @@ async def resolve_runtime_mcp_tools(
                 return await personal_mcp_tools(server, uid, include_disabled=True)
             config = _to_runtime_mcp_config(server)
             if server.auth_mode == "delegation":
-                config.pop("headers", None)
-                config.update(_delegation_connection(server, uid=uid, context=context))
+                # 保留共享 headers（静态 X-V5-Token），由 DelegationAuth 每次出站加身份签名头
+                config["auth"] = _delegation_connection(server, uid=uid, context=context)
                 return await load_mcp_tools(server.slug, config, disabled_tools=[])
             return await get_mcp_tools(server.slug, additional_servers={server.slug: config}, disabled_tools=[])
         except Exception as exc:
@@ -491,16 +492,20 @@ async def inspect_mcp_server_tools(server: MCPServer, *, uid: str | None = None)
     if server.auth_mode in PERSONAL_AUTH_MODES:
         return await personal_mcp_tools(server, uid, include_disabled=True, management=True)
     config = _to_runtime_mcp_config(server)
-    config["auth"] = None
     if getattr(server, "auth_mode", "headers") == "delegation":
-        config.pop("headers", None)
-        config.update(_delegation_connection(server, uid=uid, management=True))
+        config["auth"] = _delegation_connection(server, uid=uid, management=True)
+    else:
+        config["auth"] = None
     return await load_mcp_tools(server.slug, config, disabled_tools=[])
 
 
 def _delegation_connection(server, *, uid, context=None, management=False):
-    """平台委托 MCP 随知识库移除，不再提供。"""
-    raise ValueError("平台委托 MCP 已随知识库移除，请改用 headers / 个人凭证等认证方式")
+    """给内部委托 MCP 返回按当前运行用户签名的 httpx.Auth（目前只对 v5-data）。"""
+    if server.slug != "v5-data":
+        raise ValueError("平台委托只对 v5-data 开放")
+    if not uid:
+        raise ValueError("平台委托 MCP 缺少当前调用用户身份")
+    return DelegationAuth(str(uid))
 
 
 def _to_runtime_mcp_config(server: MCPServer) -> dict[str, Any]:

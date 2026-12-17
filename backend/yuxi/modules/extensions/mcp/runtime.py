@@ -1,7 +1,11 @@
 """MCP 客户端、工具发现与远端传输校验。"""
 
+import hashlib
+import hmac
 import json
+import os
 import re
+import time
 from collections.abc import Callable
 from typing import Any, cast
 
@@ -41,6 +45,33 @@ def to_camel_case(s: str) -> str:
     if len(s) > 0:
         s = s[0].lower() + s[1:]
     return s
+
+
+class DelegationAuth(httpx.Auth):
+    """按当前运行用户给内部委托 MCP 出站加签名身份头（X-V5-User / X-V5-Timestamp / X-V5-Signature）。"""
+
+    requires_request_body = False
+
+    def __init__(self, uid: str):
+        self.uid = str(uid)
+
+    def _identity_headers(self) -> dict[str, str]:
+        secret = os.environ.get("V5_DELEGATION_SECRET", "").strip()
+        if not secret:
+            raise RuntimeError("部署未配置 V5_DELEGATION_SECRET")
+        ts = str(int(time.time()))
+        sig = hmac.new(secret.encode("utf-8"), f"{self.uid}:{ts}".encode("utf-8"), hashlib.sha256).hexdigest()
+        return {"X-V5-User": self.uid, "X-V5-Timestamp": ts, "X-V5-Signature": sig}
+
+    def auth_flow(self, request):
+        for key, value in self._identity_headers().items():
+            request.headers[key] = value
+        yield request
+
+    async def async_auth_flow(self, request):
+        for key, value in self._identity_headers().items():
+            request.headers[key] = value
+        yield request
 
 
 class SharedMCPAuth(httpx.Auth):
