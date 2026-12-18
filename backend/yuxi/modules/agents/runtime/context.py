@@ -165,6 +165,10 @@ class BaseContext:
         metadata={"name": "UID", "configurable": False, "description": "用来唯一标识一个用户"},
     )
 
+    # 运行身份的用户归属（平台注入，供 system prompt 说明「当前登录用户」是谁）
+    user_display_name: str = field(default="", metadata={"configurable": False, "hide": True})
+    user_department_name: str = field(default="", metadata={"configurable": False, "hide": True})
+
     run_id: str | None = field(
         default=None,
         metadata={"name": "运行 ID", "configurable": False, "hide": True},
@@ -500,6 +504,17 @@ async def prepare_agent_runtime_context(
         user = await UserRepository().get_by_uid_with_db(db, uid)
         if user is None or user.is_deleted:
             raise PermissionError("执行账号已失效")
+
+        # 用户归属：显示名（姓名）+ 部门名（进 system prompt，让 agent 知道「我」是谁）
+        setattr(context, "user_display_name", str(getattr(user, "username", "") or ""))
+        dept_name = ""
+        if getattr(user, "department_id", None):
+            try:
+                from yuxi.modules.identity.repositories.departments import DepartmentRepository
+                dept_name = str(await DepartmentRepository(db).get_name_by_id(user.department_id) or "")
+            except Exception:  # noqa: BLE001
+                dept_name = ""
+        setattr(context, "user_department_name", dept_name)
 
         await refresh_agent_context_resources(context, db=db, user=user)
 

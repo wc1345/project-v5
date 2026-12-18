@@ -32,5 +32,22 @@ def build_prompt_with_context(context):
 - 未经用户明确要求，不得在当前 Project Workdir 之外创建、修改、移动或删除文件
 - 同树协作会话共享同一个 Project Workdir；并发写同一路径遵循真实 POSIX 结果
 """
-    system_prompt = f"{current_date}\n\n{PROMPT.strip()}\n\n{filesystem_prompt.strip()}\n\n{context.system_prompt or ''}"
+    display = str(getattr(context, "user_display_name", "") or "").strip()
+    dept = str(getattr(context, "user_department_name", "") or "").strip()
+    uid = str(getattr(context, "uid", "") or "").strip()
+    user_block = ""
+    if display or dept:
+        user_block = (
+            "\n\n<| 当前登录用户 |>\n"
+            "以下信息由平台提供，代表正在和你对话的用户；用户说「我」「我的」「我名下」时指的就是这位：\n"
+            f"- 姓名：{display or '（未设置）'}\n"
+            f"- 账号 uid：{uid}\n"
+            f"- 所属部门：{dept or '（未设置）'}\n"
+            "在 V5 数据里查「我」的归属或关系时，用这个姓名/部门去查（如 v5_entity_lookup、employee 节点）；"
+            "账号 uid 只是登录标识，不要拿它当人名去查。"
+        )
+    system_prompt = (
+        f"{current_date}\n\n{PROMPT.strip()}\n\n{filesystem_prompt.strip()}\n\n"
+        f"{context.system_prompt or ''}{user_block}"
+    )
     return system_prompt.strip()
