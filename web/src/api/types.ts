@@ -136,6 +136,8 @@ export interface AgentResult {
   followUps?: string[]
   graph?: GraphData
   debug?: DebugInfo
+  /** 为 true 时 chart/table 块只在右侧「数据」工作区展示，不进答案区（Yuxi 体验服务用） */
+  visualsInWorkbench?: boolean
 }
 
 export interface AgentEvent {

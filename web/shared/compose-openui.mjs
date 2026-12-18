@@ -64,7 +64,11 @@ export function blockToOpenUI(block) {
 }
 
 export function composeOpenUI(result) {
-  const blocks = Array.isArray(result?.blocks) ? result.blocks : []
+  let blocks = Array.isArray(result?.blocks) ? result.blocks : []
+  // visualsInWorkbench：可视化块只在右侧「数据」工作区展示，答案区只留文字块
+  if (result?.visualsInWorkbench) {
+    blocks = blocks.filter((block) => block.type !== 'chart' && block.type !== 'table')
+  }
   const parts = []
   for (const block of blocks) {
     const expr = blockToOpenUI(block)

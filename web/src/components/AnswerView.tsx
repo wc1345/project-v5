@@ -371,17 +371,26 @@ export function AnswerView({
           <FilterBar filter={filter} onClear={() => onFilterChange(null)} />
         )}
         {children ??
-          result.blocks.map((block, index) =>
-            renderBlock(
-              block,
-              index,
-              result.citations,
-              onCitation,
-              onAsk,
-              filter,
-              onFilterChange,
-            ),
-          )}
+          result.blocks
+            .map((block, index) => ({ block, index }))
+            .filter(
+              ({ block }) =>
+                !(
+                  result.visualsInWorkbench &&
+                  (block.type === 'chart' || block.type === 'table')
+                ),
+            )
+            .map(({ block, index }) =>
+              renderBlock(
+                block,
+                index,
+                result.citations,
+                onCitation,
+                onAsk,
+                filter,
+                onFilterChange,
+              ),
+            )}
       </div>
 
       {result.followUps && result.followUps.length > 0 && (

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """阶段 7a：明细进向量——按「月 × 对象」生成摘要块（不是逐行）。
 
 明细 6 张表共 63,126 行，一行一条进向量没必要也没法用。
@@ -23,6 +23,14 @@ BATCH = 16
 ROOT = Path(__file__).resolve().parent.parent
 _LM = ROOT / "models" / "bge-m3"
 MODEL = os.environ.get("V5_EMBED_MODEL_PATH") or (str(_LM) if (_LM / "config.json").exists() else "BAAI/bge-m3")
+
+
+def _detail_permission(table: str) -> str:
+    """明细摘要块的 permission 标签（和 apply_permissions_v5.doc_permission 一致）。"""
+    return {
+        "salary": "hr", "attendance": "hr",
+        "api": "rd", "app": "rd", "gpu": "rd", "test_run": "rd",
+    }.get(table, "internal")
 
 
 def fmt_int(x):
@@ -132,7 +140,7 @@ def main():
                 "source_file": f"PG:v5.{table}",
                 "doc_date": str(r[0]),
                 "doc_type": "detail",
-                "permission": "hr" if table in ("salary", "attendance") else None,
+                "permission": _detail_permission(table),
             })
         print(f"  {table}: {len(rows)} 条")
 
