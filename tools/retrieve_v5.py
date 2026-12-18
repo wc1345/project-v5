@@ -75,14 +75,14 @@ STOP_CHARS = set("的了是在和与及或有吗呢啊吧什么多少哪些哪�
 _CJK = re.compile(r"[\u4e00-\u9fff]+")
 _ALNUM = re.compile(r"[0-9A-Za-z]+")
 
-# 权限：v5_chunks.permission 只有 hr / internal(NULL) 两档。
-# boss 看全部；admin 能看 hr（薪酬/考勤）；其余角色只看 internal。
+# 权限：v5_chunks.permission 取值 internal / sales / rd / admin / hr（NULL 视为所有有权用户可见）。
+# 按角色名调用（CLI --role / 评测）时的口径；MCP 实际按 v5_permission_scopes 传 scope 列表。
 ROLE_PERMS = {
     "boss": None,                 # None = 不过滤
-    "admin": {"internal", "hr"},
-    "sales": {"internal"},
+    "admin": {"internal", "admin", "hr"},
+    "sales": {"internal", "sales"},
     "pm": {"internal"},
-    "rd": {"internal"},
+    "rd": {"internal", "rd"},
 }
 
 

@@ -1,0 +1,159 @@
+{
+ "defs": {
+  "data:internal": {
+   "description": "通用基础数据（全内部共享）",
+   "scopes": [
+    "internal"
+   ],
+   "tables": [
+    "agent_template",
+    "business_line_mapping",
+    "department",
+    "employee",
+    "product",
+    "product_line",
+    "team"
+   ]
+  },
+  "data:sales": {
+   "description": "销售/客户/合同/回款数据",
+   "scopes": [
+    "sales"
+   ],
+   "tables": [
+    "competition_intel",
+    "contract",
+    "customer",
+    "customer_followup",
+    "customer_health",
+    "customer_satisfaction",
+    "customer_service_rel",
+    "invoice",
+    "lead",
+    "order",
+    "receipt",
+    "refund",
+    "sales_commission",
+    "sla_record"
+   ]
+  },
+  "data:rd": {
+   "description": "研发/模型/训练/算力数据",
+   "scopes": [
+    "rd"
+   ],
+   "tables": [
+    "acceptance",
+    "agent_app",
+    "agent_billing_month",
+    "agent_template",
+    "agentops_monitor",
+    "api_billing_month",
+    "api_incident",
+    "api_key",
+    "api_tenant",
+    "api_usage_daily",
+    "app_usage_daily",
+    "bug",
+    "change_order",
+    "contract",
+    "customer",
+    "dataset",
+    "department",
+    "deploy_record",
+    "employee",
+    "experiment",
+    "gpu_cluster",
+    "gpu_cost_month",
+    "gpu_order",
+    "gpu_usage_daily",
+    "hardware_failure",
+    "milestone",
+    "model_catalog",
+    "model_perf_month",
+    "model_version",
+    "product",
+    "product_line",
+    "project",
+    "quota_plan",
+    "seat_usage_month",
+    "sprint",
+    "subscription",
+    "task",
+    "team",
+    "test_case",
+    "test_run",
+    "training_job",
+    "training_record"
+   ]
+  },
+  "data:admin": {
+   "description": "行政/人事/财务/成本数据",
+   "scopes": [
+    "admin"
+   ],
+   "tables": [
+    "asset",
+    "attendance_monthly",
+    "budget",
+    "cash_flow",
+    "cost_record",
+    "department",
+    "employee",
+    "expense_claim",
+    "gpu_revenue_month",
+    "job_level_system",
+    "product",
+    "product_line",
+    "project_cost",
+    "purchase_request",
+    "revenue_detail",
+    "revenue_monthly",
+    "salary_record",
+    "team",
+    "training_record"
+   ]
+  },
+  "data:hr": {
+   "description": "薪酬/考勤数据（hr 文档）",
+   "scopes": [
+    "hr"
+   ],
+   "tables": [
+    "attendance_monthly",
+    "salary_record"
+   ]
+  }
+ },
+ "users": {
+  "342561": [
+   "data:internal",
+   "data:sales",
+   "data:rd",
+   "data:admin",
+   "data:hr"
+  ],
+  "demo_sales": [
+   "data:internal",
+   "data:sales"
+  ],
+  "demo_hr": [
+   "data:internal",
+   "data:admin",
+   "data:hr"
+  ],
+  "mock_sales": [
+   "data:internal",
+   "data:sales"
+  ],
+  "mock_hr": [
+   "data:internal",
+   "data:admin",
+   "data:hr"
+  ],
+  "mock_rd": [
+   "data:internal",
+   "data:rd"
+  ]
+ }
+}

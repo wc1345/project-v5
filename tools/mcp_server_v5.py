@@ -121,38 +121,39 @@ def _verified_uid(ctx) -> tuple[str | None, str | None]:
     return uid, None
 
 
+PACKAGE_JSON = Path(__file__).with_name("permission_packages.json")
+
+
 def ensure_permission_model() -> None:
-    """建权限中间表并灌默认定义（幂等）。权限 → 可见 chunk scope / 可查表；用户 → 权限。"""
-    schema = {}
+    """建权限中间表并灌默认定义（幂等）。权限包定义在 permission_packages.json：
+    权限 → 可见 chunk scope / 可查表；用户 → 权限。"""
+    cfg = {}
     try:
-        schema = json.loads(SCHEMA_JSON.read_text(encoding="utf-8"))
+        cfg = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
-        pass
-    internal_tables = [t for t in schema if t not in HR_TABLES]
+        cfg = {}
     conn = _pg()
     try:
         cur = conn.cursor()
         cur.execute(PERMISSION_DDL)
-        cur.execute(
-            "INSERT INTO v5_permission_defs (perm, description) VALUES "
-            "('data:internal','内部门级数据（默认）'),('data:hr','薪酬/考勤数据') ON CONFLICT (perm) DO NOTHING"
-        )
-        cur.execute(
-            "INSERT INTO v5_permission_scopes (perm, scope) VALUES ('data:internal','internal'),('data:hr','hr') "
-            "ON CONFLICT DO NOTHING"
-        )
-        cur.executemany(
-            "INSERT INTO v5_permission_tables (perm, table_name) VALUES (%s,%s) ON CONFLICT DO NOTHING",
-            [("data:internal", t) for t in internal_tables] + [("data:hr", t) for t in HR_TABLES],
-        )
-        # 第一次才灌用户授权：超管两样都给；两个 mock 账号只用于测试（等前端出来再建真账号）
+        for perm, defn in (cfg.get("defs") or {}).items():
+            cur.execute(
+                "INSERT INTO v5_permission_defs (perm, description) VALUES (%s,%s) ON CONFLICT (perm) DO NOTHING",
+                (perm, defn.get("description", "")),
+            )
+            for sc in defn.get("scopes") or []:
+                cur.execute(
+                    "INSERT INTO v5_permission_scopes (perm, scope) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                    (perm, sc),
+                )
+            cur.executemany(
+                "INSERT INTO v5_permission_tables (perm, table_name) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                [(perm, t) for t in defn.get("tables") or []],
+            )
+        # 第一次才灌用户授权（已有授权的库不覆盖，改授权走 apply_permissions_v5.py）
         cur.execute("SELECT count(*) FROM v5_user_permissions")
         if cur.fetchone()[0] == 0:
-            for uid, perms in (
-                ("342561", ("data:internal", "data:hr")),
-                ("mock_sales", ("data:internal",)),
-                ("mock_hr", ("data:internal", "data:hr")),
-            ):
+            for uid, perms in (cfg.get("users") or {}).items():
                 cur.executemany(
                     "INSERT INTO v5_user_permissions (uid, perm) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                     [(uid, p) for p in perms],
