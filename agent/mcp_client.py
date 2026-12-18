@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import time
 from contextlib import AsyncExitStack
@@ -22,6 +23,27 @@ from .config import MCP_URL
 DEFAULT_URL = MCP_URL
 
 
+_CACHEABLE = {"describe", "search_docs"}
+
+
+def _cache_key(name: str, args: dict[str, Any]) -> str:
+    """把等价调用归一成同一个 key（如省略 k 与 k=4、describe 默认参数）。"""
+    if name == "search_docs":
+        norm = {"q": str(args.get("q") or ""), "k": int(args.get("k") or 4)}
+    elif name == "describe":
+        norm = {
+            "table": str(args.get("table") or ""),
+            "page": int(args.get("page") or 1),
+            "page_size": int(args.get("page_size") or 20),
+            "include_docs": bool(
+                True if args.get("include_docs") is None else args.get("include_docs")
+            ),
+        }
+    else:
+        norm = args
+    return name + "|" + json.dumps(norm, ensure_ascii=False, sort_keys=True, default=str)
+
+
 class ToolClient:
     def __init__(
         self,
@@ -29,11 +51,14 @@ class ToolClient:
         role: str = "boss",
         collector: EvidenceCollector | None = None,
         employee_id: str = "",
+        cache: dict[str, dict[str, Any]] | None = None,
     ):
         self.url = url
         self.role = role
         self.collector = collector
         self.employee_id = employee_id
+        # 同一请求内共享的缓存：describe / search_docs 同参数不重复打到 MCP
+        self.cache = cache if cache is not None else {}
         self._loop = asyncio.new_event_loop()
         self._stack: AsyncExitStack | None = None
         self._session: ClientSession | None = None
@@ -61,56 +86,73 @@ class ToolClient:
         )
         await self._session.initialize()
 
-    def call(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
-        if self._session is None:
-            raise RuntimeError("还没 connect()")
-        clean_args = dict(args or {})
-        started = time.perf_counter()
+    def _finish(
+        self,
+        name: str,
+        clean_args: dict[str, Any],
+        result: Any,
+        elapsed_ms: int,
+        cache_key: str,
+    ) -> dict[str, Any]:
+        parts = []
+        for content in result.content:
+            text = getattr(content, "text", None)
+            if text:
+                parts.append(text)
+        raw = "\n".join(parts)
         try:
-            result = self._loop.run_until_complete(
-                self._session.call_tool(name, clean_args)
-            )
-            parts = []
-            for content in result.content:
-                text = getattr(content, "text", None)
-                if text:
-                    parts.append(text)
-            raw = "\n".join(parts)
-            try:
-                parsed = json.loads(raw)
-            except Exception:
+            parsed = json.loads(raw)
+        except Exception:
+            parsed = {"_raw": raw}
+        is_error = bool(
+            getattr(result, "isError", False)
+            or getattr(result, "is_error", False)
+        )
+        if is_error:
+            if not isinstance(parsed, dict):
                 parsed = {"_raw": raw}
-            is_error = bool(
-                getattr(result, "isError", False)
-                or getattr(result, "is_error", False)
-            )
-            if is_error:
-                if not isinstance(parsed, dict):
-                    parsed = {"_raw": raw}
-                if not parsed.get("error"):
-                    parsed = {
-                        "error": "tool_error",
-                        "note": (raw or "工具调用失败")[:1000],
-                    }
-                if self.collector is not None:
-                    self.collector.record(
-                        name,
-                        clean_args,
-                        parsed,
-                        round((time.perf_counter() - started) * 1000),
-                        False,
-                        str(parsed.get("error") or "tool_error"),
-                    )
-                return parsed
+            if not parsed.get("error"):
+                parsed = {
+                    "error": "tool_error",
+                    "note": (raw or "工具调用失败")[:1000],
+                }
             if self.collector is not None:
                 self.collector.record(
                     name,
                     clean_args,
                     parsed,
-                    round((time.perf_counter() - started) * 1000),
-                    True,
+                    elapsed_ms,
+                    False,
+                    str(parsed.get("error") or "tool_error"),
                 )
             return parsed
+        if self.collector is not None:
+            self.collector.record(name, clean_args, parsed, elapsed_ms, True)
+        if cache_key:
+            self.cache[cache_key] = copy.deepcopy(parsed)
+        return parsed
+
+    def call(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self._session is None:
+            raise RuntimeError("还没 connect()")
+        clean_args = dict(args or {})
+        cache_key = ""
+        if name in _CACHEABLE:
+            cache_key = _cache_key(name, clean_args)
+            if cache_key in self.cache:
+                return copy.deepcopy(self.cache[cache_key])
+        started = time.perf_counter()
+        try:
+            result = self._loop.run_until_complete(
+                self._session.call_tool(name, clean_args)
+            )
+            return self._finish(
+                name,
+                clean_args,
+                result,
+                round((time.perf_counter() - started) * 1000),
+                cache_key,
+            )
         except Exception as exc:
             if self.collector is not None:
                 self.collector.record(
@@ -122,6 +164,69 @@ class ToolClient:
                     f"{type(exc).__name__}: {exc}",
                 )
             raise
+
+    def call_many(
+        self, calls: list[tuple[str, dict[str, Any] | None]]
+    ) -> list[dict[str, Any]]:
+        """同一条 MCP 会话并发执行多个独立工具调用；结果顺序与输入一致。"""
+        if self._session is None:
+            raise RuntimeError("还没 connect()")
+        results: list[dict[str, Any]] = [{} for _ in calls]
+        pending: list[tuple[int, str, dict[str, Any], str]] = []
+        for index, (name, args) in enumerate(calls):
+            clean_args = dict(args or {})
+            cache_key = ""
+            if name in _CACHEABLE:
+                cache_key = _cache_key(name, clean_args)
+                if cache_key in self.cache:
+                    results[index] = copy.deepcopy(self.cache[cache_key])
+                    continue
+            pending.append((index, name, clean_args, cache_key))
+        if not pending:
+            return results
+
+        async def gather_calls():
+            tasks = [
+                self._session.call_tool(name, clean_args)
+                for _, name, clean_args, _ in pending
+            ]
+            return await asyncio.gather(*tasks, return_exceptions=True)
+
+        started = time.perf_counter()
+        try:
+            outcomes = self._loop.run_until_complete(gather_calls())
+        except Exception:
+            # 整个批次失败时退回逐条调用，避免一条传输异常拖垮全部证据。
+            for index, name, clean_args, cache_key in pending:
+                try:
+                    results[index] = self.call(name, clean_args)
+                except Exception as exc:  # noqa: BLE001
+                    results[index] = {
+                        "error": "tool_error",
+                        "note": f"{type(exc).__name__}: {exc}",
+                    }
+            return results
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        for (index, name, clean_args, cache_key), outcome in zip(pending, outcomes):
+            if isinstance(outcome, BaseException):
+                if self.collector is not None:
+                    self.collector.record(
+                        name,
+                        clean_args,
+                        None,
+                        elapsed_ms,
+                        False,
+                        f"{type(outcome).__name__}: {outcome}",
+                    )
+                results[index] = {
+                    "error": "tool_error",
+                    "note": f"{type(outcome).__name__}: {outcome}",
+                }
+                continue
+            results[index] = self._finish(
+                name, clean_args, outcome, elapsed_ms, cache_key
+            )
+        return results
 
     def tool_specs(self) -> list[dict[str, Any]]:
         if self._session is None:

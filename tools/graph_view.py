@@ -19,8 +19,9 @@ from urllib.parse import parse_qs, urlparse
 
 import kuzu
 
-ROOT = Path(__file__).resolve().parent.parent
-GRAPH = Path(r"E:\v5_graph\v5.kuzu")
+from common import ROOT, graph_path
+
+GRAPH = graph_path()
 WEB = ROOT / "tools" / "graph_web"
 VIS = WEB / "vis-network.min.js"
 

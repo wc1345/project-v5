@@ -14,12 +14,15 @@ import sys
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
+from pathlib import Path
 import psycopg2
 from psycopg2.extras import execute_values
 
 DB = "v5"
 BATCH = 16
-MODEL = "BAAI/bge-m3"
+ROOT = Path(__file__).resolve().parent.parent
+_LM = ROOT / "models" / "bge-m3"
+MODEL = os.environ.get("V5_EMBED_MODEL_PATH") or (str(_LM) if (_LM / "config.json").exists() else "BAAI/bge-m3")
 
 
 def fmt_int(x):

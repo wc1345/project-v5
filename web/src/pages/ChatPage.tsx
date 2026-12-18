@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowUpRight } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { streamAgent, askOnce, ApiError } from '../api/client'
-import type { AgentResult, Role } from '../api/types'
+import type { AgentResult, HistoryTurn, Role } from '../api/types'
 import { TopBar } from '../components/TopBar'
 import { Composer } from '../components/Composer'
 import { AnswerView } from '../components/AnswerView'
@@ -76,6 +76,18 @@ const SUGGESTIONS: Record<Role, string[]> = {
 function hasVisual(result: AgentResult): boolean {
   return Boolean(result.graph) ||
     result.blocks.some((block) => block.type === 'chart' || block.type === 'table')
+}
+
+function buildHistory(list: ChatMessage[], limit = 3): HistoryTurn[] {
+  const turns: HistoryTurn[] = []
+  for (const message of list) {
+    if (message.role !== 'assistant' || !message.result || !message.question) continue
+    const headline = message.result.blocks.find((block) => block.type === 'headline')
+    const answer =
+      headline && headline.type === 'headline' ? headline.text : ''
+    turns.push({ question: message.question, answer })
+  }
+  return turns.slice(-limit)
 }
 
 function pickTab(result: AgentResult): WorkbenchTab {
@@ -284,6 +296,7 @@ export function ChatPage() {
       setSidebarOpen(false)
     }
 
+    const history = buildHistory(messages)
     const userId = createMessageId('u')
     const assistantId = createMessageId('a')
     const userMessage: ChatMessage = { id: userId, role: 'user', text: question }
@@ -371,6 +384,7 @@ export function ChatPage() {
         },
         undefined,
         sessionId,
+        history,
       )
       if (!finalResult) {
         finalResult = result
@@ -397,7 +411,7 @@ export function ChatPage() {
       }
       // SSE 不可用时回退一次性接口
       try {
-        const fallback = await askOnce(question, sessionId)
+        const fallback = await askOnce(question, sessionId, history)
         finalResult = fallback
         finish(fallback, false)
       } catch (fallbackErr) {

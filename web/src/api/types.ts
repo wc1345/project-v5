@@ -8,6 +8,11 @@ export interface User {
   employeeId?: string
 }
 
+export interface HistoryTurn {
+  question: string
+  answer?: string
+}
+
 export interface Citation {
   id: string
   title: string

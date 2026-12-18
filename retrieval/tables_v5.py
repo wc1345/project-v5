@@ -99,12 +99,38 @@ def allowed_tables(role: str) -> list[str]:
     ]
 
 
+def table_exists(name: str) -> bool:
+    """业务表白名单判断用：内部表/系统表不算。"""
+    return name in _base_tables()
+
+
 def redacted_columns(role: str, table: str) -> list[str]:
     try:
         cfg = role_config(role)
     except ValueError:
         return []
     return list((cfg.get("redact_attributes") or {}).get(table) or [])
+
+
+_MONEY_COLS = {
+    "amount", "total_amount", "base_amount", "overage_amount",
+    "discount_amount", "budget_amount", "actual_amount", "revenue",
+    "direct_cost", "gross_profit", "total_cost", "cost", "price",
+    "unit_price", "base_salary", "performance_bonus", "social_insurance",
+    "fee_delta", "annual_fee", "fee_month", "recognized_amount", "budget",
+}
+
+
+def column_unit(table: str, column: str) -> str:
+    """表格原始列的口径单位（只标注确定的金额列，避免误导模型）。"""
+    name = (column or "").strip().lower()
+    if not name or name == "*":
+        return ""
+    if name in _MONEY_COLS:
+        return "元"
+    if name.endswith(("_amount", "_cost", "_price", "_fee", "_salary", "_bonus")):
+        return "元"
+    return ""
 
 
 def _visible_columns(role: str, table: str) -> list[dict[str, str]]:
@@ -230,24 +256,35 @@ def _row_condition(
     role: str,
     table: str,
     employee_id: str,
+    alias: str = "",
 ) -> tuple[sql.Composable | None, list[Any]]:
-    """销售通用表格的行级条件；其他角色不附加。"""
+    """销售通用表格的行级条件；其他角色不附加。
+
+    alias 用于关联查询里限定当前表的列，避免多表 JOIN 时列名歧义。
+    """
     if role != "sales":
         return None, []
     owner = _employee_name(employee_id)
+    prefix = sql.SQL(alias + ".") if alias else sql.SQL("")
+
+    def qcol(name: str) -> sql.Composable:
+        return prefix + sql.Identifier(name)
+
     if table == "contract":
-        return sql.SQL("owner = %s"), [owner]
+        return qcol("owner") + sql.SQL(" = %s"), [owner]
     if table == "order":
         return (
-            sql.SQL(
-                "contract_id IN (SELECT contract_id FROM contract WHERE owner = %s)"
+            qcol("contract_id")
+            + sql.SQL(
+                " IN (SELECT contract_id FROM contract WHERE owner = %s)"
             ),
             [owner],
         )
     if table == "receipt":
         return (
-            sql.SQL(
-                "invoice_id IN ("
+            qcol("invoice_id")
+            + sql.SQL(
+                " IN ("
                 "SELECT i.invoice_id FROM invoice i "
                 "JOIN \"order\" o ON o.order_id = i.order_id "
                 "JOIN contract c ON c.contract_id = o.contract_id "
@@ -256,17 +293,33 @@ def _row_condition(
             [owner],
         )
     if table == "customer_followup":
-        return sql.SQL("owner = %s"), [owner]
+        return qcol("owner") + sql.SQL(" = %s"), [owner]
     if table == "customer":
         return (
-            sql.SQL(
-                "name IN ("
+            qcol("name")
+            + sql.SQL(
+                " IN ("
                 "SELECT customer_name FROM contract WHERE owner = %s "
                 "UNION SELECT target_name FROM customer_followup WHERE owner = %s)"
             ),
             [owner, owner],
         )
     raise PermissionError(f"销售角色没有为 {table} 配置本人范围过滤")
+
+
+def row_condition(
+    role: str,
+    table: str,
+    employee_id: str = "",
+    alias: str = "",
+) -> tuple[sql.Composable | None, list[Any]]:
+    """公开的行级条件包装，供语义查询/关联查询复用。"""
+    return _row_condition(role, table, employee_id, alias=alias)
+
+
+def visible_column_names(role: str, table: str) -> list[str]:
+    """当前角色在这张表上可见（未脱敏）的列名。"""
+    return [col["name"] for col in _visible_columns(role, table)]
 
 
 def _where_clause(
@@ -427,10 +480,20 @@ def aggregate(
         query += sql.SQL(" ORDER BY 1 IS NULL, 1 ASC") if not group_by else sql.SQL(" ORDER BY 2 DESC")
         query += sql.SQL(" LIMIT %s")
         conn = _connect()
+        total_raw = None
         try:
             with conn.cursor() as cur:
                 cur.execute(query, params + [limit])
                 raw = cur.fetchall()
+                if group_by and op in ("sum", "count"):
+                    total_query = sql.SQL("SELECT {} FROM {}").format(
+                        agg, sql.Identifier(table)
+                    ) + where_sql
+                    cur.execute(total_query, params)
+                    total_row = cur.fetchone()
+                    total_raw = total_row[0] if total_row else None
+                elif not group_by and raw:
+                    total_raw = raw[0][0]
         finally:
             conn.close()
     except PermissionError as exc:
@@ -443,6 +506,7 @@ def aggregate(
         for row in raw
     ]
     value_col = f"{op.upper()}({column})"
+    unit = "" if op == "count" or column in ("", "*") else column_unit(table, column)
     title = f"{table} · {value_col}"
     chart = None
     if group_by and rows:
@@ -457,9 +521,20 @@ def aggregate(
                     "data": [float(row["值"]) for row in rows if isinstance(row["值"], (int, float))],
                 }
             ],
+            **({"unit": unit} if unit else {}),
         }
         if len(chart["series"][0]["data"]) != len(rows):
             chart = None
+    total_value = _jsonable(total_raw) if total_raw is not None else None
+    if isinstance(total_value, float):
+        total_value = round(total_value, 2)
+    note = (
+        f"只读聚合：{table} 对 {column} 做 {op.upper()}，等值条件 {where or '无'}，"
+        f"分组 {group_by or '无'}，按结果值降序取 {limit} 行。"
+        + (f"该列单位：{unit}；" if unit else "")
+        + (f"未分组合计：{total_value}{unit}；" if group_by and total_value is not None else "")
+        + ("已按登录员工的本人名下范围过滤。" if row_sql is not None else "")
+    )
     return {
         "tool": "aggregate",
         "role": role,
@@ -477,9 +552,7 @@ def aggregate(
             "rows": [[row[name] for name in result_columns] for row in rows],
         },
         "chart": chart,
-        "note": (
-            f"只读聚合：{table} 对 {column} 做 {op.upper()}，等值条件 {where or '无'}，"
-            f"分组 {group_by or '无'}，按结果值降序取 {limit} 行。"
-            + ("已按登录员工的本人名下范围过滤。" if row_sql is not None else "")
-        ),
+        "unit": unit,
+        "total": total_value,
+        "note": note,
     }

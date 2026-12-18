@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CHUNK_DIR = ROOT / "data" / "v5" / "chunks"
 DB = "v5"
 TABLE = "v5_chunks"
-MODEL = "BAAI/bge-m3"
+LOCAL_MODEL = ROOT / "models" / "bge-m3"
+MODEL = os.environ.get("V5_EMBED_MODEL_PATH") or (str(LOCAL_MODEL) if (LOCAL_MODEL / "config.json").exists() else "BAAI/bge-m3")
 BATCH = 16
 MAXLEN = 512
 

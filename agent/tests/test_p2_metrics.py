@@ -59,6 +59,15 @@ class IntentTest(unittest.TestCase):
             "gpu_utilization",
         )
 
+    def test_product_line_customers_intent(self) -> None:
+        q = "NLP 行业解决方案这个业务线目前都服务哪些公司"
+        self.assertEqual(
+            metrics_v5.detect_intent(q)["intent"], "product_line_customers"
+        )
+        self.assertTrue(metrics_v5.can_answer("boss", "product_line_customers"))
+        self.assertFalse(metrics_v5.can_answer("sales", "product_line_customers"))
+        self.assertIsNone(metrics_v5.detect_intent("各产品线的订单总金额")["intent"])
+
     def test_sales_metrics_require_employee_binding(self) -> None:
         for question in (
             "我名下 Top 5 客户",

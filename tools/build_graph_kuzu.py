@@ -8,9 +8,9 @@
 Kùzu 两个坑（实测）：
   1. 表名/列名撞上 Cypher 保留字（order / end / version…）要用反引号包起来
   2. 不支持复合主键 → 每张表额外加一列 `_key`（把主键值拼起来）当主键
-  3. 路径不能有中文 → 图文件放 E:\\v5_graph\\（junction 指到 data\\v5\\graph）
+  3. 路径不能有中文 → 默认用项目内相对 ASCII 路径，可通过 V5_GRAPH_PATH 覆盖
 
-输出：E:\\v5_graph\\v5.kuzu（= data/v5/graph/v5.kuzu）
+输出：V5_GRAPH_PATH（默认 v5_export/kuzu/v5.kuzu）
 """
 import json
 import shutil
@@ -21,9 +21,10 @@ import kuzu
 import psycopg2
 from psycopg2 import sql
 
-ROOT = Path(__file__).resolve().parent.parent
+from common import ROOT, graph_path
+
 SCHEMA = json.load(open(ROOT / "data" / "v5" / "schema" / "schema.json", encoding="utf-8"))
-OUT = Path(r"E:\v5_graph\v5.kuzu")
+OUT = graph_path()
 
 ENTITY_TABLES = [
     "customer", "lead", "employee", "department", "team", "product", "product_line",
@@ -37,6 +38,18 @@ ENTITY_TABLES = [
 
 TEXT_TYPES = {"text", "enum", "code", "month", "quarter", "date", "empty", "bool"}
 STR_NAME_HINTS = ("phone", "email", "code", "version", "level")
+
+# 单列无法唯一匹配、需要按组合键相连的边（目标表同一业务键可能有多行）
+COMPOSITE_RELATIONS = [
+    {
+        "from": "model_version",
+        "to": "model_catalog",
+        "left": ["model_name", "version"],
+        "right": ["model_name", "version"],
+        "rel": "rel_model_version_model_catalog",
+        "via": "model_name+version",
+    },
+]
 
 
 def q(name):
@@ -75,7 +88,10 @@ def key_of(row, pk):
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     if OUT.exists():
-        OUT.unlink()
+        if OUT.is_dir():
+            shutil.rmtree(OUT)
+        else:
+            OUT.unlink()
     db = kuzu.Database(str(OUT))
     conn = kuzu.Connection(db)
     c = pg()
@@ -180,6 +196,63 @@ def main():
                 f"UNWIND $rows AS r MATCH (a:{q(src)} {{{q('_key')}: r.a}}), "
                 f"(b:{q(dst)} {{{q('_key')}: r.b}}) CREATE (a)-[:{q(rel)} {{via: r.v}}]->(b)",
                 {"rows": batch})
+            n = conn.execute(f"MATCH ()-[e:{q(rel)}]->() RETURN count(e)").get_next()[0]
+        except Exception as e:
+            print(f"[灌边失败] {rel}: {str(e).splitlines()[0][:100]}")
+            n = 0
+        edge_stat.append((rel, len(rows), n))
+
+    # ---------- 组合键边（如模型版本 → 模型目录：model_name + version） ----------
+    for spec in COMPOSITE_RELATIONS:
+        src, dst = spec["from"], spec["to"]
+        rel = spec["rel"]
+        left, right = spec["left"], spec["right"]
+        if src not in ENTITY_TABLES or dst not in ENTITY_TABLES:
+            continue
+        if any(col not in SCHEMA[src]["columns"] for col in left) or any(
+            col not in SCHEMA[dst]["columns"] for col in right
+        ):
+            continue
+        pk_src, pk_dst = SCHEMA[src]["pk"], SCHEMA[dst]["pk"]
+        join_on = sql.SQL(" AND ").join(
+            sql.SQL("s.{} = d.{}").format(sql.Identifier(lc), sql.Identifier(rc))
+            for lc, rc in zip(left, right)
+        )
+        not_null = sql.SQL(" AND ").join(
+            sql.SQL("s.{} IS NOT NULL").format(sql.Identifier(lc)) for lc in left
+        )
+        q_sql = sql.SQL("SELECT {s}, {d} FROM {st} s JOIN {dt} d ON {join} WHERE {nn}").format(
+            s=sql.SQL(", ").join(sql.SQL("s.{}").format(sql.Identifier(p)) for p in pk_src),
+            d=sql.SQL(", ").join(sql.SQL("d.{}").format(sql.Identifier(p)) for p in pk_dst),
+            st=sql.Identifier(src),
+            dt=sql.Identifier(dst),
+            join=join_on,
+            nn=not_null,
+        )
+        cur.execute(q_sql)
+        rows = cur.fetchall()
+        if not rows:
+            continue
+        if rel in made:
+            print(f"  跳过组合键边 {rel}：关系表已存在")
+            continue
+        try:
+            conn.execute(f"CREATE REL TABLE {q(rel)} (FROM {q(src)} TO {q(dst)}, via STRING)")
+            made[rel] = (src, dst)
+        except Exception as e:
+            print(f"[建边表失败] {rel}: {str(e).splitlines()[0][:100]}")
+            continue
+        ns, nd = len(pk_src), len(pk_dst)
+        batch = [
+            {"a": key_of(r[:ns], pk_src), "b": key_of(r[ns : ns + nd], pk_dst), "v": spec["via"]}
+            for r in rows
+        ]
+        try:
+            conn.execute(
+                f"UNWIND $rows AS r MATCH (a:{q(src)} {{{q('_key')}: r.a}}), "
+                f"(b:{q(dst)} {{{q('_key')}: r.b}}) CREATE (a)-[:{q(rel)} {{via: r.v}}]->(b)",
+                {"rows": batch},
+            )
             n = conn.execute(f"MATCH ()-[e:{q(rel)}]->() RETURN count(e)").get_next()[0]
         except Exception as e:
             print(f"[灌边失败] {rel}: {str(e).splitlines()[0][:100]}")

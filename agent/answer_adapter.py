@@ -228,7 +228,79 @@ def _status(answer: dict[str, Any], collector: EvidenceCollector, citations: lis
         or "没有找到" in conclusion
     ):
         return "not_found"
+    if citations and any(
+        call.name == "verify"
+        and call.result
+        and call.ok
+        and call.result.get("ok") is True
+        for call in collector.calls
+    ):
+        return "verified"
     return "analysis"
+
+
+def _clarify_block(
+    collector: EvidenceCollector, original_question: str
+) -> dict[str, Any] | None:
+    """把工具返回的歧义候选整理成前端可点选的 clarify 块。"""
+    for call in reversed(collector.calls):
+        result = call.result or {}
+        if result.get("error") != "ambiguous":
+            continue
+        candidates = result.get("candidates") or []
+        if not candidates:
+            continue
+        ambiguous_name = _text(
+            call.args.get("name")
+            or result.get("query")
+            or result.get("name")
+            or ""
+        )
+        options: list[dict[str, str]] = []
+        seen_ids: set[str] = set()
+        for candidate in candidates:
+            if not isinstance(candidate, dict):
+                continue
+            cid = _text(candidate.get("id"))
+            cname = _text(candidate.get("name"))
+            label_cn = _text(
+                candidate.get("label_cn")
+                or candidate.get("label")
+                or candidate.get("type")
+            )
+            key = cid or cname
+            if not key or key in seen_ids:
+                continue
+            seen_ids.add(key)
+            target = cid or cname
+            if ambiguous_name and ambiguous_name in original_question:
+                value = original_question.replace(ambiguous_name, target, 1)
+            elif original_question:
+                value = f"{target} {original_question}".strip()
+            else:
+                value = target
+            label = cname or target
+            if label_cn or cid:
+                label = f"{label}（{label_cn or '实体'}，{cid or '无编号'}）"
+            description = f"{label_cn} · 编号 {cid}" if cid else label_cn
+            options.append(
+                {
+                    "label": label[:90],
+                    "value": value[:300],
+                    "description": description[:120],
+                }
+            )
+            if len(options) >= 4:
+                break
+        if not options:
+            continue
+        question = (
+            f"「{ambiguous_name}」可能对应多个对象，请确认你要查哪一个："
+            if ambiguous_name
+            else "需要确认你指的是哪一个对象："
+        )
+        return {"type": "clarify", "question": question, "options": options}
+    return None
 
 
 def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: str, mode: str) -> dict[str, Any]:
@@ -264,7 +336,11 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
                     seen_metrics.add(metric_key)
                     cid = builder.add_metric(result)
                     metric_visuals.append((cid, result))
-        elif call.name in ("find_rows", "aggregate"):
+        elif call.name == "profile":
+            builder.add_graph(result)
+            if result.get("graph") and not result.get("error"):
+                graph = result["graph"]
+        elif call.name in ("compare", "assess", "verify"):
             if not result.get("error") and (
                 result.get("rows") or result.get("table") or result.get("chart")
             ):
@@ -280,7 +356,29 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
                 )
                 if metric_key not in seen_metrics:
                     seen_metrics.add(metric_key)
-                    cid = builder.add_metric(result, kind="table")
+                    cid = builder.add_metric(
+                        result,
+                        kind="metric" if call.name == "verify" else "table",
+                    )
+                    metric_visuals.append((cid, result))
+        elif call.name in ("find_rows", "aggregate", "semantic_query", "link_query"):
+            if not result.get("error") and (
+                result.get("rows") or result.get("table") or result.get("chart")
+            ):
+                table_spec = result.get("table")
+                args_key = json.dumps(
+                    call.args, ensure_ascii=False, sort_keys=True, default=str
+                )
+                metric_key = (
+                    call.name,
+                    args_key,
+                    _text((table_spec or {}).get("title") if isinstance(table_spec, dict) else ""),
+                    _text(result.get("source")),
+                )
+                if metric_key not in seen_metrics:
+                    seen_metrics.add(metric_key)
+                    kind = "metric" if call.name == "semantic_query" else "table"
+                    cid = builder.add_metric(result, kind=kind)
                     metric_visuals.append((cid, result))
 
     evidence_items = _norm_evidence(answer.get("依据"))
@@ -326,7 +424,19 @@ def project(answer: dict[str, Any], collector: EvidenceCollector, request_id: st
                 )
 
     conclusion = _text(answer.get("结论")) or "（没出结果）"
+    original_question = _text(answer.get("question"))
     blocks: list[dict[str, Any]] = [{"type": "headline", "text": conclusion}]
+    clarify_block = _clarify_block(collector, original_question)
+    if clarify_block is not None:
+        blocks.append(clarify_block)
+    detail = _text(answer.get("说明"))
+    if detail:
+        parts = [part.strip() for part in re.split(r"\n{1,}", detail) if part.strip()]
+        for part in parts[:5]:
+            # 去掉模型偶尔加的列表前缀，保持段落整洁
+            cleaned = re.sub(r"^(?:[-*•]|\d+[.、)])\s*", "", part).strip()
+            if cleaned:
+                blocks.append({"type": "paragraph", "text": cleaned})
     lean = _text(answer.get("倾向"))
     if lean:
         blocks.append({"type": "paragraph", "text": f"倾向：{lean}"})

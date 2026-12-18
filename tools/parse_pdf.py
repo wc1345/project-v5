@@ -10,6 +10,7 @@
   data/v5/chunks/pdf_report.json
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -17,8 +18,9 @@ from pathlib import Path
 import fitz
 import psycopg2
 
-DATA = Path(r"D:\模拟数据\新数据")
-ROOT = Path(__file__).resolve().parent.parent
+from common import ROOT, data_dir
+
+DATA = data_dir()
 OUT = ROOT / "data" / "v5" / "chunks"
 CONTRACT_PDF_DIR = DATA / "S0_主数据" / "合同扫描件"
 

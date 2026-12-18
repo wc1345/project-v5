@@ -15,6 +15,7 @@
 """
 import csv
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -22,8 +23,10 @@ from pathlib import Path
 
 import yaml
 
-DATA = Path(r"D:\模拟数据\新数据")
-OUT = Path(__file__).resolve().parent.parent / "data" / "v5" / "schema"
+from common import ROOT, data_dir
+
+DATA = data_dir()
+OUT = ROOT / "data" / "v5" / "schema"
 
 CODE_RE = re.compile(r"^[A-Z]{2,4}-\d{3,}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

@@ -12,14 +12,16 @@
 token 切错了，后面 tsvector 建得再对也查不出来。
 """
 import csv
+import os
 import sys
 from collections import Counter
 from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
-DATA = Path(r"D:\模拟数据\新数据")
+from common import ROOT, data_dir
+
+DATA = data_dir()
 OUT = ROOT / "data" / "v5" / "dict" / "user_dict.txt"
 
 # 人工补的业务词：数据里成不了列，但问句里会出现的

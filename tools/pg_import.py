@@ -11,14 +11,16 @@
 import argparse
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
 import psycopg2
 from psycopg2 import sql
 
-DATA = Path(r"D:\模拟数据\新数据")
-ROOT = Path(__file__).resolve().parent.parent
+from common import ROOT, data_dir
+
+DATA = data_dir()
 SCHEMA = json.load(open(ROOT / "data" / "v5" / "schema" / "schema.json", encoding="utf-8"))
 
 TYPE_MAP = {

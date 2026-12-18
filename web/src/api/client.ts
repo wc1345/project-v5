@@ -2,6 +2,7 @@ import type {
   AgentEvent,
   AgentResult,
   GraphData,
+  HistoryTurn,
   User,
 } from './types'
 
@@ -84,10 +85,14 @@ export async function health(): Promise<{ ok: boolean; service: string; time: st
   return apiFetch('/api/health')
 }
 
-export async function askOnce(question: string, sessionId = 'ui'): Promise<AgentResult> {
+export async function askOnce(
+  question: string,
+  sessionId = 'ui',
+  history: HistoryTurn[] = [],
+): Promise<AgentResult> {
   return apiFetch('/api/agent/ask', {
     method: 'POST',
-    body: JSON.stringify({ question, sessionId }),
+    body: JSON.stringify({ question, sessionId, history }),
   })
 }
 
@@ -140,6 +145,7 @@ export async function streamAgent(
   handlers: StreamHandlers,
   signal?: AbortSignal,
   sessionId = 'ui',
+  history: HistoryTurn[] = [],
 ): Promise<AgentResult> {
   const token = getToken()
   const res = await fetch('/api/agent/stream', {
@@ -149,7 +155,7 @@ export async function streamAgent(
       Accept: 'text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ question, sessionId }),
+    body: JSON.stringify({ question, sessionId, history }),
     signal,
   })
 

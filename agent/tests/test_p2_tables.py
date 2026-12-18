@@ -49,6 +49,11 @@ class GenericRoleTest(unittest.TestCase):
         self.assertEqual(result["error"], "invalid_request")
         self.assertIn("count", result["note"])
 
+    def test_money_column_unit(self) -> None:
+        self.assertEqual(tables_v5.column_unit("order", "amount"), "元")
+        self.assertEqual(tables_v5.column_unit("contract", "total_amount"), "元")
+        self.assertEqual(tables_v5.column_unit("employee", "name"), "")
+
 
 class GenericProjectionTest(unittest.TestCase):
     def test_aggregate_result_projects_table_and_chart(self) -> None:

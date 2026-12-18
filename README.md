@@ -18,9 +18,9 @@
 ## 目录
 
 ```
-tools/              数据处理脚本（按阶段跑，见下）+ run_pipeline.py 总控
+tools/              数据处理脚本（按阶段跑，见下）+ common.py 共用配置 + run_pipeline.py 总控
   graph_web/        本地看图页面（index.html + vis-network.min.js）
-ontology/           本体文件（v5_ontology_v1.0.json = 当前版本，带 sha256）
+ontology/           本体文件（v5_ontology.json 当前版本 + v5_ontology_v<版本>.json 归档，带 sha256）
 docs/               设计文档；docs/数据处理方案-20261215.md 是方案总纲
 web/                体验层（React + Vite + OpenUI）；mock API 在 web/mock/
 ```
@@ -28,9 +28,9 @@ web/                体验层（React + Vite + OpenUI）；mock API 在 web/mock
 ## 一条龙：run_pipeline.py
 
 ```powershell
-python tools/run_pipeline.py                 # 从 0 全跑，约 90 秒
+python tools/run_pipeline.py                 # 从 0 全跑
 python tools/run_pipeline.py --list          # 看阶段
-python tools/run_pipeline.py --from 5_vec    # 从某阶段往后
+python tools/run_pipeline.py --start 5_vec   # 从某阶段往后
 python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 ```
 
@@ -41,9 +41,9 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 
 ## 本体版本化
 
-`build_ontology.py` 把图里的本体抽成文件：**40 个节点类型**（中文名、源表、主键、属性）+ **39 个关系类型**（from → to、via 列）。
+`build_ontology.py` 把图里的本体抽成文件：**40 个节点类型**（中文名、源表、主键、属性）+ **58 个关系类型**（from → to、via 列；当前本体版本 `v1.2`）。
 
-- 版本 + 内容 sha256：内容没变就不发新版本；变了发 `v1.1`，旧版本留在 PG `ontology_version` 里
+- 版本 + 内容 sha256：内容没变就不发新版本，变了顺序发 `v1.1`、`v1.2`…，旧版本留在 PG `ontology_version` 里
 - 文件：`ontology/v5_ontology.json`（当前）+ `ontology/v5_ontology_v<版本>.json`（归档）
 
 ## 数据处理管线
@@ -51,17 +51,17 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 | 阶段 | 脚本 | 做什么 | 输出 | 状态 |
 |---|---|---|---|---|
 | 0 | `build_jieba_dict.py` | 从新数据生 jieba 用户词典（501 词） | `data/v5/dict/user_dict.txt` | ✅ |
-| 1 | `schema_probe.py` + `schema_overrides.json` | 字段级 schema：类型、唯一度、空值率、主键（68/68）、外键（59 推断 + 56 声明） | `data/v5/schema/schema.json` | ✅ |
+| 1 | `schema_probe.py` + `schema_overrides.json` | 字段级 schema：类型、唯一度、空值率、主键（68/68）、外键（自动推断 59 + 字典声明 75） | `data/v5/schema/schema.json` | ✅ |
 | 2 | `pg_import.py` | 68 张表导入 PG `v5` 库：建表、主键约束、155 个索引、行数对账 | PG `v5` | ✅ |
-| 3 | `chunk_md.py` | md 71 篇 → 484 块（71 摘要 + 413 小节），带行号锚点 + entities | `data/v5/chunks/md_chunks.jsonl` | ✅ |
-| 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1,176 块（要素逐份和表对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库）。**PDF 有文本层直接用，没有的页面走 OCR 兜底**（`rapidocr_onnxruntime`，文本标 `[第N页 · OCR]`） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
-| 5 | `vec_build_v5.py` | 1,961 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，4060 上 30 秒 | PG 表 `v5_chunks` | ✅ |
-| 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
+| 3 | `chunk_md.py` | md 113 篇 → 778 块，带行号锚点 + entities | `data/v5/chunks/md_chunks.jsonl` | ✅ |
+| 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1,176 块（要素逐份和表对上）；docx / xlsx / log → 344 块；jsonl 6 份是表的导出版（不重复入库）。**PDF 有文本层直接用，没有的页面走 OCR 兜底**（`rapidocr_onnxruntime`，文本标 `[第N页 · OCR]`） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
+| 5 | `vec_build_v5.py` | md/pdf/docs 2,298 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，本机 RTX 4050 约 1 分钟；加上阶段 7 的 1,847 条摘要，`v5_chunks` 共 4,145 行 | PG 表 `v5_chunks` | ✅ |
+| 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；58 种关系 → 45,112 条（含产品线、员工/部门/职级、负责人、客户/竞对/退款、模型版本→目录等） | `v5_export/kuzu/v5.kuzu` | ✅ |
 | 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 `permission='hr'` | `v5_chunks`（detail_summary） | ✅ |
-| 7b | `build_registry.py` | 实体注册表 20,514 + 别名证据 8,449（编号/全名/索引实体）+ 冲突表 152（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
-| 7c | `semantic_alias.py` | 语义别名：候选词（jieba 切出、注册表没有）→ bge-m3 相似度 → 过阈值 0.80 且间距 ≥0.03 → 三道拦截（枚举值/词性/子序列）→ 写入 `method='semantic'` | `alias_evidence` +28 条 / 6 个别名 | ✅ |
+| 7b | `build_registry.py` | 实体注册表 20,514 + 别名证据 10,337（编号/全名/索引实体/语义）+ 冲突表（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
+| 7c | `semantic_alias.py` | 语义别名：候选词（jieba 切出、注册表没有）→ bge-m3 相似度 → 过阈值 0.80 且间距 ≥0.03 → 三道拦截（枚举值/词性/子序列）→ 写入 `method='semantic'` | `alias_evidence` 中语义别名 33 条 | ✅ |
 | 4_inbox | `inbox_entry.py` | inbox 入口：`data/v5/inbox/` 文件 + `inbox_messages` 里 marked=true 的对话 → 切成 `inbox_chunks.jsonl`（跟 md/pdf 同字段）；agent 标的新名字进 `entity_candidates`（candidate）。**之后走同一条路**（5_vec/7_registry/7_semantic 不区分来源） | `data/v5/chunks/inbox_chunks.jsonl`、PG `inbox_items`、`entity_candidates` | ✅ |
-| 8 | `build_ontology.py` | 本体文件 + 版本：40 节点类型 / 39 关系类型，sha256 判变化 | `ontology/v5_ontology_v1.0.json`、PG `ontology_version` | ✅ |
+| 8 | `build_ontology.py` | 本体文件 + 版本：40 节点类型 / 58 关系类型（当前 v1.2），sha256 判变化 | `ontology/v5_ontology_v1.2.json`、PG `ontology_version` | ✅ |
 | 9 | `selfcheck_v5.py` | 自检回归 15 项（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
 
 每个阶段脚本都能单独重跑；也可用 `run_pipeline.py` 一条龙（见上）。跑完 9 自检全绿才算数。
@@ -114,20 +114,22 @@ LLM 配置在项目根 `.env` 的 `LLM_BASE` / `LLM_API_KEY` / `LLM_MODEL`；本
 - P2.2c-2 个人销售账号（2026-12-17）：`app_user` + PBKDF2 登录，销售个人会话带 `employeeId`；销售开放 5 张表通用查询，`find_rows` / `aggregate` 在服务端按本人合同/订单/回款/客户/跟进做行级过滤；无绑定的销售角色账号会被拒绝
 - P2.2c-3a 销售本人指标（2026-12-17）：个人销售账号的 `ask` 开放本人 Top 客户营收、本人合同状态分布；无 employeeId 或旧 sales 角色账号被拒绝
 - P2.2c-3b 销售图谱/文档/经营金额（2026-12-17）：图谱实体和文档检索按本人合同/客户/线索范围过滤；`ask` 增加本人营收、回款、逾期回款、订单金额；旧 sales 账号只保留共享目录类和 SOP
-- 后续阶段：更多销售拆分维度与判断工具 `verify` / `profile` / `compare` / `assess`
+- 第 3 步判断类工具（2026-12-18）：新增 `verify`（按表列聚合或指标重算并比对说法数字）、`profile`（实体一跳档案按关系分组）、`compare`（多实体同维度横向对照）、`assess`（单实体跨表可计算维度，只给数不下结论）；权限沿用图谱/表格/指标三重边界
+- 真实模型 E2E（2026-12-18）：`cd web && npm run e2e:real`（`playwright.real.config.ts` + `e2e-real/`，自动检查/拉起 MCP 8765 与 API 8787，Vite 5175 直连真实 API，不使用 mock），覆盖指标问答、`verify` 已核验、`assess/compare` 判断类工具与销售个人账号
+- 后续阶段：黄金集继续覆盖权限/否定/澄清场景；个人账号扩展到 admin/rd/boss
 
 接口契约见 [docs/体验层接口契约.md](docs/体验层接口契约.md)。mock 仍覆盖营收、Top 客户、组织、合同、故障文档、薪酬权限、歧义澄清，供离线开发和 E2E 使用。OpenUI 组件库提示词快照在 `web/openui-system-prompt.md`，校验：`npm run openui:verify`，E2E：`cd web && npm run e2e`。
 
 ## 注意：Kùzu 图文件的路径
 
-Kùzu 0.11.3 打不开含中文的路径（实测 `E:\项目\...` 报 Error 3）。数据处理阶段仍按旧方式写 `E:\v5_graph`；**第一阶段 agent 检索改读项目内 `v5_export/kuzu/v5.kuzu`**，从项目根用相对 ASCII 路径打开，不依赖 `E:` 联接：
+Kùzu 0.11.3 打不开含中文的绝对路径（实测 `E:\项目\...` 报 Error 3）。现在全链路统一用相对 ASCII 路径：
 
-```
-cd D:\企业本体智能体\project-v5
-# retrieval/graph_v5.py 使用相对路径 v5_export/kuzu/v5.kuzu
-```
+- 默认 `V5_GRAPH_PATH=v5_export/kuzu/v5.kuzu`（项目根下相对路径）
+- `retrieval/graph_v5.py`、`tools/build_graph_kuzu.py`、`tools/build_ontology.py`、`tools/graph_view.py` 都从 `V5_GRAPH_PATH` 读取；相对路径会自动切到项目根再打开
+- 重新建图直接跑 `python tools/run_pipeline.py --only 6_graph,8_ontology,9_selfcheck`（先停掉占用图的 Agent/MCP/看图服务），不需要 `E:` 联接或手工拷贝
+- 如必须使用绝对路径，把 `V5_GRAPH_PATH` 设成纯 ASCII 路径，否则脚本会直接报错提示
 
-若重新生成图，数据管线脚本（`tools/build_graph_kuzu.py`）仍写 `E:\v5_graph\v5.kuzu`，需要同步拷贝/改路径。换机器时保证进程工作目录是项目根，或把 `V5_GRAPH_PATH` 设成纯 ASCII 路径。
+`.env` 同时支持 `V5_DATA_DIR`（数据目录，默认项目内 `新数据`）、`V5_EMBED_MODEL_PATH`（默认 `models/bge-m3`）、`V5_EMBED_DEVICE`（`cpu`/`cuda`，cuda 不可用自动回退 cpu）、`V5_API_PORT` / `V5_MCP_PORT`。
 
 Kùzu 另外两个坑：表名/列名撞 Cypher 保留字（`order`、`end`）要加反引号；**不支持复合主键**，所以每张节点表额外有一列 `_key`（主键值拼起来）当主键。
 
@@ -165,8 +167,8 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 ## 约定
 
 - **派生文件不入库**（见 `.gitignore`）：schema.json、chunks、向量、图文件都在本地，脚本重跑就能出来
-- 配置看 `.env.example`，真值放本地 `.env`
-- 数据源：`D:\模拟数据\新数据`（只读，不改）
+- 配置看 `.env.example`，真值放本地 `.env`；脚本通过 `tools/common.py` 读取 `.env`（不覆盖已有进程环境变量）
+- 数据源：`V5_DATA_DIR` 优先，否则项目内 `新数据/`（只读，不改）
 
 ## 状态
 
@@ -176,9 +178,14 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
   - inbox 增量入口（`4_inbox`：inbox 文件目录 + `inbox_messages` 标记过的对话 → 同一条管线；新名字只进候选；候选标签 `candidate_entities` 挂在 chunk 上）
   - 管线 14 阶段，自检 15/15
 - v5.0-data：数据处理终版（13 阶段）
-  - 68 表 / 90,601 行 · 文档块 1,961 + 明细摘要 1,847 = 向量 3,808
-  - 图 20,514 节点 / 41,093 边 · 本体 v1.0（40 类型 / 39 关系）
-  - 别名证据 8,477 条（编号 / 全名 / 索引实体 / 语义）
+  - 68 表 / 90,601 行 · 文档块 2,298 + 明细摘要 1,847 = 向量 4,145
+  - 图 20,514 节点 / 45,112 边 · 本体 v1.2（40 类型 / 58 关系）
+  - 别名证据 10,337 条（编号 / 全名 / 索引实体 / 语义）
+- 2026-12-18 数据/本体修补：
+  - 补齐 `product` / `contract` / `order` → `product_line` 三条血缘关联，重建 Kùzu 图并发布本体 `v1.1`
+  - 图谱三元组补全（本体 `v1.2`）：补齐员工→部门/职级、部门负责人、小组→部门/负责人、负责人（线索/合同/项目/缺陷）、资产使用部门、实验工程师、采购申请部门/审批人、竞对客户、退款客户，以及 `model_version → model_catalog` 组合键关联；40 个节点类型全部接入关系网，`REL_ZH` 与图谱 58 条关系一一对应
+  - `数据字典.yaml` 新增 `business_rules`（产品线覆盖范围、业务线映射、营收/开票/回款/毛利率口径），年度复盘文档毛利率修正为加权口径 34.8%
+  - 路径/配置统一：`tools/common.py` + `V5_GRAPH_PATH` / `V5_DATA_DIR` / `V5_EMBED_DEVICE`，`.env.example` 去除旧 V4 配置；README 与 `run_pipeline --start` 对齐
 - 已完成：智能体层第一阶段（V5 文档 + 图谱，V4 架构；LangChain 默认、手写兜底）
 - 已完成：P2.1 指标问答（`ask` 四类指标 + 工作区图表/表格 + 角色门禁）
 - 已完成：P2.2a 通用表格工具（boss 单表 `find_rows` / `aggregate` + 表格/图表投影）
@@ -187,4 +194,6 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 - 已完成：P2.2c-2 个人销售账号（`app_user` + PBKDF2）和通用表格销售本人行级过滤
 - 已完成：P2.2c-3a 销售本人 Top 客户、合同状态指标（个人账号行级范围）
 - 已完成：P2.2c-3b 销售图谱/文档本人范围和本人营收/回款/订单金额
-- 下一步：个人账号扩展到 admin/rd/boss、更多销售拆分维度；之后 `verify`/`profile`/`compare`/`assess`
+- 已完成：第 3 步判断类工具 `verify` / `profile` / `compare` / `assess`
+- 已完成：真实模型问答纳入 Playwright E2E（`npm run e2e:real`）
+- 下一步：黄金集扩展到更多权限/否定/澄清场景；个人账号扩展到 admin/rd/boss 与更多销售拆分维度

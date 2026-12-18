@@ -1,19 +1,25 @@
 {
- "ontology_version": "v1.0",
- "created_at": "2026-12-15",
- "sha256": "191a10899c5bba9a294530790047c3abc9f588f29c517bdcb149be05050fb4f4",
+ "ontology_version": "v1.2",
+ "created_at": "2026-12-18",
+ "sha256": "1273cfaa2c86973b798e135b5dfdab5164631d8977484808e2f7f6a4e7f544e5",
  "node_types": {
-  "product_line": {
-   "label_cn": "产品线",
-   "source_table": "product_line",
+  "model_version": {
+   "label_cn": "模型版本",
+   "source_table": "model_version",
    "pk": [
-    "product_line_id"
+    "display"
    ],
    "graph_key": "_key",
    "attributes": {
-    "product_line_id": "text",
+    "model_name": "enum",
+    "version": "text",
     "display": "text",
-    "name": "text"
+    "release_date": "date",
+    "context_window": "int",
+    "eval_score": "float",
+    "train_cost_wan": "int",
+    "status": "enum",
+    "note": "text"
    }
   },
   "employee": {
@@ -41,23 +47,25 @@
     "permission_level": "enum"
    }
   },
-  "model_version": {
-   "label_cn": "模型版本",
-   "source_table": "model_version",
+  "customer": {
+   "label_cn": "客户",
+   "source_table": "customer",
    "pk": [
-    "display"
+    "customer_id"
    ],
    "graph_key": "_key",
    "attributes": {
-    "model_name": "enum",
-    "version": "text",
+    "customer_id": "code",
     "display": "text",
-    "release_date": "date",
-    "context_window": "int",
-    "eval_score": "float",
-    "train_cost_wan": "int",
+    "name": "text",
+    "industry": "enum",
+    "scale": "enum",
+    "region": "enum",
+    "cooperation_status": "enum",
     "status": "enum",
-    "note": "text"
+    "alias": "text",
+    "first_contract_date": "date",
+    "tier": "enum"
    }
   },
   "training_job": {
@@ -83,47 +91,17 @@
     "note": "enum"
    }
   },
-  "customer": {
-   "label_cn": "客户",
-   "source_table": "customer",
+  "product_line": {
+   "label_cn": "产品线",
+   "source_table": "product_line",
    "pk": [
-    "customer_id"
+    "product_line_id"
    ],
    "graph_key": "_key",
    "attributes": {
-    "customer_id": "code",
+    "product_line_id": "text",
     "display": "text",
-    "name": "text",
-    "industry": "enum",
-    "scale": "enum",
-    "region": "enum",
-    "cooperation_status": "enum",
-    "status": "enum",
-    "alias": "text",
-    "first_contract_date": "date",
-    "tier": "enum"
-   }
-  },
-  "experiment": {
-   "label_cn": "实验",
-   "source_table": "experiment",
-   "pk": [
-    "exp_id"
-   ],
-   "graph_key": "_key",
-   "attributes": {
-    "exp_id": "code",
-    "model_name": "enum",
-    "target_version": "enum",
-    "dataset_name": "enum",
-    "method": "enum",
-    "metric_name": "enum",
-    "baseline": "float",
-    "result": "float",
-    "conclusion": "enum",
-    "started": "date",
-    "finished": "date",
-    "engineer_name": "text"
+    "name": "text"
    }
   },
   "lead": {
@@ -146,6 +124,28 @@
     "converted_customer_id": "code",
     "won_date": "date",
     "created": "date"
+   }
+  },
+  "experiment": {
+   "label_cn": "实验",
+   "source_table": "experiment",
+   "pk": [
+    "exp_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "exp_id": "code",
+    "model_name": "enum",
+    "target_version": "enum",
+    "dataset_name": "enum",
+    "method": "enum",
+    "metric_name": "enum",
+    "baseline": "float",
+    "result": "float",
+    "conclusion": "enum",
+    "started": "date",
+    "finished": "date",
+    "engineer_name": "text"
    }
   },
   "department": {
@@ -765,35 +765,55 @@
   }
  },
  "relation_types": {
+  "rel_employee_department": {
+   "from": "employee",
+   "to": "department",
+   "via": "department"
+  },
+  "rel_lead_owner": {
+   "from": "lead",
+   "to": "employee",
+   "via": "owner"
+  },
   "rel_subscription_customer": {
    "from": "subscription",
    "to": "customer",
    "via": "customer_name"
   },
-  "rel_training_job_cluster": {
-   "from": "training_job",
-   "to": "gpu_cluster",
-   "via": "cluster_id"
+  "rel_department_head": {
+   "from": "department",
+   "to": "employee",
+   "via": "head_id"
   },
   "rel_lead_converted_customer": {
    "from": "lead",
    "to": "customer",
    "via": "converted_customer_id"
   },
+  "rel_training_job_cluster": {
+   "from": "training_job",
+   "to": "gpu_cluster",
+   "via": "cluster_id"
+  },
   "rel_invoice_order": {
    "from": "invoice",
    "to": "order",
    "via": "order_id"
   },
-  "rel_gpu_order_cluster": {
-   "from": "gpu_order",
-   "to": "gpu_cluster",
-   "via": "cluster_id"
-  },
   "rel_experiment_dataset": {
    "from": "experiment",
    "to": "dataset",
    "via": "dataset_name"
+  },
+  "rel_competition_intel_deal_customer": {
+   "from": "competition_intel",
+   "to": "customer",
+   "via": "deal_customer"
+  },
+  "rel_bug_assignee": {
+   "from": "bug",
+   "to": "employee",
+   "via": "assignee"
   },
   "rel_receipt_invoice": {
    "from": "receipt",
@@ -805,25 +825,50 @@
    "to": "customer",
    "via": "customer_name"
   },
+  "rel_refund_customer": {
+   "from": "refund",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_team_leader": {
+   "from": "team",
+   "to": "employee",
+   "via": "leader_id"
+  },
+  "rel_asset_department": {
+   "from": "asset",
+   "to": "department",
+   "via": "department"
+  },
   "rel_receipt_customer": {
    "from": "receipt",
    "to": "customer",
    "via": "customer_name"
   },
-  "rel_api_incident_tenant": {
-   "from": "api_incident",
-   "to": "api_tenant",
-   "via": "tenant_id"
+  "rel_contract_owner": {
+   "from": "contract",
+   "to": "employee",
+   "via": "owner"
   },
   "rel_contract_customer": {
    "from": "contract",
    "to": "customer",
    "via": "customer_name"
   },
+  "rel_contract_product_line": {
+   "from": "contract",
+   "to": "product_line",
+   "via": "product_line"
+  },
   "rel_order_contract": {
    "from": "order",
    "to": "contract",
    "via": "contract_id"
+  },
+  "rel_order_product_line": {
+   "from": "order",
+   "to": "product_line",
+   "via": "product_line"
   },
   "rel_invoice_customer": {
    "from": "invoice",
@@ -845,15 +890,25 @@
    "to": "gpu_cluster",
    "via": "cluster_id"
   },
-  "rel_api_key_tenant": {
-   "from": "api_key",
-   "to": "api_tenant",
-   "via": "tenant_id"
+  "rel_employee_level": {
+   "from": "employee",
+   "to": "job_level_system",
+   "via": "level"
   },
   "rel_employee_team": {
    "from": "employee",
    "to": "team",
    "via": "team_id"
+  },
+  "rel_team_department": {
+   "from": "team",
+   "to": "department",
+   "via": "department"
+  },
+  "rel_product_product_line": {
+   "from": "product",
+   "to": "product_line",
+   "via": "product_line"
   },
   "rel_task_project": {
    "from": "task",
@@ -865,10 +920,25 @@
    "to": "customer",
    "via": "customer_name"
   },
+  "rel_api_key_tenant": {
+   "from": "api_key",
+   "to": "api_tenant",
+   "via": "tenant_id"
+  },
   "rel_quota_plan_tenant": {
    "from": "quota_plan",
    "to": "api_tenant",
    "via": "tenant_id"
+  },
+  "rel_api_incident_tenant": {
+   "from": "api_incident",
+   "to": "api_tenant",
+   "via": "tenant_id"
+  },
+  "rel_gpu_order_cluster": {
+   "from": "gpu_order",
+   "to": "gpu_cluster",
+   "via": "cluster_id"
   },
   "rel_gpu_order_customer": {
    "from": "gpu_order",
@@ -910,6 +980,11 @@
    "to": "contract",
    "via": "contract_id"
   },
+  "rel_project_pm": {
+   "from": "project",
+   "to": "employee",
+   "via": "pm_name"
+  },
   "rel_milestone_project": {
    "from": "milestone",
    "to": "project",
@@ -919,6 +994,11 @@
    "from": "sprint",
    "to": "project",
    "via": "project_id"
+  },
+  "rel_model_version_model_catalog": {
+   "from": "model_version",
+   "to": "model_catalog",
+   "via": "model_name+version"
   },
   "rel_task_sprint": {
    "from": "task",
@@ -955,10 +1035,25 @@
    "to": "project",
    "via": "project_id"
   },
+  "rel_experiment_engineer": {
+   "from": "experiment",
+   "to": "employee",
+   "via": "engineer_name"
+  },
   "rel_purchase_request_applicant": {
    "from": "purchase_request",
    "to": "employee",
    "via": "applicant"
+  },
+  "rel_purchase_request_department": {
+   "from": "purchase_request",
+   "to": "department",
+   "via": "department"
+  },
+  "rel_purchase_request_approver": {
+   "from": "purchase_request",
+   "to": "employee",
+   "via": "approver"
   }
  }
 }

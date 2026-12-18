@@ -16,7 +16,7 @@ from typing import Any
 import psycopg2
 
 from . import sales_scope
-from .policy import ROOT, can_see_doc_permission, doc_permission_sql
+from .policy import ROOT, can_see_doc_permission, doc_permission_sql, doc_type_sql
 
 DB_KW = {
     "dbname": os.getenv("V5_PG_DB", "v5"),
@@ -154,6 +154,17 @@ def vector_status() -> tuple[bool, str]:
     return False, f"本地模型目录不存在：{path}"
 
 
+def warmup() -> tuple[bool, str]:
+    """启动时后台预热向量模型并跑一次空查询，消除首个请求的加载/首次推理等待。"""
+    encoder = _get_encoder()
+    if encoder is not None:
+        try:
+            _embed_query("检索预热")
+        except Exception:
+            pass
+    return vector_status()
+
+
 @lru_cache(maxsize=128)
 def _embed_query(q: str) -> str | None:
     encoder = _get_encoder()
@@ -262,19 +273,24 @@ def _row_to_hit(row) -> dict[str, Any]:
 
 def _doc_filter(role: str, employee_id: str = "") -> tuple[str, list[Any]]:
     permission_sql, permission_params = doc_permission_sql(role)
-    if role != "sales":
-        return permission_sql, permission_params
-    owner, customer_names = sales_scope.doc_scope(employee_id)
-    scope_sql = (
-        "(doc_type = 'sop'"
-        " OR (doc_id LIKE 'contracts/%%' AND doc_id IN ("
-        "     SELECT 'contracts/' || contract_id FROM contract WHERE owner = %s))"
-        " OR (doc_id NOT LIKE 'contracts/%%' AND entities && %s::text[]))"
-    )
-    return (
-        f"({permission_sql}) AND ({scope_sql})",
-        [*permission_params, owner, customer_names],
-    )
+    type_sql, type_params = doc_type_sql(role)
+    parts = [f"({permission_sql})"]
+    params: list[Any] = [*permission_params]
+    if type_sql:
+        parts.append(f"({type_sql})")
+        params.extend(type_params)
+    if role == "sales":
+        owner, _customer_names = sales_scope.doc_scope(employee_id)
+        # 销售只开放通用 SOP 与本人名下合同文档；不开放内部经营报告、
+        # 会议纪要和故障复盘（即使文中提到本人客户，也含训练任务/集群等内部信息）。
+        scope_sql = (
+            "(doc_type = 'sop'"
+            " OR (doc_type = 'contract' AND doc_id LIKE 'contracts/%%' AND doc_id IN ("
+            "     SELECT 'contracts/' || contract_id FROM contract WHERE owner = %s)))"
+        )
+        parts.append(scope_sql)
+        params.extend([owner])
+    return " AND ".join(parts), params
 
 
 def _visible_chunk_count(cur, role: str, employee_id: str = "") -> int:
@@ -362,8 +378,8 @@ def search_docs(
             note += f"（向量未启用：{_ENCODER_REASON}）"
     if role == "sales":
         note += (
-            " 已按销售个人账号的本人文档范围过滤：本人合同文档、本人客户相关文档和通用 SOP；"
-            "没有绑定员工 id 的销售演示账号只能看到 SOP。"
+            " 已按销售个人账号的文档范围过滤：本人在职客户归属的合同文档和通用 SOP；"
+            "不含内部经营报告、会议纪要和故障复盘；没有绑定员工 id 的销售演示账号只能看到 SOP。"
         )
     return {
         "hits": hits,

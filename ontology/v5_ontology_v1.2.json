@@ -1,0 +1,1059 @@
+{
+ "ontology_version": "v1.2",
+ "created_at": "2026-12-18",
+ "sha256": "1273cfaa2c86973b798e135b5dfdab5164631d8977484808e2f7f6a4e7f544e5",
+ "node_types": {
+  "model_version": {
+   "label_cn": "模型版本",
+   "source_table": "model_version",
+   "pk": [
+    "display"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "model_name": "enum",
+    "version": "text",
+    "display": "text",
+    "release_date": "date",
+    "context_window": "int",
+    "eval_score": "float",
+    "train_cost_wan": "int",
+    "status": "enum",
+    "note": "text"
+   }
+  },
+  "employee": {
+   "label_cn": "员工",
+   "source_table": "employee",
+   "pk": [
+    "employee_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "employee_id": "code",
+    "display": "text",
+    "name": "text",
+    "email": "text",
+    "phone": "int",
+    "department": "enum",
+    "team_id": "enum",
+    "position": "text",
+    "job_family": "enum",
+    "level": "enum",
+    "manager_id": "code",
+    "hire_date": "date",
+    "status": "enum",
+    "leave_date": "date",
+    "permission_level": "enum"
+   }
+  },
+  "customer": {
+   "label_cn": "客户",
+   "source_table": "customer",
+   "pk": [
+    "customer_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "customer_id": "code",
+    "display": "text",
+    "name": "text",
+    "industry": "enum",
+    "scale": "enum",
+    "region": "enum",
+    "cooperation_status": "enum",
+    "status": "enum",
+    "alias": "text",
+    "first_contract_date": "date",
+    "tier": "enum"
+   }
+  },
+  "training_job": {
+   "label_cn": "训练任务",
+   "source_table": "training_job",
+   "pk": [
+    "job_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "job_id": "code",
+    "display": "text",
+    "customer_name": "enum",
+    "cluster_id": "enum",
+    "gpu_model": "enum",
+    "cards": "int",
+    "started": "date",
+    "finished": "date",
+    "duration_hours": "int",
+    "tokens_trained_b": "float",
+    "cost": "float",
+    "status": "enum",
+    "note": "enum"
+   }
+  },
+  "product_line": {
+   "label_cn": "产品线",
+   "source_table": "product_line",
+   "pk": [
+    "product_line_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "product_line_id": "text",
+    "display": "text",
+    "name": "text"
+   }
+  },
+  "lead": {
+   "label_cn": "线索客户",
+   "source_table": "lead",
+   "pk": [
+    "lead_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "lead_id": "text",
+    "display": "text",
+    "name": "text",
+    "source": "enum",
+    "intent_level": "enum",
+    "est_scale": "enum",
+    "region": "enum",
+    "owner": "text",
+    "stage": "enum",
+    "converted_customer_id": "code",
+    "won_date": "date",
+    "created": "date"
+   }
+  },
+  "experiment": {
+   "label_cn": "实验",
+   "source_table": "experiment",
+   "pk": [
+    "exp_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "exp_id": "code",
+    "model_name": "enum",
+    "target_version": "enum",
+    "dataset_name": "enum",
+    "method": "enum",
+    "metric_name": "enum",
+    "baseline": "float",
+    "result": "float",
+    "conclusion": "enum",
+    "started": "date",
+    "finished": "date",
+    "engineer_name": "text"
+   }
+  },
+  "department": {
+   "label_cn": "部门",
+   "source_table": "department",
+   "pk": [
+    "department_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "department_id": "code",
+    "display": "text",
+    "name": "text",
+    "head": "text",
+    "head_id": "code",
+    "founded": "date",
+    "headcount": "int"
+   }
+  },
+  "team": {
+   "label_cn": "小组",
+   "source_table": "team",
+   "pk": [
+    "team_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "team_id": "text",
+    "display": "text",
+    "name": "text",
+    "department": "enum",
+    "leader_id": "code"
+   }
+  },
+  "product": {
+   "label_cn": "产品",
+   "source_table": "product",
+   "pk": [
+    "product_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "product_id": "code",
+    "display": "text",
+    "name": "text",
+    "product_line": "enum",
+    "business_line": "enum"
+   }
+  },
+  "job_level_system": {
+   "label_cn": "职级",
+   "source_table": "job_level_system",
+   "pk": [
+    "level"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "level": "text",
+    "level_name": "text",
+    "cost_min": "int",
+    "cost_max": "int",
+    "headcount": "int"
+   }
+  },
+  "deploy_record": {
+   "label_cn": "发布记录",
+   "source_table": "deploy_record",
+   "pk": [
+    "deploy_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "deploy_id": "code",
+    "project_id": "code",
+    "env": "enum",
+    "version": "enum",
+    "deployed": "date",
+    "result": "enum",
+    "rollback": "bool"
+   }
+  },
+  "contract": {
+   "label_cn": "合同",
+   "source_table": "contract",
+   "pk": [
+    "contract_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "contract_id": "code",
+    "display": "text",
+    "customer_name": "text",
+    "type": "enum",
+    "product_line": "enum",
+    "total_amount": "int",
+    "sign_date": "date",
+    "start_date": "date",
+    "expiry_date": "date",
+    "status": "enum",
+    "owner": "enum",
+    "scan_file": "text"
+   }
+  },
+  "order": {
+   "label_cn": "订单",
+   "source_table": "order",
+   "pk": [
+    "order_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "order_id": "code",
+    "display": "text",
+    "contract_id": "code",
+    "customer_name": "text",
+    "amount": "int",
+    "order_date": "date",
+    "status": "enum",
+    "product_line": "enum"
+   }
+  },
+  "invoice": {
+   "label_cn": "发票",
+   "source_table": "invoice",
+   "pk": [
+    "invoice_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "invoice_id": "code",
+    "display": "text",
+    "order_id": "code",
+    "source": "enum",
+    "billing_stage": "enum",
+    "customer_name": "text",
+    "amount": "float",
+    "issued": "date",
+    "status": "enum"
+   }
+  },
+  "receipt": {
+   "label_cn": "回款",
+   "source_table": "receipt",
+   "pk": [
+    "receipt_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "receipt_id": "code",
+    "display": "text",
+    "invoice_id": "code",
+    "customer_name": "text",
+    "amount": "float",
+    "received": "date",
+    "installment": "int",
+    "days_late": "int",
+    "status": "enum"
+   }
+  },
+  "refund": {
+   "label_cn": "退款",
+   "source_table": "refund",
+   "pk": [
+    "refund_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "refund_id": "text",
+    "customer_name": "text",
+    "amount": "int",
+    "reason": "text",
+    "refund_date": "date",
+    "status": "enum"
+   }
+  },
+  "api_tenant": {
+   "label_cn": "API租户",
+   "source_table": "api_tenant",
+   "pk": [
+    "tenant_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "tenant_id": "code",
+    "display": "text",
+    "customer_name": "text",
+    "tier": "enum",
+    "billing_mode": "enum",
+    "quota_tps": "int",
+    "access_date": "date",
+    "status": "enum"
+   }
+  },
+  "project": {
+   "label_cn": "项目",
+   "source_table": "project",
+   "pk": [
+    "project_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "project_id": "code",
+    "display": "text",
+    "customer_name": "text",
+    "product_name": "enum",
+    "contract_id": "code",
+    "start": "date",
+    "planned_end": "date",
+    "actual_end": "date",
+    "status": "enum",
+    "pm_name": "enum",
+    "budget": "float",
+    "recognized_amount": "float"
+   }
+  },
+  "milestone": {
+   "label_cn": "里程碑",
+   "source_table": "milestone",
+   "pk": [
+    "milestone_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "milestone_id": "code",
+    "project_id": "code",
+    "name": "enum",
+    "plan_date": "date",
+    "actual_date": "date",
+    "status": "enum",
+    "delay_days": "int"
+   }
+  },
+  "test_case": {
+   "label_cn": "测试用例",
+   "source_table": "test_case",
+   "pk": [
+    "case_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "case_id": "code",
+    "project_id": "code",
+    "module": "enum",
+    "name": "text",
+    "priority": "enum",
+    "created": "date"
+   }
+  },
+  "sprint": {
+   "label_cn": "迭代",
+   "source_table": "sprint",
+   "pk": [
+    "sprint_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "sprint_id": "code",
+    "project_id": "code",
+    "sprint_name": "enum",
+    "start": "date",
+    "end": "date",
+    "status": "enum"
+   }
+  },
+  "acceptance": {
+   "label_cn": "验收单",
+   "source_table": "acceptance",
+   "pk": [
+    "acceptance_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "acceptance_id": "code",
+    "project_id": "code",
+    "date": "date",
+    "result": "enum",
+    "issues": "enum",
+    "report_file": "text"
+   }
+  },
+  "gpu_cluster": {
+   "label_cn": "GPU集群",
+   "source_table": "gpu_cluster",
+   "pk": [
+    "cluster_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "cluster_id": "text",
+    "display": "text",
+    "region": "text",
+    "gpu_model": "text",
+    "total_cards": "int",
+    "unit_price_per_card_hour": "float",
+    "online_date": "date",
+    "power_kw_per_card": "float",
+    "status": "enum"
+   }
+  },
+  "gpu_order": {
+   "label_cn": "GPU订单",
+   "source_table": "gpu_order",
+   "pk": [
+    "order_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "order_id": "code",
+    "display": "text",
+    "cluster_id": "enum",
+    "customer_name": "text",
+    "service_name": "enum",
+    "gpu_model": "enum",
+    "cards": "int",
+    "unit_price_per_card_hour": "float",
+    "billing_mode": "enum",
+    "start_date": "date",
+    "end_date": "date",
+    "amount": "float",
+    "status": "enum"
+   }
+  },
+  "subscription": {
+   "label_cn": "订阅",
+   "source_table": "subscription",
+   "pk": [
+    "subscription_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "subscription_id": "code",
+    "display": "text",
+    "customer_name": "text",
+    "plan": "enum",
+    "seats": "int",
+    "seat_unit_price": "int",
+    "annual_fee": "int",
+    "start_date": "date",
+    "end_date": "date",
+    "included_runs_month": "int",
+    "status": "enum"
+   }
+  },
+  "asset": {
+   "label_cn": "资产",
+   "source_table": "asset",
+   "pk": [
+    "asset_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "asset_id": "code",
+    "display": "text",
+    "name": "enum",
+    "category": "enum",
+    "model": "enum",
+    "owner_name": "text",
+    "department": "enum",
+    "purchase_date": "date",
+    "quantity": "int",
+    "unit_price": "float",
+    "status": "enum",
+    "cluster_id": "text",
+    "usage_type": "enum"
+   }
+  },
+  "api_key": {
+   "label_cn": "API密钥",
+   "source_table": "api_key",
+   "pk": [
+    "key_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "key_id": "code",
+    "tenant_id": "code",
+    "env": "enum",
+    "created": "date",
+    "revoked": "date",
+    "status": "enum"
+   }
+  },
+  "quota_plan": {
+   "label_cn": "配额套餐",
+   "source_table": "quota_plan",
+   "pk": [
+    "plan_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "plan_id": "text",
+    "tenant_id": "code",
+    "model_name": "enum",
+    "billing_mode": "enum",
+    "monthly_token_quota": "int",
+    "annual_fee": "int",
+    "overage_unit_price": "int",
+    "discount": "float"
+   }
+  },
+  "model_catalog": {
+   "label_cn": "模型目录",
+   "source_table": "model_catalog",
+   "pk": [
+    "model_name",
+    "version",
+    "effective_from"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "model_name": "enum",
+    "version": "text",
+    "effective_from": "date",
+    "effective_to": "date",
+    "context_window": "int",
+    "price_input_per_1m": "float",
+    "price_output_per_1m": "float",
+    "status": "enum"
+   }
+  },
+  "agent_app": {
+   "label_cn": "Agent应用",
+   "source_table": "agent_app",
+   "pk": [
+    "app_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "app_id": "code",
+    "display": "text",
+    "customer_name": "text",
+    "template_id": "enum",
+    "template_name": "enum",
+    "subscription_id": "code",
+    "model_source": "enum",
+    "version": "text",
+    "created": "date",
+    "published": "date",
+    "offline": "date",
+    "status": "enum",
+    "seats_used": "int"
+   }
+  },
+  "purchase_request": {
+   "label_cn": "采购申请",
+   "source_table": "purchase_request",
+   "pk": [
+    "request_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "request_id": "code",
+    "display": "text",
+    "applicant": "text",
+    "department": "enum",
+    "item": "enum",
+    "category": "enum",
+    "amount": "float",
+    "submit_date": "date",
+    "status": "enum",
+    "approver": "enum",
+    "approved_date": "date"
+   }
+  },
+  "agent_template": {
+   "label_cn": "Agent模板",
+   "source_table": "agent_template",
+   "pk": [
+    "template_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "template_id": "text",
+    "display": "text",
+    "name": "text",
+    "category": "text",
+    "llm_model": "enum",
+    "avg_tokens_per_run": "int",
+    "publish_date": "date",
+    "status": "enum"
+   }
+  },
+  "dataset": {
+   "label_cn": "数据集",
+   "source_table": "dataset",
+   "pk": [
+    "dataset_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "dataset_id": "code",
+    "display": "text",
+    "dataset_name": "text",
+    "domain": "enum",
+    "size_gb": "int",
+    "version": "text",
+    "created": "date",
+    "license": "text",
+    "status": "enum"
+   }
+  },
+  "hardware_failure": {
+   "label_cn": "硬件故障",
+   "source_table": "hardware_failure",
+   "pk": [
+    "failure_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "failure_id": "code",
+    "date": "date",
+    "cluster_id": "enum",
+    "display": "enum",
+    "gpu_model": "enum",
+    "affected_cards": "int",
+    "downtime_hours": "int",
+    "type": "enum",
+    "root_cause": "enum",
+    "action": "enum",
+    "affected_orders": "int",
+    "status": "enum"
+   }
+  },
+  "api_incident": {
+   "label_cn": "API事件",
+   "source_table": "api_incident",
+   "pk": [
+    "incident_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "incident_id": "code",
+    "date": "date",
+    "tenant_id": "code",
+    "display": "text",
+    "model_name": "enum",
+    "type": "enum",
+    "duration_min": "int",
+    "affected_requests": "int",
+    "compensation": "int",
+    "root_cause": "enum",
+    "status": "enum"
+   }
+  },
+  "change_order": {
+   "label_cn": "变更单",
+   "source_table": "change_order",
+   "pk": [
+    "change_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "change_id": "code",
+    "project_id": "code",
+    "reason": "enum",
+    "fee_delta": "float",
+    "status": "enum",
+    "date": "date"
+   }
+  },
+  "competition_intel": {
+   "label_cn": "竞品情报",
+   "source_table": "competition_intel",
+   "pk": [
+    "intel_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "intel_id": "code",
+    "competitor": "enum",
+    "deal_customer": "enum",
+    "our_product": "enum",
+    "result": "enum",
+    "price_vs_competitor": "float",
+    "deal_date": "date",
+    "notes": "text"
+   }
+  },
+  "task": {
+   "label_cn": "任务",
+   "source_table": "task",
+   "pk": [
+    "task_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "task_id": "code",
+    "project_id": "code",
+    "sprint_id": "code",
+    "title": "enum",
+    "assignee": "text",
+    "status": "enum",
+    "hours": "float",
+    "priority": "enum",
+    "created": "date",
+    "finished": "date"
+   }
+  },
+  "bug": {
+   "label_cn": "缺陷",
+   "source_table": "bug",
+   "pk": [
+    "bug_id"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "bug_id": "code",
+    "project_id": "code",
+    "title": "enum",
+    "severity": "enum",
+    "status": "enum",
+    "found_stage": "enum",
+    "assignee": "text",
+    "found_date": "date",
+    "closed_date": "date"
+   }
+  }
+ },
+ "relation_types": {
+  "rel_employee_department": {
+   "from": "employee",
+   "to": "department",
+   "via": "department"
+  },
+  "rel_lead_owner": {
+   "from": "lead",
+   "to": "employee",
+   "via": "owner"
+  },
+  "rel_subscription_customer": {
+   "from": "subscription",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_department_head": {
+   "from": "department",
+   "to": "employee",
+   "via": "head_id"
+  },
+  "rel_lead_converted_customer": {
+   "from": "lead",
+   "to": "customer",
+   "via": "converted_customer_id"
+  },
+  "rel_training_job_cluster": {
+   "from": "training_job",
+   "to": "gpu_cluster",
+   "via": "cluster_id"
+  },
+  "rel_invoice_order": {
+   "from": "invoice",
+   "to": "order",
+   "via": "order_id"
+  },
+  "rel_experiment_dataset": {
+   "from": "experiment",
+   "to": "dataset",
+   "via": "dataset_name"
+  },
+  "rel_competition_intel_deal_customer": {
+   "from": "competition_intel",
+   "to": "customer",
+   "via": "deal_customer"
+  },
+  "rel_bug_assignee": {
+   "from": "bug",
+   "to": "employee",
+   "via": "assignee"
+  },
+  "rel_receipt_invoice": {
+   "from": "receipt",
+   "to": "invoice",
+   "via": "invoice_id"
+  },
+  "rel_order_customer": {
+   "from": "order",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_refund_customer": {
+   "from": "refund",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_team_leader": {
+   "from": "team",
+   "to": "employee",
+   "via": "leader_id"
+  },
+  "rel_asset_department": {
+   "from": "asset",
+   "to": "department",
+   "via": "department"
+  },
+  "rel_receipt_customer": {
+   "from": "receipt",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_contract_owner": {
+   "from": "contract",
+   "to": "employee",
+   "via": "owner"
+  },
+  "rel_contract_customer": {
+   "from": "contract",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_contract_product_line": {
+   "from": "contract",
+   "to": "product_line",
+   "via": "product_line"
+  },
+  "rel_order_contract": {
+   "from": "order",
+   "to": "contract",
+   "via": "contract_id"
+  },
+  "rel_order_product_line": {
+   "from": "order",
+   "to": "product_line",
+   "via": "product_line"
+  },
+  "rel_invoice_customer": {
+   "from": "invoice",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_asset_owner": {
+   "from": "asset",
+   "to": "employee",
+   "via": "owner_name"
+  },
+  "rel_employee_manager": {
+   "from": "employee",
+   "to": "employee",
+   "via": "manager_id"
+  },
+  "rel_asset_cluster": {
+   "from": "asset",
+   "to": "gpu_cluster",
+   "via": "cluster_id"
+  },
+  "rel_employee_level": {
+   "from": "employee",
+   "to": "job_level_system",
+   "via": "level"
+  },
+  "rel_employee_team": {
+   "from": "employee",
+   "to": "team",
+   "via": "team_id"
+  },
+  "rel_team_department": {
+   "from": "team",
+   "to": "department",
+   "via": "department"
+  },
+  "rel_product_product_line": {
+   "from": "product",
+   "to": "product_line",
+   "via": "product_line"
+  },
+  "rel_task_project": {
+   "from": "task",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_api_tenant_customer": {
+   "from": "api_tenant",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_api_key_tenant": {
+   "from": "api_key",
+   "to": "api_tenant",
+   "via": "tenant_id"
+  },
+  "rel_quota_plan_tenant": {
+   "from": "quota_plan",
+   "to": "api_tenant",
+   "via": "tenant_id"
+  },
+  "rel_api_incident_tenant": {
+   "from": "api_incident",
+   "to": "api_tenant",
+   "via": "tenant_id"
+  },
+  "rel_gpu_order_cluster": {
+   "from": "gpu_order",
+   "to": "gpu_cluster",
+   "via": "cluster_id"
+  },
+  "rel_gpu_order_customer": {
+   "from": "gpu_order",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_hardware_failure_cluster": {
+   "from": "hardware_failure",
+   "to": "gpu_cluster",
+   "via": "cluster_id"
+  },
+  "rel_training_job_customer": {
+   "from": "training_job",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_agent_app_customer": {
+   "from": "agent_app",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_agent_app_template": {
+   "from": "agent_app",
+   "to": "agent_template",
+   "via": "template_id"
+  },
+  "rel_agent_app_subscription": {
+   "from": "agent_app",
+   "to": "subscription",
+   "via": "subscription_id"
+  },
+  "rel_project_customer": {
+   "from": "project",
+   "to": "customer",
+   "via": "customer_name"
+  },
+  "rel_project_contract": {
+   "from": "project",
+   "to": "contract",
+   "via": "contract_id"
+  },
+  "rel_project_pm": {
+   "from": "project",
+   "to": "employee",
+   "via": "pm_name"
+  },
+  "rel_milestone_project": {
+   "from": "milestone",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_sprint_project": {
+   "from": "sprint",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_model_version_model_catalog": {
+   "from": "model_version",
+   "to": "model_catalog",
+   "via": "model_name+version"
+  },
+  "rel_task_sprint": {
+   "from": "task",
+   "to": "sprint",
+   "via": "sprint_id"
+  },
+  "rel_task_assignee": {
+   "from": "task",
+   "to": "employee",
+   "via": "assignee"
+  },
+  "rel_bug_project": {
+   "from": "bug",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_test_case_project": {
+   "from": "test_case",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_deploy_record_project": {
+   "from": "deploy_record",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_acceptance_project": {
+   "from": "acceptance",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_change_order_project": {
+   "from": "change_order",
+   "to": "project",
+   "via": "project_id"
+  },
+  "rel_experiment_engineer": {
+   "from": "experiment",
+   "to": "employee",
+   "via": "engineer_name"
+  },
+  "rel_purchase_request_applicant": {
+   "from": "purchase_request",
+   "to": "employee",
+   "via": "applicant"
+  },
+  "rel_purchase_request_department": {
+   "from": "purchase_request",
+   "to": "department",
+   "via": "department"
+  },
+  "rel_purchase_request_approver": {
+   "from": "purchase_request",
+   "to": "employee",
+   "via": "approver"
+  }
+ }
+}

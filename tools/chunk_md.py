@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """阶段 3：md 文档切块（小节块 + 文档摘要块）。
 
-输入：D:\\模拟数据\\新数据\\N0_叙事层\\**\\*.md（71 篇）+ 叙事索引.yaml
+输入：V5_DATA_DIR（默认项目内 新数据）/N0_叙事层/**/*.md + 叙事索引.yaml
 输出：data/v5/chunks/md_chunks.jsonl
 
 每块带证据锚点：source_file + 起止行号 + 字符区间。
 每块带挂接的 entities（来自叙事索引 sections[].entities），后面连图用。
 """
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -15,8 +16,9 @@ from pathlib import Path
 
 import yaml
 
-DATA = Path(r"D:\模拟数据\新数据")
-ROOT = Path(__file__).resolve().parent.parent
+from common import ROOT, data_dir
+
+DATA = data_dir()
 OUT = ROOT / "data" / "v5" / "chunks"
 MAX_LEN = 800
 MIN_LEN = 80

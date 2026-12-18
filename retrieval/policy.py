@@ -2,11 +2,30 @@
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv() -> None:
+    """把项目根 .env 补充进 os.environ（不覆盖已设置的进程变量）。"""
+    path = ROOT / ".env"
+    if not path.exists():
+        return
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key:
+            os.environ.setdefault(key, value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
 ROLES_PATH = ROOT / "agent" / "roles_v5.json"
 
 
@@ -49,6 +68,25 @@ def doc_permission_sql(role: str) -> tuple[str, list[Any]]:
 
 def can_see_doc_permission(role: str, permission: str | None) -> bool:
     return permission is None or permission in allowed_doc_permissions(role)
+
+
+def allowed_doc_types(role: str) -> list[str]:
+    """角色卡可选的文档类型白名单；空列表或 * 表示不限类型。"""
+    raw = role_config(role).get("doc_types") or []
+    types = [str(item) for item in raw if str(item).strip()]
+    return [] if not types or "*" in types else types
+
+
+def doc_type_sql(role: str) -> tuple[str, list[Any]]:
+    types = allowed_doc_types(role)
+    if not types:
+        return "", []
+    return "doc_type = ANY(%s)", [types]
+
+
+def can_see_doc_type(role: str, doc_type: str | None) -> bool:
+    types = allowed_doc_types(role)
+    return not types or str(doc_type or "") in types
 
 
 def graph_labels(role: str) -> list[str] | None:

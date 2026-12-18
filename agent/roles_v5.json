@@ -8,7 +8,7 @@
     "graph_labels": ["*"],
     "redact_attributes": {},
     "panel": "boss",
-    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate", "verify", "profile", "compare", "assess", "semantic_query", "link_query", "resolve_entity"],
     "data_tables": ["*"],
     "persona": "先要数字和口径，再问是谁做的。材料里有几个版本就要看见几个版本，别替他挑一个；拿不准就说不准。"
   },
@@ -18,6 +18,7 @@
     "display": "销售 · 张经理",
     "visibility": ["all", "sales"],
     "doc_permissions": [],
+    "doc_types": ["sop", "contract"],
     "graph_labels": [
       "customer",
       "lead",
@@ -36,7 +37,7 @@
     ],
     "redact_attributes": {},
     "panel": "sales",
-    "tools": ["describe", "search_docs", "ask_kg", "find_rows", "aggregate", "ask"],
+    "tools": ["describe", "search_docs", "ask_kg", "find_rows", "aggregate", "ask", "verify", "profile", "compare", "assess", "semantic_query", "link_query", "resolve_entity"],
     "data_tables": [
       "contract",
       "order",
@@ -64,7 +65,7 @@
     ],
     "redact_attributes": {},
     "panel": "admin",
-    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate", "verify", "profile", "compare", "assess", "semantic_query", "link_query", "resolve_entity"],
     "data_tables": [
       "employee",
       "department",
@@ -126,7 +127,7 @@
       "contract": ["total_amount"]
     },
     "panel": "rd",
-    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate"],
+    "tools": ["describe", "search_docs", "ask_kg", "ask", "find_rows", "aggregate", "verify", "profile", "compare", "assess", "semantic_query", "link_query", "resolve_entity"],
     "data_tables": [
       "model_catalog",
       "model_version",

@@ -28,7 +28,8 @@ import psycopg2
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data" / "v5" / "cache"
-MODEL = "BAAI/bge-m3"
+LOCAL_MODEL = ROOT / "models" / "bge-m3"
+MODEL = os.environ.get("V5_EMBED_MODEL_PATH") or (str(LOCAL_MODEL) if (LOCAL_MODEL / "config.json").exists() else "BAAI/bge-m3")
 BATCH = 32
 THRESH = 0.80
 MARGIN = 0.03

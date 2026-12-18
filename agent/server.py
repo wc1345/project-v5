@@ -47,6 +47,16 @@ TOOL_LABELS = {
     "describe": "正在核对图谱与文档目录",
     "search_docs": "正在检索原文",
     "ask_kg": "正在查图谱事实",
+    "ask": "正在核对指标口径",
+    "find_rows": "正在查表格明细",
+    "aggregate": "正在做表格聚合",
+    "verify": "正在按表重算核对",
+    "profile": "正在取实体档案",
+    "compare": "正在做同维度对照",
+    "assess": "正在计算可评估维度",
+    "semantic_query": "正在做语义查询",
+    "link_query": "正在做关联查询",
+    "resolve_entity": "正在解析实体与口径",
 }
 
 
@@ -95,10 +105,12 @@ def _run_agent(
     on_step,
     requested_mode: str | None = None,
     employee_id: str = "",
+    history: Any = None,
 ) -> tuple[dict[str, Any], EvidenceCollector, str]:
     """LangChain 默认，异常时切手写版；collector 只保留最终运行的那一遍。"""
     mode = (requested_mode or "auto").lower()
     last_error: Exception | None = None
+    history_list = history if isinstance(history, list) else []
     if mode in {"auto", "lc"}:
         collector = EvidenceCollector()
         try:
@@ -111,6 +123,7 @@ def _run_agent(
                 on_step=on_step,
                 collector=collector,
                 employee_id=employee_id,
+                history=history_list,
             )
             return answer, collector, "lc"
         except Exception as exc:
@@ -128,6 +141,7 @@ def _run_agent(
         on_step=on_step,
         collector=collector,
         employee_id=employee_id,
+        history=history_list,
     )
     if last_error is not None:
         print("[agent] 已由手写版完成本轮。")
@@ -222,16 +236,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/graph/neighbors":
             focus = (query.get("focus") or ["字节跳动"])[0]
-            try:
-                depth = max(1, min(3, int((query.get("depth") or ["2"])[0])))
-            except ValueError:
-                depth = 2
+            depth_raw = (query.get("depth") or ["auto"])[0].strip().lower()
+            if depth_raw in {"", "auto", "0"}:
+                depth: int | None = None
+            else:
+                try:
+                    depth = max(1, min(3, int(depth_raw)))
+                except ValueError:
+                    depth = None
+            expand_type = (query.get("expand_type") or [""])[0].strip() or None
             try:
                 data = graph_v5.subgraph(
                     focus,
                     role,
                     depth,
                     employee_id=str(user.get("employeeId") or ""),
+                    expand_type=expand_type,
                 )
                 if "error" in data:
                     error = str(data["error"])
@@ -348,6 +368,7 @@ class Handler(BaseHTTPRequestHandler):
                 on_step,
                 str(body.get("mode") or "auto"),
                 str(user.get("employeeId") or ""),
+                body.get("history"),
             )
             result = answer_adapter.project(answer, collector, request_id, mode)
             self._json(200, {**result, "requestId": request_id})
@@ -400,6 +421,7 @@ class Handler(BaseHTTPRequestHandler):
                 on_step,
                 str(body.get("mode") or "auto"),
                 str(user.get("employeeId") or ""),
+                body.get("history"),
             )
             result = answer_adapter.project(answer, collector, request_id, mode)
             # 不带 ui 字段：体验层会本地 composeOpenUI；真实 agent 不推 ui 分片。
@@ -425,6 +447,15 @@ def main() -> int:
     print(f"V5 API: http://{args.host}:{args.port}")
     print(f"角色：{' / '.join(ROLE_LABELS)}；MCP：{MCP_URL}")
     print(f"LLM 配置：{'已配置' if LLM_BASE and LLM_API_KEY else '缺失（agent 接口会返回 500）'}")
+
+    def _warmup() -> None:
+        # API 进程只用图谱做会话实体识别，预热实体名索引；向量模型由 MCP 进程预热。
+        try:
+            graph_v5.warmup(())
+        except Exception:
+            pass
+
+    threading.Thread(target=_warmup, name="v5-api-warmup", daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     try:
         server.serve_forever()

@@ -49,6 +49,9 @@ REL_ZH = {
     "rel_receipt_customer": "回款客户",
     "rel_api_incident_tenant": "涉事租户",
     "rel_contract_customer": "客户",
+    "rel_contract_product_line": "产品线",
+    "rel_order_product_line": "产品线",
+    "rel_product_product_line": "所属产品线",
     "rel_order_contract": "所属合同",
     "rel_invoice_customer": "开票客户",
     "rel_asset_owner": "负责人",
@@ -77,6 +80,22 @@ REL_ZH = {
     "rel_acceptance_project": "所属项目",
     "rel_change_order_project": "所属项目",
     "rel_purchase_request_applicant": "申请人",
+    "rel_employee_department": "所属部门",
+    "rel_employee_level": "职级",
+    "rel_department_head": "部门负责人",
+    "rel_team_department": "所属部门",
+    "rel_team_leader": "小组负责人",
+    "rel_lead_owner": "负责人",
+    "rel_contract_owner": "负责人",
+    "rel_project_pm": "项目经理",
+    "rel_asset_department": "使用部门",
+    "rel_experiment_engineer": "负责工程师",
+    "rel_purchase_request_department": "申请部门",
+    "rel_purchase_request_approver": "审批人",
+    "rel_bug_assignee": "负责人",
+    "rel_competition_intel_deal_customer": "竞对客户",
+    "rel_refund_customer": "退款客户",
+    "rel_model_version_model_catalog": "模型目录",
 }
 
 WHAT_ALIASES = {
@@ -92,7 +111,7 @@ WHAT_ALIASES = {
     "部门": ["department"],
     "职位": ["position"],
     "岗位": ["position"],
-    "负责人": ["owner", "manager_id", "applicant", "assignee"],
+    "负责人": ["owner", "manager_id", "applicant", "approver", "assignee", "leader", "head", "pm"],
     "上级": ["manager_id"],
     "日期": ["date", "sign_date", "start_date", "hire_date"],
     "集群": ["cluster_id"],
@@ -564,12 +583,15 @@ def ask_kg(
             facts.append(_fact_from_attr(label, key, node_name, attr, _plain(value)))
 
         neighbors = _raw_neighbors(label, key)
+        incoming_visible = 0
         for neighbor in neighbors:
             neighbor_key = str((neighbor.get("node") or {}).get("_key") or "")
             if not sales_scope.graph_visible(
                 role, neighbor["label"], neighbor_key, employee_id
             ):
                 continue
+            if neighbor["direction"] == "in":
+                incoming_visible += 1
             if reverse and neighbor["direction"] != "in":
                 continue
             if not reverse and neighbor["direction"] == "in":
@@ -606,6 +628,11 @@ def ask_kg(
         ]
         if resolved.get("how") == "fuzzy":
             note_parts.append(f"名字是模糊匹配（{best['name']}），使用时请核对。")
+        if not reverse and incoming_visible:
+            note_parts.append(
+                f"另有 {incoming_visible} 条指向该实体的入边（如合同/订单归属），"
+                "需要时用 reverse=true 或 profile 查看"
+            )
         if base["note"]:
             note_parts.append(base["note"])
         base["note"] = "；".join(note_parts) + "。"
@@ -617,74 +644,345 @@ def ask_kg(
         return base
 
 
+def entity_profile(
+    name: str,
+    role: str,
+    what: str = "",
+    limit: int = 160,
+    include_graph: bool = True,
+    employee_id: str = "",
+    strict_what: bool = False,
+) -> dict[str, Any]:
+    """一个实体的一跳全量档案：属性 + 出入边，按关系类分组。
+
+    与 ask_kg 的差别：ask_kg 默认只给出边、可 reverse 只查入边；
+    profile 同时收属性、出边和入边，并按关系分组，适合「这个客户/人/项目有什么」。
+    权限与 ask_kg 共用：实体可见性、销售个人范围、字段脱敏都在这里过滤。
+    """
+    with _LOCK:
+        resolved = resolve_entity(name, role, employee_id)
+        best = resolved["found"]
+        candidate_list = resolved["candidates"]
+        base: dict[str, Any] = {
+            "tool": "profile",
+            "role": role,
+            "query": name,
+            "what": what or "",
+            "entities": [
+                {
+                    "name": item["name"],
+                    "id": item["id"],
+                    "label": item["type"],
+                    "label_cn": item["label_cn"],
+                    "how": resolved.get("how") or "exact",
+                }
+                for item in candidate_list[:8]
+            ],
+            "entity": None,
+            "groups": [],
+            "facts": [],
+            "n": 0,
+            "shown": 0,
+            "note": "",
+        }
+        if best is None:
+            if resolved["denied"]:
+                base["error"] = "not_visible"
+                base["note"] = "有匹配实体，但不在当前角色的可见范围；不能查看它的档案。"
+            else:
+                base["error"] = "not_found"
+                base["note"] = resolved.get("error") or "实体账本里没有这个名字。"
+            return base
+        if resolved.get("how") == "fuzzy" and len(candidate_list) > 1:
+            base["error"] = "ambiguous"
+            base["candidates"] = [
+                {"id": item["id"], "name": item["name"], "label": item["type"],
+                 "label_cn": item["label_cn"]}
+                for item in candidate_list[:10]
+            ]
+            base["note"] = (
+                f"名字 {name} 匹配到多个实体（{len(candidate_list)} 个），"
+                "先向用户确认是哪一条；候选已列在 candidates。"
+            )
+            return base
+
+        label = best["type"]
+        key = str(best["id"])
+        node = _fetch_node(label, key)
+        if node is None:
+            base["error"] = "graph_missing"
+            base["note"] = "实体账本里有，但图谱里没有对应节点（数据未同步）。"
+            return base
+
+        node_name = _node_display(node, key)
+        safe = redact_attributes(role, label, node)
+        facts: list[dict[str, Any]] = []
+        for attr, value in safe.items():
+            if value is None:
+                continue
+            fact = _fact_from_attr(label, key, node_name, attr, _plain(value))
+            if attr in {
+                "date", "sign_date", "received", "issued", "hire_date", "created",
+                "publish_date", "start", "end", "order_date", "expiry_date",
+                "online_date", "month", "quarter", "actual_end", "planned_end",
+            }:
+                fact["date"] = str(value)
+            facts.append(fact)
+
+        neighbor_rows = _raw_neighbors(label, key)
+        for neighbor in neighbor_rows:
+            neighbor_key = str((neighbor.get("node") or {}).get("_key") or "")
+            if not sales_scope.graph_visible(
+                role, neighbor["label"], neighbor_key, employee_id
+            ):
+                continue
+            fact = _fact_from_edge(label, key, node_name, neighbor)
+            fact["direction"] = (
+                "out" if str(fact.get("subject_key") or key) == key else "in"
+            )
+            facts.append(fact)
+
+        # 同一属性/关系可能从两侧遍历到（自环或重复边），按业务键去重。
+        seen: set[tuple] = set()
+        unique: list[dict[str, Any]] = []
+        for fact in facts:
+            k = (
+                fact.get("kind"),
+                fact.get("rel"),
+                fact.get("object"),
+                fact.get("source"),
+                fact.get("subject_key"),
+            )
+            if k in seen:
+                continue
+            seen.add(k)
+            unique.append(fact)
+        facts = unique
+
+        what_text = (what or "").strip()
+        note_parts: list[str] = []
+        if what_text:
+            matched = [fact for fact in facts if _fact_matches(fact, what_text)]
+            if matched:
+                facts = matched
+            elif strict_what:
+                facts = []
+                note_parts.append(f"维度 {what_text!r} 没有匹配的事实。")
+            else:
+                note_parts.append(
+                    f"what={what_text!r} 没有精确匹配到字段/关系，已返回全部事实，"
+                    "请在结果里自己筛选。"
+                )
+
+        facts.sort(
+            key=lambda fact: (
+                fact.get("kind") != "attribute",
+                str(fact.get("rel") or ""),
+                str(fact.get("object") or ""),
+            )
+        )
+        total = len(facts)
+        max_limit = max(1, min(int(limit or 160), 300))
+        shown = facts[:max_limit]
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for fact in shown:
+            rel = str(fact.get("rel") or fact.get("attr") or "其他")
+            item = {
+                "subject": fact.get("subject"),
+                "rel": rel,
+                "object": fact.get("object"),
+                "source": fact.get("source"),
+                "kind": fact.get("kind"),
+                "direction": (
+                    "attribute" if fact.get("kind") == "attribute"
+                    else fact.get("direction") or "out"
+                ),
+            }
+            if fact.get("relation"):
+                item["relation"] = fact.get("relation")
+            if fact.get("date"):
+                item["date"] = fact.get("date")
+            grouped.setdefault(rel, []).append(item)
+        groups = [
+            {"rel": rel, "n": len(items), "items": items}
+            for rel, items in sorted(grouped.items(), key=lambda item: (-len(item[1]), item[0]))
+        ]
+        base.update(
+            {
+                "entity": {
+                    "id": best["id"],
+                    "type": label,
+                    "label_cn": label_cn(label),
+                    "name": best["name"],
+                    "how": resolved.get("how"),
+                },
+                "facts": shown,
+                "groups": groups,
+                "n": total,
+                "shown": len(shown),
+                "note": "；".join(
+                    [
+                        f"按 {role} 的角色范围取到 {len(shown)}/{total} 条一跳事实，"
+                        f"分为 {len(groups)} 组"
+                    ]
+                    + (
+                        [f"名字是模糊匹配（{best['name']}），使用时请核对"]
+                        if resolved.get("how") == "fuzzy"
+                        else []
+                    )
+                    + note_parts
+                ) + "。",
+            }
+        )
+        if include_graph:
+            base["graph"] = subgraph_by_key(
+                label, key, role, depth=1, employee_id=employee_id
+            )
+        return base
+
+
 def subgraph_by_key(
     label: str,
     key: str,
     role: str,
-    depth: int = 2,
+    depth: int | str | None = 2,
     max_nodes: int = 80,
     employee_id: str = "",
+    expand_type: str | None = None,
 ) -> dict[str, Any]:
-    depth = max(1, min(int(depth or 2), 3))
     root = _fetch_node(label, key)
     if root is None:
         return {"error": "图谱里没有实体", "nodes": [], "edges": []}
     if not sales_scope.graph_visible(role, label, key, employee_id):
         return {"error": "not_visible", "nodes": [], "edges": []}
 
-    seen: dict[str, dict[str, Any]] = {}
-    frontier: list[tuple[str, str, dict[str, Any]]] = [
-        (label, key, {"_key": key, **root})
+    # 1 跳可见邻居数：自动深度与参考本体智能体 v2 一致（邻居少时自动展开到 3 跳）
+    first_neighbors = [
+        item for item in _raw_neighbors(label, key)
+        if sales_scope.graph_visible(
+            role, item["label"], str((item.get("node") or {}).get("_key") or ""), employee_id
+        )
     ]
+    degree_1hop = len(first_neighbors)
+    n_types_1 = len({item["label"] for item in first_neighbors})
+    if n_types_1 <= 2:
+        per_type = 8
+    elif degree_1hop < 15:
+        per_type = 5
+    elif degree_1hop <= 30:
+        per_type = 4
+    else:
+        per_type = 3
+    auto_depth = False
+    if depth is None or str(depth).lower() in {"", "0", "auto"}:
+        auto_depth = True
+        depth = 3 if degree_1hop < 15 else 2
+    else:
+        try:
+            depth = int(depth)
+        except (TypeError, ValueError):
+            depth = 2
+    depth = max(1, min(depth, 3))
+
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
+    frontier: list[tuple[str, str]] = [(label, key)]
     edges: dict[str, dict[str, Any]] = {}
-    truncated = False
-    root_depth = 0
     depths: dict[str, int] = {key: 0}
-    for current_depth in range(depth):
-        next_frontier: list[tuple[str, str, dict[str, Any]]] = []
-        for cur_label, cur_key, cur_attrs in frontier:
-            for neighbor in _raw_neighbors(cur_label, cur_key):
+    folded: dict[str, int] = {}
+    truncated = False
+    max_real = max(1, max_nodes - 1)
+    nb_cache: dict[tuple[str, str], list[dict[str, Any]]] = {
+        (label, key): first_neighbors
+    }
+
+    for current_depth in range(1, depth + 1):
+        if not frontier:
+            break
+        candidates: dict[str, list[dict[str, Any]]] = {}
+        scheduled: set[str] = set()
+        for cur_label, cur_key in frontier:
+            if (cur_label, cur_key) not in nb_cache:
+                nb_cache[(cur_label, cur_key)] = _raw_neighbors(cur_label, cur_key)
+            for neighbor in nb_cache[(cur_label, cur_key)]:
                 other_label = neighbor["label"]
                 node = neighbor["node"]
                 other_key = str(node.get("_key"))
+                if other_key == key or other_key in depths or other_key in scheduled:
+                    continue
                 if not sales_scope.graph_visible(
                     role, other_label, other_key, employee_id
                 ):
                     continue
+                a, b = cur_key, other_key
+                if neighbor["direction"] == "in":
+                    a, b = b, a
                 edge_id = f"{cur_key}|{neighbor['rel_name']}|{other_key}"
-                if edge_id not in edges:
-                    a = cur_key
-                    b = other_key
-                    if neighbor["direction"] == "in":
-                        a, b = b, a
-                    edges[edge_id] = {
-                        "id": edge_id,
-                        "source": a,
-                        "target": b,
-                        "label": REL_ZH.get(neighbor["rel_name"], neighbor["rel_name"]),
-                    }
-                if other_key in seen or other_key in depths:
-                    continue
-                if len(seen) + 1 >= max_nodes:
-                    truncated = True
-                    continue
-                if not sales_scope.graph_visible(
-                    role, other_label, other_key, employee_id
-                ):
-                    continue
-                depths[other_key] = current_depth + 1
-                seen[other_key] = {
-                    "label": other_label,
-                    "node": node,
+                edge = edges.get(edge_id) or {
+                    "id": edge_id,
+                    "source": a,
+                    "target": b,
+                    "label": REL_ZH.get(neighbor["rel_name"], neighbor["rel_name"]),
                 }
-                next_frontier.append((other_label, other_key, {**node}))
-            if len(seen) + 1 >= max_nodes:
-                truncated = True
+                scheduled.add(other_key)
+                candidates.setdefault(other_label, []).append(
+                    {
+                        "key": other_key,
+                        "label": other_label,
+                        "node": node,
+                        "edge": edge,
+                        "parent": cur_key,
+                    }
+                )
+
+        next_frontier: list[tuple[str, str]] = []
+        # 先按类型分组、再按配额裁剪，避免高基数类型挤光名额（与 v2 的配额 BFS 一致）
+        for other_label, items in sorted(
+            candidates.items(),
+            key=lambda kv: (
+                0 if (expand_type == kv[0] and current_depth == 1) else 1,
+                -len(kv[1]),
+                kv[0],
+            ),
+        ):
+            if current_depth >= 2:
+                per_parent: dict[str, int] = {}
+                trimmed: list[dict[str, Any]] = []
+                for item in items:
+                    parent = item["parent"]
+                    count = per_parent.get(parent, 0)
+                    if count >= 3:
+                        continue
+                    per_parent[parent] = count + 1
+                    trimmed.append(item)
+                dropped_parent = len(items) - len(trimmed)
+                if dropped_parent:
+                    folded[f"{current_depth}:{other_label}"] = (
+                        folded.get(f"{current_depth}:{other_label}", 0) + dropped_parent
+                    )
+                items = trimmed
+            cap = 999 if (expand_type == other_label and current_depth == 1) else per_type
+            keep, drop = items[:cap], items[cap:]
+            if drop:
+                folded[f"{current_depth}:{other_label}"] = (
+                    folded.get(f"{current_depth}:{other_label}", 0) + len(drop)
+                )
+            for item in keep:
+                if len(depths) >= max_real:
+                    truncated = True
+                    break
+                other_key = item["key"]
+                if other_key in depths:
+                    continue
+                depths[other_key] = current_depth
+                seen[other_key] = {"label": other_label, "node": item["node"]}
+                edges.setdefault(item["edge"]["id"], item["edge"])
+                next_frontier.append((other_label, other_key))
+            if truncated:
+                break
         frontier = next_frontier
-        if not frontier or truncated:
+        if truncated:
             break
 
-    # root and seen should not double count
     seen.pop(key, None)
     nodes = [
         {**_node_payload(label, root, role), "depth": 0}
@@ -693,12 +991,31 @@ def subgraph_by_key(
         payload = _node_payload(item["label"], item["node"], role)
         payload["depth"] = depths.get(other_key, 1)
         nodes.append(payload)
+    # 被配额折叠的邻居用「+N 个类型」聚合节点呈现，前端点击可展开该类型
+    for token, count in sorted(folded.items(), key=lambda item: item[0]):
+        d_text, other_label = token.split(":", 1)
+        d = int(d_text)
+        nodes.append(
+            {
+                "id": f"agg:{d}:{other_label}",
+                "label": f"+{count} 个{label_cn(other_label)}",
+                "type": other_label,
+                "typeLabel": label_cn(other_label),
+                "depth": d,
+                "props": {"count": str(count), "折叠": "是"},
+                "agg": True,
+                "count": count,
+            }
+        )
+    node_ids = {node["id"] for node in nodes}
     edges_list = [
         edge for edge in edges.values()
-        if edge["source"] in {node["id"] for node in nodes}
-        and edge["target"] in {node["id"] for node in nodes}
+        if edge["source"] in node_ids and edge["target"] in node_ids
     ]
     root_payload = nodes[0]
+    by_depth: dict[str, int] = {}
+    for node in nodes:
+        by_depth[str(node.get("depth", 0))] = by_depth.get(str(node.get("depth", 0)), 0) + 1
     return {
         "center": {
             "id": root_payload["id"],
@@ -712,6 +1029,11 @@ def subgraph_by_key(
             "nodes": len(nodes),
             "edges": len(edges_list),
             "depth": depth,
+            "auto_depth": auto_depth,
+            "degree_1hop": degree_1hop,
+            "per_type": per_type,
+            "folded": sum(folded.values()),
+            "by_depth": by_depth,
             "truncated": truncated,
         },
     }
@@ -720,9 +1042,10 @@ def subgraph_by_key(
 def subgraph(
     focus: str,
     role: str,
-    depth: int = 2,
+    depth: int | str | None = 2,
     max_nodes: int = 80,
     employee_id: str = "",
+    expand_type: str | None = None,
 ) -> dict[str, Any]:
     with _LOCK:
         resolved = resolve_entity(focus, role, employee_id)
@@ -738,6 +1061,7 @@ def subgraph(
             depth,
             max_nodes,
             employee_id=employee_id,
+            expand_type=expand_type,
         )
         if "error" not in data:
             data["center"]["label"] = best["name"]
@@ -839,6 +1163,19 @@ def mentioned_entities(
         if len(selected) >= limit:
             break
     return selected
+
+
+def warmup(roles: tuple[str, ...] = ("boss", "admin", "rd")) -> None:
+    """启动时后台预热实体名索引与角色图谱目录缓存。"""
+    try:
+        mentioned_entities("预热", "boss", limit=1)
+    except Exception:
+        pass
+    for role in roles:
+        try:
+            catalog(role)
+        except Exception:
+            pass
 
 
 def catalog(role: str, employee_id: str = "") -> dict[str, Any]:

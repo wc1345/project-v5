@@ -45,6 +45,12 @@ METRICS: dict[str, dict[str, Any]] = {
         "source": "revenue_detail;order;receipt",
         "unit": "万元",
     },
+    "product_line_customers": {
+        "title": "产品线服务客户",
+        "roles": {"boss"},
+        "source": "contract.product_line;business_line_mapping",
+        "unit": "万元",
+    },
     "gross_margin": {
         "title": "毛利率",
         "roles": {"boss"},
@@ -142,6 +148,14 @@ def _pct(numerator: Any, denominator: Any, digits: int = 1) -> float | None:
 def detect_intent(question: str) -> dict[str, Any]:
     q = (question or "").strip()
     lower = q.lower()
+    if any(word in q for word in ("产品线", "业务线")) and any(
+        word in q
+        for word in (
+            "哪些公司", "哪些客户", "有哪些客户", "客户有哪些", "客户名单",
+            "客户列表", "服务哪些", "服务对象", "都服务", "服务了哪些",
+        )
+    ):
+        return {"intent": "product_line_customers"}
     if "合同" in q and ("状态" in q or "分布" in q):
         return {"intent": "contract_status"}
     if "预算" in q and any(
@@ -201,6 +215,50 @@ def supported_for(role: str) -> list[str]:
         for key, info in METRICS.items()
         if can_answer(role, key)
     ]
+
+
+_METRIC_ALIASES = {
+    "分产品线营收": "revenue_by_line",
+    "分业务线营收": "revenue_by_line",
+    "各产品线营收": "revenue_by_line",
+    "营收": "revenue_by_line",
+    "top客户": "top_customers",
+    "top 客户": "top_customers",
+    "在职人数": "headcount",
+    "在职员工人数": "headcount",
+    "合同状态": "contract_status",
+    "毛利率": "gross_margin",
+    "预算执行": "budget_execution",
+    "预算执行率": "budget_execution",
+    "api用量": "api_usage",
+    "api 用量": "api_usage",
+    "api 用量与错误率": "api_usage",
+    "gpu利用率": "gpu_utilization",
+    "gpu 利用率": "gpu_utilization",
+    "销售本人经营金额": "sales_summary",
+}
+
+
+def resolve_metric(metric: str) -> str | None:
+    """把 verify 传进来的 metric（意图 key / 中文标题 / 常见别名）解析成意图 key。"""
+    m = (metric or "").strip()
+    if not m:
+        return None
+    if m in METRICS:
+        return m
+    low = m.lower()
+    if low in _METRIC_ALIASES:
+        return _METRIC_ALIASES[low]
+    if m in _METRIC_ALIASES:
+        return _METRIC_ALIASES[m]
+    for key, info in METRICS.items():
+        if m == info["title"]:
+            return key
+    for key, info in METRICS.items():
+        title = info["title"]
+        if m in title or title in m:
+            return key
+    return None
 
 
 def _base_result(question: str, role: str, intent: str) -> dict[str, Any]:
@@ -838,6 +896,149 @@ def _gpu_utilization(question: str, role: str) -> dict[str, Any]:
     return result
 
 
+def _compact(text: str) -> str:
+    return re.sub(r"\s+", "", text or "")
+
+
+def _product_line_customers(question: str, role: str) -> dict[str, Any]:
+    """产品线/业务线服务的客户名单（按 contract.product_line 聚合）。
+
+    图谱没有产品线→客户边，但合同/订单表有 product_line 文本列；
+    业务线名（如“解决方案”）先按 business_line_mapping 映射到产品线。
+    """
+    intent = "product_line_customers"
+    result = _base_result(question, role, intent)
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT name FROM product_line ORDER BY length(name) DESC")
+            pl_names = [str(row[0]) for row in cur.fetchall() if row[0]]
+            cur.execute(
+                "SELECT product_line, business_line FROM business_line_mapping"
+            )
+            mapping = [(str(a), str(b)) for a, b in cur.fetchall() if a and b]
+    finally:
+        conn.close()
+
+    q = (question or "").strip()
+    q_compact = _compact(q)
+    matched_pl = sorted(
+        [name for name in pl_names if _compact(name) in q_compact],
+        key=len,
+        reverse=True,
+    )
+    business_lines = sorted({b for _, b in mapping}, key=len, reverse=True)
+    matched_bl = [
+        name for name in business_lines
+        if name in q or _compact(name) in q_compact
+    ]
+    if matched_pl:
+        kind = "产品线"
+        target = matched_pl[0]
+        product_lines = [target]
+    elif matched_bl:
+        kind = "业务线"
+        target = matched_bl[0]
+        product_lines = sorted({pl for pl, bl in mapping if bl == target})
+    else:
+        available = "、".join(pl_names) or "无"
+        result.update(
+            {
+                "error": "unsupported",
+                "note": (
+                    f"没认出具体产品线或业务线名称。可用产品线：{available}；"
+                    "业务线：大模型API / GPU算力 / Agent平台 / 解决方案。"
+                ),
+            }
+        )
+        return result
+
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT customer_name, COUNT(*) AS n, COALESCE(SUM(total_amount), 0) AS amt
+                FROM contract
+                WHERE product_line = ANY(%s)
+                GROUP BY customer_name
+                ORDER BY amt DESC, customer_name
+                """,
+                (product_lines,),
+            )
+            raw_rows = cur.fetchall()
+            cur.execute(
+                "SELECT DISTINCT product_line FROM contract WHERE product_line = ANY(%s) ORDER BY 1",
+                (product_lines,),
+            )
+            active_contract_pls = [str(row[0]) for row in cur.fetchall() if row[0]]
+            cur.execute(
+                'SELECT DISTINCT product_line FROM "order" WHERE product_line = ANY(%s) ORDER BY 1',
+                (product_lines,),
+            )
+            active_order_pls = [str(row[0]) for row in cur.fetchall() if row[0]]
+    finally:
+        conn.close()
+
+    rows = [
+        {
+            "客户": customer,
+            "合同数": int(count or 0),
+            "合同金额(万元)": _num(float(amount or 0) / 10000),
+        }
+        for customer, count, amount in raw_rows
+    ]
+    total_contracts = sum(row["合同数"] for row in rows)
+    total_amount = _num(sum(float(amount or 0) for _, _, amount in raw_rows) / 10000)
+    title = f"{target}{kind}服务的客户"
+    table = {
+        "title": title,
+        "columns": ["客户", "合同数", "合同金额（万元）"],
+        "rows": [[row["客户"], row["合同数"], row["合同金额(万元)"]] for row in rows],
+    }
+    chart = _bar(
+        title,
+        [row["客户"] for row in rows[:15]],
+        [row["合同金额(万元)"] for row in rows[:15]],
+        "合同金额",
+        "万元",
+    )
+    if chart:
+        chart["horizontal"] = True
+    note_parts = [
+        f"按 contract.product_line 统计{kind}「{target}」服务的客户："
+        f"{len(rows)} 家、{total_contracts} 份合同、合计 {total_amount} 万元（按合同金额降序）。"
+    ]
+    if kind == "业务线":
+        note_parts.append(
+            f"业务线映射自 business_line_mapping：{target} → {'、'.join(product_lines)}。"
+        )
+    note_parts.append(
+        "其中合同表有记录的产品线："
+        + ("、".join(active_contract_pls) if active_contract_pls else "无")
+        + "；订单表有记录的产品线："
+        + ("、".join(active_order_pls) if active_order_pls else "无")
+        + "。"
+    )
+    result.update(
+        {
+            "entities": [
+                {"name": target, "label": kind, "how": "exact"},
+            ],
+            "product_line": target,
+            "mapped_product_lines": product_lines,
+            "rows": rows,
+            "columns": table["columns"],
+            "table": table,
+            "chart": chart,
+            "n": len(rows),
+            "total": total_amount,
+            "note": "".join(note_parts),
+        }
+    )
+    return result
+
+
 def _sales_summary(
     question: str, role: str, employee_id: str
 ) -> dict[str, Any]:
@@ -936,26 +1137,13 @@ def _sales_summary(
     return result
 
 
-def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
-    q = (question or "").strip()
-    detected = detect_intent(q)
-    intent = detected.get("intent")
-    if not intent:
-        supported = "、".join(supported_for(role)) or "无"
-        return {
-            "tool": "ask",
-            "role": role,
-            "query": q,
-            "intent": None,
-            "error": "unsupported",
-            "entities": [],
-            "rows": [],
-            "n": 0,
-            "note": (
-                f"当前角色可用的 ask 指标：{supported}。"
-                "其他问题请用 search_docs / ask_kg。"
-            ),
-        }
+def _run_intent(
+    intent: str,
+    q: str,
+    role: str,
+    detected: dict[str, Any],
+    employee_id: str = "",
+) -> dict[str, Any]:
     if intent not in METRICS:
         return {
             "tool": "ask",
@@ -1024,6 +1212,8 @@ def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
             return _gross_margin(q, role)
         if intent == "budget_execution":
             return _budget_execution(q, role)
+        if intent == "product_line_customers":
+            return _product_line_customers(q, role)
         if intent == "api_usage":
             return _api_usage(q, role)
         return _gpu_utilization(q, role)
@@ -1043,3 +1233,52 @@ def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
             "n": 0,
             "note": str(exc),
         }
+
+
+def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
+    q = (question or "").strip()
+    detected = detect_intent(q)
+    intent = detected.get("intent")
+    if not intent:
+        supported = "、".join(supported_for(role)) or "无"
+        return {
+            "tool": "ask",
+            "role": role,
+            "query": q,
+            "intent": None,
+            "error": "unsupported",
+            "entities": [],
+            "rows": [],
+            "n": 0,
+            "note": (
+                f"当前角色可用的 ask 指标：{supported}。"
+                "其他问题请用 search_docs / ask_kg。"
+            ),
+        }
+    return _run_intent(intent, q, role, detected, employee_id=employee_id)
+
+
+def ask_metric(
+    metric: str, question: str, role: str, employee_id: str = ""
+) -> dict[str, Any]:
+    """verify 等工具按指定指标重算，不依赖问句里的关键词判断意图。"""
+    q = (question or "").strip()
+    intent = resolve_metric(metric)
+    if not intent:
+        supported = "、".join(supported_for(role)) or "无"
+        return {
+            "tool": "ask",
+            "role": role,
+            "query": q,
+            "intent": None,
+            "error": "unsupported",
+            "entities": [],
+            "rows": [],
+            "n": 0,
+            "note": (
+                f"没有这个指标：{metric}。当前角色可用的 ask 指标：{supported}。"
+            ),
+        }
+    detected = detect_intent(q)
+    detected["intent"] = intent
+    return _run_intent(intent, q, role, detected, employee_id=employee_id)

@@ -17,9 +17,10 @@ from pathlib import Path
 import kuzu
 import psycopg2
 
-ROOT = Path(__file__).resolve().parent.parent
+from common import ROOT, graph_path
+
 SCHEMA = json.load(open(ROOT / "data" / "v5" / "schema" / "schema.json", encoding="utf-8"))
-GRAPH = Path(r"E:\v5_graph\v5.kuzu")
+GRAPH = graph_path()
 SVN = ROOT / "ontology" / "v5_ontology.json"   # 当前版本（content 稳定；version 另记）
 ONT_DIR = ROOT / "ontology"
 

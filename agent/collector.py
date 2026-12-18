@@ -41,6 +41,21 @@ class EvidenceCollector:
             )
         )
 
+    def merge(self, other: "EvidenceCollector") -> None:
+        """把另一条（并行预检索用的）collector 按顺序并入当前记录。"""
+        for call in other.calls:
+            self.calls.append(
+                ToolCallRecord(
+                    index=len(self.calls) + 1,
+                    name=call.name,
+                    args=dict(call.args),
+                    result=call.result,
+                    elapsed_ms=call.elapsed_ms,
+                    ok=call.ok,
+                    error=call.error,
+                )
+            )
+
     def results_for(self, name: str) -> list[dict[str, Any]]:
         return [
             call.result

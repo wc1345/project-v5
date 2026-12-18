@@ -3,7 +3,7 @@
 
     python tools/run_pipeline.py                 # 从头全跑（约几分钟）
     python tools/run_pipeline.py --list          # 看有哪些阶段
-    python tools/run_pipeline.py --from 5_vec    # 从某一阶段开始往后
+    python tools/run_pipeline.py --start 5_vec   # 从某一阶段开始往后
     python tools/run_pipeline.py --only 8_ontology,9_selfcheck
     python tools/run_pipeline.py --skip 4_pdf
 
@@ -27,16 +27,16 @@ PY = sys.executable
 
 # (键, 脚本, 说明)
 STAGES = [
-    ("0_dict", "tools/build_jieba_dict.py", "jieba 用户词典（501 词）"),
+    ("0_dict", "tools/build_jieba_dict.py", "jieba 用户词典"),
     ("1_schema", "tools/schema_probe.py", "字段级 schema：主键/外键/类型"),
-    ("2_pg", "tools/pg_import.py", "68 张表导入 PG v5"),
-    ("3_md", "tools/chunk_md.py", "md 71 篇 → 484 块"),
-    ("4_pdf", "tools/parse_pdf.py", "合同 PDF 147 份 → 1,176 块"),
-    ("4_docs", "tools/parse_docs.py", "docx/xlsx/log → 301 块"),
+    ("2_pg", "tools/pg_import.py", "业务表导入 PG v5"),
+    ("3_md", "tools/chunk_md.py", "N0 叙事 md → 小节/摘要块"),
+    ("4_pdf", "tools/parse_pdf.py", "合同 PDF → 文本块"),
+    ("4_docs", "tools/parse_docs.py", "docx/xlsx/log → 文本块"),
     ("4_inbox", "tools/inbox_entry.py", "inbox 入口：文件 + 标记对话 → inbox_chunks.jsonl + 候选"),
     ("5_vec", "tools/vec_build_v5.py", "所有块（md/pdf/docs/inbox）编码进 pgvector"),
-    ("6_graph", "tools/build_graph_kuzu.py", "Kùzu 建图 20,514 节点 / 41,093 边"),
-    ("7_detail", "tools/build_detail_summaries.py", "明细摘要 1,847 条进向量"),
+    ("6_graph", "tools/build_graph_kuzu.py", "Kùzu 建图（实体节点 + 外键边）"),
+    ("7_detail", "tools/build_detail_summaries.py", "明细摘要进向量"),
     ("7_registry", "tools/build_registry.py", "注册表 + 别名证据 + 冲突表"),
     ("7_semantic", "tools/semantic_alias.py", "语义别名（bge-m3 相似度 + 规则拦截）"),
     ("8_ontology", "tools/build_ontology.py", "本体版本化（ontology_version）"),

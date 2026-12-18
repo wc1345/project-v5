@@ -9,6 +9,7 @@
 输出：data/v5/chunks/docs_chunks.jsonl + docs_report.json
 """
 import json
+import os
 import re
 from collections import Counter
 from pathlib import Path
@@ -18,8 +19,9 @@ from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
-DATA = Path(r"D:\模拟数据\新数据")
-ROOT = Path(__file__).resolve().parent.parent
+from common import ROOT, data_dir
+
+DATA = data_dir()
 OUT = ROOT / "data" / "v5" / "chunks"
 MAX_LEN = 800
 
