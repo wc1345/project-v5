@@ -340,6 +340,33 @@ def build_visual_blocks(sql_results: list[dict], answer_blocks: list[dict]) -> l
     return [b for b in answer_blocks if b.get("type") in ("chart", "table")]
 
 
+def build_scope(answer: str, sql_results: list[dict], citations: list[dict]) -> dict | None:
+    """从本轮 SQL 里能推出来的口径标签（period/grain/source）；推不出就不给。"""
+    scope: dict = {}
+    months = set()
+    has_month = has_day = False
+    for r in sql_results or []:
+        sql = str(r.get("sql") or "")
+        for m in re.finditer(r"20\d{2}[-/]\d{1,2}", sql):
+            months.add(m.group(0).replace("/", "-"))
+        if re.search(r"date_trunc\(\s*'month'|to_char\([^)]*'YYYY-MM'|'YYYY-MM'", sql, re.I):
+            has_month = True
+        if re.search(r"date_trunc\(\s*'day'|'\d{4}-\d{2}-\d{2}'", sql):
+            has_day = True
+    if months:
+        lo, hi = min(months), max(months)
+        scope["period"] = lo if lo == hi else f"{lo} ~ {hi}"
+    if has_month:
+        scope["grain"] = "月"
+    elif has_day:
+        scope["grain"] = "日"
+    if sql_results:
+        scope["source"] = "V5 数据表"
+    elif citations:
+        scope["source"] = "V5 知识库"
+    return scope or None
+
+
 def classify_status(answer: str, citations: list[dict]) -> str:
     """回答 → 前端 5 态之一（verified / analysis / denied / not_found / clarify）。"""
     t = (answer or "").strip()

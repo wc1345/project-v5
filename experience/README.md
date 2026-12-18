@@ -48,6 +48,8 @@ E:\项目\.venv\Scripts\python.exe -m experience.server     # 前台
   实体 → cypher 的 `_key` → 回答里提到的实体名；depth=2）。普通统计题不带。
 - `status`：5 态分类——权限类回答 → `denied`，查不到/没有 → `not_found`，反问 → `clarify`，
   有来源 → `verified`，其余 `analysis`。
+- `scope`：从本轮 SQL 里能推出来的口径标签（`period`：SQL 里的年月字面量范围；`grain`：
+  date_trunc/日期格式 → 月/日；`source`：V5 数据表 / V5 知识库），推不出就不给。
 - `debug.trace`：这轮调过的工具。
 
 ## 环境变量

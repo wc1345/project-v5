@@ -318,6 +318,9 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
     }
     if graph:
         result["graph"] = graph
+    scope = B.build_scope(answer, sql_results, citations)
+    if scope:
+        result["scope"] = scope
     return result, request_id
 
 
