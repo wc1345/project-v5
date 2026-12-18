@@ -275,6 +275,7 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
         "status": "analysis",
         "blocks": answer_blocks,
         "citations": citations,
+        "visualsInWorkbench": True,   # chart/table 只在右侧「数据」工作区展示，答案区只留文字
         "debug": {"trace": trace, "mode": "yuxi-v5", "requestId": request_id},
     }
     return result, request_id

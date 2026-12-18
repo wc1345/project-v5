@@ -36,6 +36,8 @@ E:\项目\.venv\Scripts\python.exe -m experience.server     # 前台
 `AgentResult` 里：
 - `blocks`：Yuxi 的回答（纯文本/Markdown）→ 去 Markdown 记号、按空行拆段、表格转 `table` 块；
   回答里没表格但最后一条 SQL 是多行结果时补一个 `table` 块（`blocks.py`）。
+- `visualsInWorkbench: true`：告诉前端 `chart`/`table` 块只在右侧「数据」工作区展示，
+  答案区只渲染文字块（避免答案区和工作区两边各显示一遍表）。
 - `citations`：从这轮工具返回里整理：`v5_search` 的 top3 命中（chunk）、`v5_sql` 每次成功查询
   （表名、行数、列）、`kuzu_query`（图谱）。不编造，全部来自工具结果。
 - `debug.trace`：这轮调过的工具。
