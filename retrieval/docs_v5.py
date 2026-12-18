@@ -15,6 +15,7 @@ from typing import Any
 
 import psycopg2
 
+from . import sales_scope
 from .policy import ROOT, can_see_doc_permission, doc_permission_sql
 
 DB_KW = {
@@ -187,10 +188,11 @@ def _literal_hits(
     role: str,
     terms: list[str],
     per_term: int = 6,
+    employee_id: str = "",
 ) -> list[dict[str, Any]]:
     if not terms:
         return []
-    permission_sql, permission_params = doc_permission_sql(role)
+    permission_sql, permission_params = _doc_filter(role, employee_id)
     found: dict[str, dict[str, Any]] = {}
     for term in terms:
         cur.execute(
@@ -220,11 +222,13 @@ def _literal_hits(
     return ordered[: max(per_term, 8)]
 
 
-def _vector_hits(cur, q: str, role: str) -> list[dict[str, Any]]:
+def _vector_hits(
+    cur, q: str, role: str, employee_id: str = ""
+) -> list[dict[str, Any]]:
     vector = _embed_query(q)
     if not vector:
         return []
-    permission_sql, permission_params = doc_permission_sql(role)
+    permission_sql, permission_params = _doc_filter(role, employee_id)
     cur.execute(
         f"""
         SELECT chunk_id, doc_id, chunk_type, heading, text, source_file,
@@ -256,14 +260,33 @@ def _row_to_hit(row) -> dict[str, Any]:
     return item
 
 
-def _visible_chunk_count(cur, role: str) -> int:
+def _doc_filter(role: str, employee_id: str = "") -> tuple[str, list[Any]]:
     permission_sql, permission_params = doc_permission_sql(role)
-    cur.execute(f"SELECT count(*) FROM v5_chunks WHERE {permission_sql}", permission_params)
+    if role != "sales":
+        return permission_sql, permission_params
+    owner, customer_names = sales_scope.doc_scope(employee_id)
+    scope_sql = (
+        "(doc_type = 'sop'"
+        " OR (doc_id LIKE 'contracts/%%' AND doc_id IN ("
+        "     SELECT 'contracts/' || contract_id FROM contract WHERE owner = %s))"
+        " OR (doc_id NOT LIKE 'contracts/%%' AND entities && %s::text[]))"
+    )
+    return (
+        f"({permission_sql}) AND ({scope_sql})",
+        [*permission_params, owner, customer_names],
+    )
+
+
+def _visible_chunk_count(cur, role: str, employee_id: str = "") -> int:
+    filter_sql, params = _doc_filter(role, employee_id)
+    cur.execute(f"SELECT count(*) FROM v5_chunks WHERE {filter_sql}", params)
     row = cur.fetchone()
     return int(row[0] if row else 0)
 
 
-def search_docs(q: str, role: str, k: int = 4) -> dict[str, Any]:
+def search_docs(
+    q: str, role: str, k: int = 4, employee_id: str = ""
+) -> dict[str, Any]:
     """检索 v5_chunks；返回 V4 形状的 hits（带 V5 出处字段）。"""
     question = (q or "").strip()
     k = max(1, min(int(k or 4), 12))
@@ -279,9 +302,15 @@ def search_docs(q: str, role: str, k: int = 4) -> dict[str, Any]:
     conn = _connect()
     try:
         with conn.cursor() as cur:
-            literal = _literal_hits(cur, question, role, lexical_terms)
-            vector = _vector_hits(cur, question, role) if vector_ready else []
-            visible_chunks = _visible_chunk_count(cur, role)
+            literal = _literal_hits(
+                cur, question, role, lexical_terms, employee_id=employee_id
+            )
+            vector = (
+                _vector_hits(cur, question, role, employee_id=employee_id)
+                if vector_ready
+                else []
+            )
+            visible_chunks = _visible_chunk_count(cur, role, employee_id)
     finally:
         conn.close()
 
@@ -331,6 +360,11 @@ def search_docs(q: str, role: str, k: int = 4) -> dict[str, Any]:
         note = f"在你可见的 {visible_chunks} 个块里没有匹配；{source_label}没有返回结果。"
         if not vector_ready:
             note += f"（向量未启用：{_ENCODER_REASON}）"
+    if role == "sales":
+        note += (
+            " 已按销售个人账号的本人文档范围过滤：本人合同文档、本人客户相关文档和通用 SOP；"
+            "没有绑定员工 id 的销售演示账号只能看到 SOP。"
+        )
     return {
         "hits": hits,
         "note": note,
@@ -342,25 +376,24 @@ def search_docs(q: str, role: str, k: int = 4) -> dict[str, Any]:
     }
 
 
-def list_documents(role: str) -> tuple[dict[str, int], list[str]]:
+def list_documents(
+    role: str, employee_id: str = ""
+) -> tuple[dict[str, int], list[str]]:
     """返回 (可见文档 -> 块数, 不可见文档名)。只用于 describe 的边界说明。"""
+    filter_sql, params = _doc_filter(role, employee_id)
     conn = _connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT doc_id, permission, count(*) FROM v5_chunks "
-                "GROUP BY doc_id, permission ORDER BY doc_id"
+                f"SELECT doc_id, count(*) FROM v5_chunks "
+                f"WHERE {filter_sql} GROUP BY doc_id ORDER BY doc_id",
+                params,
             )
-            rows = cur.fetchall()
+            visible = {row[0]: int(row[1]) for row in cur.fetchall()}
+            cur.execute(
+                "SELECT DISTINCT doc_id FROM v5_chunks ORDER BY doc_id"
+            )
+            all_docs = [row[0] for row in cur.fetchall()]
     finally:
         conn.close()
-    visible: dict[str, int] = {}
-    hidden: set[str] = set()
-    for doc_id, permission, count in rows:
-        if can_see_doc_permission(role, permission):
-            visible[doc_id] = visible.get(doc_id, 0) + int(count)
-        else:
-            hidden.add(doc_id)
-    # 同一文档有可见与不可见两块时，只把它算在可见里，但保留隐藏标记。
-    hidden = hidden - set(visible)
-    return visible, sorted(hidden)
+    return visible, [doc_id for doc_id in all_docs if doc_id not in visible]

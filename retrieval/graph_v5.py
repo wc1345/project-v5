@@ -22,6 +22,7 @@ from .policy import (
     graph_labels,
     redact_attributes,
 )
+from . import sales_scope
 
 DB_KW = {
     "dbname": os.getenv("V5_PG_DB", "v5"),
@@ -243,7 +244,9 @@ def _visible_type(role: str, label: str | None) -> bool:
     return bool(label) and can_see_graph_label(role, label)
 
 
-def resolve_entity(name: str, role: str) -> dict[str, Any]:
+def resolve_entity(
+    name: str, role: str, employee_id: str = ""
+) -> dict[str, Any]:
     """把用户/模型给的名字解析为账本中的实体。
 
     返回 found / candidates / denied。精确 id、精确 name、别名、子串依次匹配；
@@ -317,7 +320,9 @@ def resolve_entity(name: str, role: str) -> dict[str, Any]:
     for item in raw:
         item["label"] = item["type"]
         item["label_cn"] = label_cn(item["type"])
-        if _visible_type(role, item["type"]):
+        if sales_scope.graph_visible(
+            role, item["type"], str(item["id"]), employee_id
+        ):
             visible.append(item)
         else:
             hidden += 1
@@ -493,9 +498,10 @@ def ask_kg(
     reverse: bool = False,
     limit: int = 80,
     include_graph: bool = True,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     with _LOCK:
-        resolved = resolve_entity(name, role)
+        resolved = resolve_entity(name, role, employee_id)
         best = resolved["found"]
         candidate_list = resolved["candidates"]
         base: dict[str, Any] = {
@@ -559,7 +565,10 @@ def ask_kg(
 
         neighbors = _raw_neighbors(label, key)
         for neighbor in neighbors:
-            if not can_see_graph_label(role, neighbor["label"]):
+            neighbor_key = str((neighbor.get("node") or {}).get("_key") or "")
+            if not sales_scope.graph_visible(
+                role, neighbor["label"], neighbor_key, employee_id
+            ):
                 continue
             if reverse and neighbor["direction"] != "in":
                 continue
@@ -602,18 +611,25 @@ def ask_kg(
         base["note"] = "；".join(note_parts) + "。"
 
         if include_graph:
-            base["graph"] = subgraph_by_key(label, key, role, depth=1)
+            base["graph"] = subgraph_by_key(
+                label, key, role, depth=1, employee_id=employee_id
+            )
         return base
 
 
 def subgraph_by_key(
-    label: str, key: str, role: str, depth: int = 2, max_nodes: int = 80
+    label: str,
+    key: str,
+    role: str,
+    depth: int = 2,
+    max_nodes: int = 80,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     depth = max(1, min(int(depth or 2), 3))
     root = _fetch_node(label, key)
     if root is None:
         return {"error": "图谱里没有实体", "nodes": [], "edges": []}
-    if not _visible_type(role, label):
+    if not sales_scope.graph_visible(role, label, key, employee_id):
         return {"error": "not_visible", "nodes": [], "edges": []}
 
     seen: dict[str, dict[str, Any]] = {}
@@ -629,10 +645,12 @@ def subgraph_by_key(
         for cur_label, cur_key, cur_attrs in frontier:
             for neighbor in _raw_neighbors(cur_label, cur_key):
                 other_label = neighbor["label"]
-                if not can_see_graph_label(role, other_label):
-                    continue
                 node = neighbor["node"]
                 other_key = str(node.get("_key"))
+                if not sales_scope.graph_visible(
+                    role, other_label, other_key, employee_id
+                ):
+                    continue
                 edge_id = f"{cur_key}|{neighbor['rel_name']}|{other_key}"
                 if edge_id not in edges:
                     a = cur_key
@@ -650,7 +668,9 @@ def subgraph_by_key(
                 if len(seen) + 1 >= max_nodes:
                     truncated = True
                     continue
-                if not can_see_graph_label(role, other_label):
+                if not sales_scope.graph_visible(
+                    role, other_label, other_key, employee_id
+                ):
                     continue
                 depths[other_key] = current_depth + 1
                 seen[other_key] = {
@@ -697,15 +717,28 @@ def subgraph_by_key(
     }
 
 
-def subgraph(focus: str, role: str, depth: int = 2, max_nodes: int = 80) -> dict[str, Any]:
+def subgraph(
+    focus: str,
+    role: str,
+    depth: int = 2,
+    max_nodes: int = 80,
+    employee_id: str = "",
+) -> dict[str, Any]:
     with _LOCK:
-        resolved = resolve_entity(focus, role)
+        resolved = resolve_entity(focus, role, employee_id)
         best = resolved["found"]
         if best is None:
             if resolved["denied"]:
                 return {"error": "该实体不在当前角色可见范围"}
             return {"error": resolved.get("error") or "没有找到这个实体"}
-        data = subgraph_by_key(best["type"], str(best["id"]), role, depth, max_nodes)
+        data = subgraph_by_key(
+            best["type"],
+            str(best["id"]),
+            role,
+            depth,
+            max_nodes,
+            employee_id=employee_id,
+        )
         if "error" not in data:
             data["center"]["label"] = best["name"]
             # 用账本里的名字作为根节点显示名
@@ -715,7 +748,9 @@ def subgraph(focus: str, role: str, depth: int = 2, max_nodes: int = 80) -> dict
         return data
 
 
-def search_entities(q: str, role: str, limit: int = 16) -> dict[str, Any]:
+def search_entities(
+    q: str, role: str, limit: int = 16, employee_id: str = ""
+) -> dict[str, Any]:
     text = (q or "").strip()
     if not text:
         return {"items": []}
@@ -736,7 +771,7 @@ def search_entities(q: str, role: str, limit: int = 16) -> dict[str, Any]:
         conn.close()
     items = []
     for pid, ptype, pname in rows:
-        if not can_see_graph_label(role, ptype):
+        if not sales_scope.graph_visible(role, ptype, str(pid), employee_id):
             continue
         items.append(
             {
@@ -751,7 +786,9 @@ def search_entities(q: str, role: str, limit: int = 16) -> dict[str, Any]:
     return {"items": items}
 
 
-def mentioned_entities(text: str, role: str, limit: int = 2) -> list[dict[str, Any]]:
+def mentioned_entities(
+    text: str, role: str, limit: int = 2, employee_id: str = ""
+) -> list[dict[str, Any]]:
     """找出问题里直接出现的实体名，供系统预检索 ask_kg 使用。
 
     这是给 agent 省一轮实体解析的提示，不是替 agent 做判断；最终仍由
@@ -779,7 +816,7 @@ def mentioned_entities(text: str, role: str, limit: int = 2) -> list[dict[str, A
     used_ids: set[str] = set()
     used_names: list[str] = []
     for pid, ptype, pname in rows:
-        if not can_see_graph_label(role, ptype):
+        if not sales_scope.graph_visible(role, ptype, str(pid), employee_id):
             continue
         if pname not in question:
             continue
@@ -804,12 +841,16 @@ def mentioned_entities(text: str, role: str, limit: int = 2) -> list[dict[str, A
     return selected
 
 
-def catalog(role: str) -> dict[str, Any]:
+def catalog(role: str, employee_id: str = "") -> dict[str, Any]:
     """图谱目录：当前角色能看到的类、关系和数量。"""
     now = time.time()
-    cached = _CATALOG_CACHE.get(role)
+    cache_key = f"{role}|{employee_id}" if role == "sales" else role
+    cached = _CATALOG_CACHE.get(cache_key)
     if cached and now - cached[0] < 30:
         return cached[1]
+    sales_scope_data = (
+        sales_scope.ownership(employee_id) if role == "sales" else None
+    )
     with _LOCK:
         conn = _connect()
         classes: list[dict[str, Any]] = []
@@ -828,13 +869,16 @@ def catalog(role: str) -> dict[str, Any]:
             if not can_see_graph_label(role, label):
                 hidden_classes += 1
                 continue
-            count = node_counts.get(label)
-            if count is None:
-                try:
-                    r = conn.execute(f"MATCH (n:`{label}`) RETURN count(n)")
-                    count = int(r.get_next()[0]) if r.has_next() else 0
-                except Exception:
-                    count = 0
+            if sales_scope_data is not None and label not in sales_scope.SHARED_GRAPH_LABELS:
+                count = len(sales_scope_data["ids"].get(label, set()))
+            else:
+                count = node_counts.get(label)
+                if count is None:
+                    try:
+                        r = conn.execute(f"MATCH (n:`{label}`) RETURN count(n)")
+                        count = int(r.get_next()[0]) if r.has_next() else 0
+                    except Exception:
+                        count = 0
             classes.append({"cls": label_cn(label), "type": label, "n": count})
         for rel_name, spec in _relation_types().items():
             if not can_see_graph_label(role, spec["from"]) or not can_see_graph_label(
@@ -845,6 +889,8 @@ def catalog(role: str) -> dict[str, Any]:
                 r = conn.execute(f"MATCH ()-[e:`{rel_name}`]->() RETURN count(e)")
                 n = int(r.get_next()[0]) if r.has_next() else 0
             except Exception:
+                n = 0
+            if sales_scope_data is not None:
                 n = 0
             predicates.append(
                 {
@@ -862,5 +908,5 @@ def catalog(role: str) -> dict[str, Any]:
             "hidden_classes": hidden_classes,
             "labels": graph_labels(role),
         }
-    _CATALOG_CACHE[role] = (now, data)
+    _CATALOG_CACHE[cache_key] = (now, data)
     return data

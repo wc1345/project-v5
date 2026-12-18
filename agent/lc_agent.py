@@ -299,6 +299,7 @@ def ask(
             role,
             lambda name, args: json.loads(box.call(name, args)),
             emit,
+            employee_id=employee_id,
         )
         if prefetched:
             system += "\n\n" + prefetched

@@ -11,8 +11,8 @@ from retrieval import docs_v5, graph_v5, metrics_v5, tables_v5
 from retrieval.policy import load_roles
 
 
-def _doc_sample(role: str) -> dict[str, Any]:
-    visible, hidden = docs_v5.list_documents(role)
+def _doc_sample(role: str, employee_id: str = "") -> dict[str, Any]:
+    visible, hidden = docs_v5.list_documents(role, employee_id)
     ordered = sorted(visible.items(), key=lambda item: (-item[1], item[0]))
     sample = dict(ordered[:80])
     return {
@@ -20,14 +20,16 @@ def _doc_sample(role: str) -> dict[str, Any]:
         "visible_total": len(visible),
         "visible_chunks": sum(visible.values()),
         "visible_more": max(0, len(visible) - len(sample)),
-        "hidden": hidden,
+        "hidden": hidden[:40],
         "hidden_total": len(hidden),
     }
 
 
-def tool_describe(role: str, table: str = "") -> dict[str, Any]:
-    graph = graph_v5.catalog(role)
-    docs = _doc_sample(role)
+def tool_describe(
+    role: str, table: str = "", employee_id: str = ""
+) -> dict[str, Any]:
+    graph = graph_v5.catalog(role, employee_id=employee_id)
+    docs = _doc_sample(role, employee_id)
     table_catalog = tables_v5.catalog(role)
     table_columns = tables_v5.columns_info(role, table) if table else None
     metrics = metrics_v5.supported_for(role)
@@ -86,8 +88,10 @@ def _flat_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def tool_search(q: str, role: str, k: int = 4) -> dict[str, Any]:
-    result = docs_v5.search_docs(q, role, k=k)
+def tool_search(
+    q: str, role: str, k: int = 4, employee_id: str = ""
+) -> dict[str, Any]:
+    result = docs_v5.search_docs(q, role, k=k, employee_id=employee_id)
     hits = _flat_hits(result.get("hits") or [])
     return {
         "tool": "search_docs",
@@ -107,6 +111,7 @@ def tool_kg(
     role: str,
     what: str = "",
     reverse: bool = False,
+    employee_id: str = "",
 ) -> dict[str, Any]:
     result = graph_v5.ask_kg(
         name=name,
@@ -114,6 +119,7 @@ def tool_kg(
         what=what or "",
         reverse=bool(reverse),
         include_graph=True,
+        employee_id=employee_id,
     )
     # 工具结果给模型的字段沿用 V4 的 facts / entities / note；graph 只给适配器用。
     result["tool"] = "ask_kg"

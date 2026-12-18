@@ -39,6 +39,12 @@ METRICS: dict[str, dict[str, Any]] = {
         "source": "contract",
         "unit": "份",
     },
+    "sales_summary": {
+        "title": "销售本人经营金额",
+        "roles": {"sales"},
+        "source": "revenue_detail;order;receipt",
+        "unit": "万元",
+    },
     "gross_margin": {
         "title": "毛利率",
         "roles": {"boss"},
@@ -158,6 +164,14 @@ def detect_intent(question: str) -> dict[str, Any]:
     if top and "客户" in q:
         count = int(top.group(1) or top.group(2) or 5)
         return {"intent": "top_customers", "limit": max(1, min(count, 20))}
+    if (
+        any(word in q for word in ("我名下", "本人", "我的"))
+        and any(
+            word in q
+            for word in ("营收", "收入", "回款", "收款", "订单金额", "订单额")
+        )
+    ):
+        return {"intent": "sales_summary", **_period_dict(q)}
     if "在职" in q or ("人数" in q and ("部门" in q or "员工" in q)):
         return {
             "intent": "headcount",
@@ -824,6 +838,104 @@ def _gpu_utilization(question: str, role: str) -> dict[str, Any]:
     return result
 
 
+def _sales_summary(
+    question: str, role: str, employee_id: str
+) -> dict[str, Any]:
+    intent = "sales_summary"
+    result = _base_result(question, role, intent)
+    start, end, label, year = _period(question)
+    owner = tables_v5.employee_name(employee_id)
+    want_revenue = "营收" in question or "收入" in question
+    want_receipt = "回款" in question or "收款" in question
+    want_order = "订单金额" in question or "订单额" in question
+    labels: list[str] = []
+    values: list[float] = []
+    rows: list[dict[str, Any]] = []
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            if want_revenue:
+                cur.execute(
+                    """
+                    SELECT COALESCE(SUM(amount), 0)
+                    FROM revenue_detail
+                    WHERE month BETWEEN %s AND %s
+                      AND customer_name IN (
+                          SELECT customer_name FROM contract WHERE owner = %s
+                          UNION SELECT target_name FROM customer_followup WHERE owner = %s
+                      )
+                    """,
+                    (start, end, owner, owner),
+                )
+                value = _num(float(cur.fetchone()[0] or 0) / 10000)
+                labels.append("本人营业收入")
+                values.append(value)
+            if want_order:
+                cur.execute(
+                    """
+                    SELECT COALESCE(SUM(o.amount), 0)
+                    FROM "order" o
+                    JOIN contract c ON c.contract_id = o.contract_id
+                    WHERE c.owner = %s
+                      AND to_char(o.order_date, 'YYYY-MM') BETWEEN %s AND %s
+                    """,
+                    (owner, start, end),
+                )
+                value = _num(float(cur.fetchone()[0] or 0) / 10000)
+                labels.append("本人订单金额")
+                values.append(value)
+            if want_receipt:
+                cur.execute(
+                    """
+                    SELECT COALESCE(SUM(r.amount), 0),
+                           COALESCE(SUM(CASE WHEN r.status = '逾期' THEN r.amount ELSE 0 END), 0)
+                    FROM receipt r
+                    JOIN invoice i ON i.invoice_id = r.invoice_id
+                    JOIN "order" o ON o.order_id = i.order_id
+                    JOIN contract c ON c.contract_id = o.contract_id
+                    WHERE c.owner = %s
+                      AND to_char(r.received, 'YYYY-MM') BETWEEN %s AND %s
+                    """,
+                    (owner, start, end),
+                )
+                receipt, overdue = cur.fetchone()
+                labels.extend(["本人回款金额", "本人逾期回款金额"])
+                values.extend(
+                    [
+                        _num(float(receipt or 0) / 10000),
+                        _num(float(overdue or 0) / 10000),
+                    ]
+                )
+    finally:
+        conn.close()
+    rows = [
+        {"指标": label_name, "金额(万元)": value}
+        for label_name, value in zip(labels, values)
+    ]
+    title = f"{label} 销售本人经营金额"
+    table = {
+        "title": title,
+        "columns": ["指标", "金额（万元）"],
+        "rows": [[label_name, value] for label_name, value in zip(labels, values)],
+    }
+    result.update(
+        {
+            "period": label,
+            "entities": [{"name": label, "label": "时间", "how": "exact"}],
+            "rows": rows,
+            "columns": ["指标", "金额（万元）"],
+            "table": table,
+            "chart": _bar(title, labels, values, "金额", "万元"),
+            "n": len(rows),
+            "note": (
+                f"{label} 仅统计登录销售个人账号的本人名下范围；营业收入按 revenue_detail 客户归集，"
+                "订单按 order_date，回款按 receipt.received，回款逾期取 receipt.status='逾期'。"
+            ),
+        }
+    )
+    return result
+
+
 def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
     q = (question or "").strip()
     detected = detect_intent(q)
@@ -872,7 +984,11 @@ def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
             "n": 0,
             "note": f"当前角色 {role} 没有“{info['title']}”的数据权限。",
         }
-    if role == "sales" and intent in {"top_customers", "contract_status"} and not employee_id:
+    if role == "sales" and intent in {
+        "top_customers",
+        "contract_status",
+        "sales_summary",
+    } and not employee_id:
         info = METRICS[intent]
         return {
             "tool": "ask",
@@ -902,6 +1018,8 @@ def ask(question: str, role: str, employee_id: str = "") -> dict[str, Any]:
             return _headcount(q, role, detected.get("group_by"))
         if intent == "contract_status":
             return _contract_status(q, role, employee_id=employee_id)
+        if intent == "sales_summary":
+            return _sales_summary(q, role, employee_id)
         if intent == "gross_margin":
             return _gross_margin(q, role)
         if intent == "budget_execution":

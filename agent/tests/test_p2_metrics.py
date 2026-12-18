@@ -41,7 +41,7 @@ class IntentTest(unittest.TestCase):
         self.assertTrue(metrics_v5.can_answer("sales", "contract_status"))
         self.assertEqual(
             metrics_v5.supported_for("sales"),
-            ["Top 客户营收", "合同状态分布"],
+            ["Top 客户营收", "合同状态分布", "销售本人经营金额"],
         )
 
     def test_new_metric_intents(self) -> None:
@@ -60,7 +60,11 @@ class IntentTest(unittest.TestCase):
         )
 
     def test_sales_metrics_require_employee_binding(self) -> None:
-        for question in ("我名下 Top 5 客户", "我名下合同状态分布"):
+        for question in (
+            "我名下 Top 5 客户",
+            "我名下合同状态分布",
+            "我名下营收、回款和订单金额",
+        ):
             result = metrics_v5.ask(question, "sales")
             self.assertEqual(result["error"], "denied")
             self.assertIn("employee_id", result["note"])

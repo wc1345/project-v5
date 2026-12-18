@@ -94,7 +94,7 @@ def describe(table: str = "", ctx: Context | None = None) -> dict:
     role = _role_of(ctx)
     if not _allowed(role, "describe"):
         return _denied("describe", role)
-    out = T.tool_describe(role, table=table or "")
+    out = T.tool_describe(role, table=table or "", employee_id=_employee_of(ctx))
     out["role"] = role
     return out
 
@@ -109,7 +109,7 @@ def search_docs(q: str, k: int = 4, ctx: Context | None = None) -> dict:
     role = _role_of(ctx)
     if not _allowed(role, "search_docs"):
         return _denied("search_docs", role)
-    return T.tool_search(q, role, k=k)
+    return T.tool_search(q, role, k=k, employee_id=_employee_of(ctx))
 
 
 @mcp.tool()
@@ -128,7 +128,13 @@ def ask_kg(
     role = _role_of(ctx)
     if not _allowed(role, "ask_kg"):
         return _denied("ask_kg", role)
-    return T.tool_kg(name, role, what=what or "", reverse=bool(reverse))
+    return T.tool_kg(
+        name,
+        role,
+        what=what or "",
+        reverse=bool(reverse),
+        employee_id=_employee_of(ctx),
+    )
 
 
 @mcp.tool()

@@ -75,9 +75,9 @@ python tools/graph_view.py        # http://127.0.0.1:8770
 Cypher 输入框、图/表切换、点节点看属性、双击展开邻居、全库概览、核心实体图、全量密度图。
 只读打开图文件。
 
-## 体验层（P0/P1/P2/P3 + 第一阶段 + P2.1/P2.2a/P2.2b/P2.2c-1/P2.2c-2/P2.2c-3a 真实接入）
+## 体验层（P0/P1/P2/P3 + 第一阶段 + P2.1/P2.2a/P2.2b/P2.2c-1/P2.2c-2/P2.2c-3a/P2.2c-3b 真实接入）
 
-`web/` 是 React + Vite + TypeScript 体验层；第一阶段已通过 `agent/` + `retrieval/` 接上 V5 文档/图谱，P2.1 接上四类核心指标，P2.2a 给 boss 接上单表通用查询，P2.2b 补齐更多指标，P2.2c-1 打开 admin/rd 角色级表格权限，P2.2c-2 接入个人销售账号与本人名下表格范围，P2.2c-3a 开放销售本人指标，保留 V4 智能体层架构：
+`web/` 是 React + Vite + TypeScript 体验层；第一阶段已通过 `agent/` + `retrieval/` 接上 V5 文档/图谱，P2.1 接上四类核心指标，P2.2a 给 boss 接上单表通用查询，P2.2b 补齐更多指标，P2.2c-1 打开 admin/rd 角色级表格权限，P2.2c-2 接入个人销售账号与本人名下表格范围，P2.2c-3a 开放销售本人指标，P2.2c-3b 补齐销售图谱/文档本人范围和经营金额，保留 V4 智能体层架构：
 
 ```text
 web → agent（lc_agent 默认 / agent_v4 兜底）→ MCP(8765) → retrieval → PG v5 + Kuzu
@@ -113,7 +113,8 @@ LLM 配置在项目根 `.env` 的 `LLM_BASE` / `LLM_API_KEY` / `LLM_MODEL`；本
 - P2.2c-1 角色级表格权限（2026-12-17）：admin 开放 14 张表白名单、rd 开放 37 张，RD 的 `contract.total_amount` 在通用表格层隐藏；sales 仍空，等个人账号行级范围
 - P2.2c-2 个人销售账号（2026-12-17）：`app_user` + PBKDF2 登录，销售个人会话带 `employeeId`；销售开放 5 张表通用查询，`find_rows` / `aggregate` 在服务端按本人合同/订单/回款/客户/跟进做行级过滤；无绑定的销售角色账号会被拒绝
 - P2.2c-3a 销售本人指标（2026-12-17）：个人销售账号的 `ask` 开放本人 Top 客户营收、本人合同状态分布；无 employeeId 或旧 sales 角色账号被拒绝
-- 后续阶段：P2.2c-3b 图谱/文档的销售本人范围；之后接 `verify` / `profile` / `compare` / `assess`
+- P2.2c-3b 销售图谱/文档/经营金额（2026-12-17）：图谱实体和文档检索按本人合同/客户/线索范围过滤；`ask` 增加本人营收、回款、逾期回款、订单金额；旧 sales 账号只保留共享目录类和 SOP
+- 后续阶段：更多销售拆分维度与判断工具 `verify` / `profile` / `compare` / `assess`
 
 接口契约见 [docs/体验层接口契约.md](docs/体验层接口契约.md)。mock 仍覆盖营收、Top 客户、组织、合同、故障文档、薪酬权限、歧义澄清，供离线开发和 E2E 使用。OpenUI 组件库提示词快照在 `web/openui-system-prompt.md`，校验：`npm run openui:verify`，E2E：`cd web && npm run e2e`。
 
@@ -185,4 +186,5 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 - 已完成：P2.2c-1 角色级通用表格权限（admin 14 张、rd 37 张白名单 + RD 字段脱敏；sales 暂空）
 - 已完成：P2.2c-2 个人销售账号（`app_user` + PBKDF2）和通用表格销售本人行级过滤
 - 已完成：P2.2c-3a 销售本人 Top 客户、合同状态指标（个人账号行级范围）
-- 下一步：P2.2c-3b 图谱/文档的销售本人范围，以及个人账号扩展到 admin/rd/boss；之后 `verify`/`profile`/`compare`/`assess`
+- 已完成：P2.2c-3b 销售图谱/文档本人范围和本人营收/回款/订单金额
+- 下一步：个人账号扩展到 admin/rd/boss、更多销售拆分维度；之后 `verify`/`profile`/`compare`/`assess`

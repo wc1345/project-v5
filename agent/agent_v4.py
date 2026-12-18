@@ -127,8 +127,9 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
         table_rule = ""
     if role == "sales":
         table_rule += (
-            " 销售通用表格只按登录个人账号绑定的员工过滤本人名下数据；"
-            "未绑定员工的角色演示账号会被拒绝。不得绕过工具查询或声称看到了他人数据。"
+            " 销售个人账号的通用表格、图谱和文档都按绑定的员工过滤本人名下数据；"
+            "未绑定员工的角色演示账号不能查个人表格，图谱只保留共享目录、文档只看 SOP。"
+            "不得绕过工具查询或声称看到了他人数据。"
         )
     tools_text = "\n".join(tool_lines)
     return f"""你是{cfg.get('title') or role}。
@@ -279,6 +280,7 @@ def prefetch(
     role: str,
     call: Callable[[str, dict[str, Any]], dict[str, Any]],
     emit: Callable[..., None],
+    employee_id: str = "",
 ) -> str:
     """查询前的系统预检索。
 
@@ -329,7 +331,9 @@ def prefetch(
     # 问题里直接出现实体名时预查一次反向事实：客户→合同、项目→任务/里程碑、
     # 集群→故障等关系主要落在指向该实体的边上；ask_kg 同时会返回节点属性。
     try:
-        mentions = graph_v5.mentioned_entities(question, role, limit=2)
+        mentions = graph_v5.mentioned_entities(
+            question, role, limit=2, employee_id=employee_id
+        )
     except Exception:
         mentions = []
     for mention in mentions:
@@ -448,7 +452,9 @@ def ask(
         emit("step", tool="describe", thought="先看图和文档清单", n=0)
         cat = client.call("describe")
         system = _base_prompt(role, cfg, cat) + _answer_instruction()
-        prefetched = prefetch(question, role, client.call, emit)
+        prefetched = prefetch(
+            question, role, client.call, emit, employee_id=employee_id
+        )
         if prefetched:
             system += "\n\n" + prefetched
         msgs: list[dict[str, str]] = [

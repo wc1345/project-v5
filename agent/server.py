@@ -227,7 +227,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 depth = 2
             try:
-                data = graph_v5.subgraph(focus, role, depth)
+                data = graph_v5.subgraph(
+                    focus,
+                    role,
+                    depth,
+                    employee_id=str(user.get("employeeId") or ""),
+                )
                 if "error" in data:
                     error = str(data["error"])
                     status = 403 if "可见范围" in error else 404
@@ -240,7 +245,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/graph/search":
             q = (query.get("q") or [""])[0]
             try:
-                self._json(200, graph_v5.search_entities(q, role))
+                self._json(
+                    200,
+                    graph_v5.search_entities(
+                        q,
+                        role,
+                        employee_id=str(user.get("employeeId") or ""),
+                    ),
+                )
             except Exception as exc:
                 self._error("GRAPH_ERROR", 500, f"{type(exc).__name__}: {exc}")
             return

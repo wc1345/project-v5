@@ -34,6 +34,7 @@ const SUGGESTIONS: Record<Role, string[]> = {
   sales: [
     '我名下合同状态分布',
     '我名下 Top 5 客户',
+    '我名下营收、回款和订单金额',
     '我名下有哪些合同？',
     'SOP-CS-004 客户成功流程有哪些要求？',
   ],
