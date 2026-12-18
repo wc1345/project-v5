@@ -186,6 +186,24 @@ def _me(token: str) -> dict:
     return _yuxi("GET", "/api/auth/me", token=token)
 
 
+def _user_scopes(uid: str) -> list[str]:
+    """用户 → 权限中间表 → 可见 scope（internal / hr ...）。没有授权就是空。"""
+    try:
+        import psycopg2
+        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT DISTINCT s.scope FROM v5_user_permissions up "
+                    "JOIN v5_permission_scopes s ON s.perm = up.perm WHERE up.uid = %s ORDER BY s.scope",
+                    (uid,))
+                return [r[0] for r in cur.fetchall()]
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return []
+
+
 # ---------------- 问答：Yuxi 会话 → AgentResult ----------------
 
 def _submit_question(token: str, uid: str, question: str, web_session_id: str) -> tuple[str, str | None, str | None]:
@@ -487,9 +505,14 @@ class Handler(BaseHTTPRequestHandler):
                     self._err(401, 401, "未登录", "UNAUTHORIZED")
                     return
                 try:
-                    _me(tok)
+                    y = _me(tok)
                 except YuxiError as e:
                     self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                # 按我们 V5 的权限中间表：没有授权 scope 的账号不能看图（图谱节点全是业务数据，没有 hr 专属类）
+                uid = str(y.get("uid") or y.get("username") or "")
+                if not _user_scopes(uid):
+                    self._err(403, 403, "当前用户没有数据权限（v5_user_permissions 未授权）", "FORBIDDEN")
                     return
                 if path == "/api/graph/search":
                     text = (q.get("q") or [""])[0]

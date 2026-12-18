@@ -83,6 +83,8 @@ Yuxi 会话按 `(yuxi uid, web 的 sessionId)` 映射，存在 `experience/state
 
 ## 图接口
 
-`/api/graph/search`、`/api/graph/neighbors` 现在要求 `Authorization: Bearer <token>`（登录
-token，会先调 Yuxi `/api/auth/me` 验证），不带 token 返回 401。角色过滤暂仍按
-`V5_GRAPH_ROLE`（默认 boss 全量），还没按 `v5_user_permissions` 逐步收窄。
+`/api/graph/search`、`/api/graph/neighbors` 要求 `Authorization: Bearer <token>`（先调 Yuxi
+`/api/auth/me` 验证），不带 token 401。还查我们的权限中间表（`v5_user_permissions` →
+`v5_permission_scopes`）：没有任何 scope 的用户 403；有 scope 的按 `V5_GRAPH_ROLE`（默认
+boss 全量）看图——图谱 40 类节点/39 种关系全是业务数据，没有 hr 专属类，`data:internal`
+就是全量，销售本人行级范围不在这一层。
