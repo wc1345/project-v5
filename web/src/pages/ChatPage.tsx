@@ -22,6 +22,26 @@ import {
   type ChatStore,
 } from '../lib/sessions'
 
+const RAIL_MIN = 280
+const RAIL_MIN_CONVERSATION = 300
+const RAIL_HANDLE = 10
+const SIDEBAR_MIN = 180
+const SIDEBAR_MAX = 460
+
+function loadRailWidth(): number {
+  const savedPx = Number(localStorage.getItem('v5_ui_rail_width_px'))
+  if (Number.isFinite(savedPx) && savedPx >= 240 && savedPx <= 1600) return savedPx
+  const legacy = Number(localStorage.getItem('v5_ui_rail_width'))
+  const pct = Number.isFinite(legacy) && legacy >= 20 && legacy <= 80 ? legacy : 42
+  const base = Math.max(720, window.innerWidth - 264)
+  return Math.max(320, Math.round((base * pct) / 100))
+}
+
+function loadSidebarWidth(): number {
+  const saved = Number(localStorage.getItem('v5_ui_sidebar_width_px'))
+  return Number.isFinite(saved) && saved >= SIDEBAR_MIN && saved <= SIDEBAR_MAX ? saved : 264
+}
+
 const SUGGESTIONS: Record<Role, string[]> = {
   boss: [
     '2026 Q3 各产品线营收',
@@ -83,12 +103,12 @@ export function ChatPage() {
   )
   const [activeCitationId, setActiveCitationId] = useState<string | undefined>()
   const [filter, setFilter] = useState<ChartFilter | null>(null)
-  const [railWidth, setRailWidth] = useState(() => {
-    const saved = Number(localStorage.getItem('v5_ui_rail_width'))
-    return Number.isFinite(saved) && saved >= 32 && saved <= 72 ? saved : 42
-  })
+  const [railWidth, setRailWidth] = useState(loadRailWidth)
+  const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth)
 
-  const dragRef = useRef(false)
+  const dragRef = useRef<'rail' | 'sidebar' | null>(null)
+  const workspaceRef = useRef<HTMLElement>(null)
+  const shellRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const activeAnswerId = activeSession?.activeAnswerId ?? null
@@ -137,28 +157,66 @@ export function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionId])
 
+  const clampRailWidth = (value: number) => {
+    const width = workspaceRef.current?.getBoundingClientRect().width ?? window.innerWidth
+    const max = Math.max(RAIL_MIN, width - RAIL_HANDLE - RAIL_MIN_CONVERSATION)
+    return Math.round(Math.min(max, Math.max(RAIL_MIN, value)))
+  }
+
+  const clampSidebarWidth = (value: number) => {
+    const width = shellRef.current?.getBoundingClientRect().width ?? window.innerWidth
+    const max = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width - 560))
+    return Math.round(Math.min(max, Math.max(SIDEBAR_MIN, value)))
+  }
+
   useEffect(() => {
     const move = (event: PointerEvent) => {
-      if (!dragRef.current) return
-      const pct = ((window.innerWidth - event.clientX) / window.innerWidth) * 100
-      setRailWidth(Math.min(72, Math.max(32, Math.round(pct))))
+      const mode = dragRef.current
+      if (!mode) return
+      if (mode === 'rail') {
+        const rect = workspaceRef.current?.getBoundingClientRect()
+        if (!rect) return
+        const max = Math.max(RAIL_MIN, rect.width - RAIL_HANDLE - RAIL_MIN_CONVERSATION)
+        setRailWidth(Math.round(Math.min(max, Math.max(RAIL_MIN, rect.right - event.clientX))))
+      } else {
+        const rect = shellRef.current?.getBoundingClientRect()
+        if (!rect) return
+        const max = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, rect.width - 560))
+        setSidebarWidth(Math.round(Math.min(max, Math.max(SIDEBAR_MIN, event.clientX - rect.left))))
+      }
     }
-    const up = () => {
+    const stop = () => {
       if (!dragRef.current) return
-      dragRef.current = false
+      dragRef.current = null
       document.body.classList.remove('is-resizing')
+      delete document.body.dataset.resize
     }
+    const resize = () => {
+      if (window.matchMedia('(max-width: 1120px)').matches) return
+      setRailWidth((value) => clampRailWidth(value))
+      setSidebarWidth((value) => clampSidebarWidth(value))
+    }
+    resize()
     window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+    window.addEventListener('resize', resize)
     return () => {
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('resize', resize)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    localStorage.setItem('v5_ui_rail_width', String(railWidth))
+    localStorage.setItem('v5_ui_rail_width_px', String(Math.round(railWidth)))
   }, [railWidth])
+
+  useEffect(() => {
+    localStorage.setItem('v5_ui_sidebar_width_px', String(Math.round(sidebarWidth)))
+  }, [sidebarWidth])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -449,9 +507,9 @@ export function ChatPage() {
     focusInput()
   }
 
-  const openFullGraph = () => {
-    const focus = activeResult?.graph?.center.label || activeResult?.title || '字节跳动'
-    navigate(`/graph?focus=${encodeURIComponent(focus)}&depth=2`)
+  const openFullGraph = (focus?: string) => {
+    const target = focus || activeResult?.graph?.center.id || activeResult?.graph?.center.label || activeResult?.title || '字节跳动'
+    navigate(`/graph?focus=${encodeURIComponent(target)}&depth=auto`)
   }
 
   if (!user) return null
@@ -486,26 +544,44 @@ export function ChatPage() {
         }}
       />
 
-      <div className="shell-body">
+      <div className="shell-body" ref={shellRef}>
         {sidebarOpen && (
           <SessionSidebar
             sessions={sessions}
             activeSessionId={activeSessionId}
             busy={busy}
+            width={sidebarWidth}
+            minWidth={SIDEBAR_MIN}
+            maxWidth={SIDEBAR_MAX}
             onSelect={selectSession}
             onNew={newSession}
             onDelete={deleteSession}
             onClear={clearHistory}
             onClose={() => setSidebarOpen(false)}
+            onResizeStart={(event) => {
+              dragRef.current = 'sidebar'
+              document.body.classList.add('is-resizing')
+              document.body.dataset.resize = 'sidebar'
+              event.preventDefault()
+            }}
+            onResizeKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              setSidebarWidth((value) =>
+                clampSidebarWidth(value + (event.key === 'ArrowLeft' ? -24 : 24)),
+              )
+            }}
+            onResizeDoubleClick={() => setSidebarWidth(clampSidebarWidth(264))}
           />
         )}
 
         <main
           className="workspace"
           id="v5-main"
+          ref={workspaceRef}
           tabIndex={-1}
           aria-busy={busy}
-          style={{ ['--rail-width' as string]: `${railWidth}%` }}
+          style={{ ['--rail-width' as string]: `${railWidth}px` }}
         >
           <section className="conversation" aria-label="对话">
             <div className="conversation-scroll" ref={scrollRef}>
@@ -636,20 +712,28 @@ export function ChatPage() {
                 role="separator"
                 aria-label="调整工作区宽度"
                 aria-orientation="vertical"
-                aria-valuemin={32}
-                aria-valuemax={72}
-                aria-valuenow={railWidth}
+                aria-valuemin={RAIL_MIN}
+                aria-valuemax={Math.max(
+                  RAIL_MIN,
+                  Math.round((workspaceRef.current?.getBoundingClientRect().width ?? window.innerWidth) - RAIL_HANDLE - RAIL_MIN_CONVERSATION),
+                )}
+                aria-valuenow={Math.round(railWidth)}
                 tabIndex={0}
                 onKeyDown={(event) => {
                   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
                   event.preventDefault()
                   setRailWidth((value) =>
-                    Math.min(72, Math.max(32, value + (event.key === 'ArrowLeft' ? 2 : -2))),
+                    clampRailWidth(value + (event.key === 'ArrowLeft' ? 24 : -24)),
                   )
                 }}
+                onDoubleClick={() => {
+                  const width = workspaceRef.current?.getBoundingClientRect().width ?? window.innerWidth
+                  setRailWidth(clampRailWidth(Math.round(width * 0.42)))
+                }}
                 onPointerDown={(event) => {
-                  dragRef.current = true
+                  dragRef.current = 'rail'
                   document.body.classList.add('is-resizing')
+                  document.body.dataset.resize = 'rail'
                   event.preventDefault()
                 }}
               >

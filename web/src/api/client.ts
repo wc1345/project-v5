@@ -179,9 +179,15 @@ export async function streamAgent(
   return sink.result
 }
 
-export async function fetchGraph(focus: string, depth = 2): Promise<GraphData> {
+export async function fetchGraph(
+  focus: string,
+  depth: number | 'auto' = 'auto',
+  expandType?: string,
+): Promise<GraphData> {
+  const depthPart = depth === 'auto' ? 'auto' : String(depth)
+  const expandPart = expandType ? `&expand_type=${encodeURIComponent(expandType)}` : ''
   return apiFetch(
-    `/api/graph/neighbors?focus=${encodeURIComponent(focus)}&depth=${depth}`,
+    `/api/graph/neighbors?focus=${encodeURIComponent(focus)}&depth=${depthPart}${expandPart}`,
   )
 }
 

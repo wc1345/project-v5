@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -10,20 +10,32 @@ import {
 } from 'lucide-react'
 import { fetchGraph, searchEntities } from '../api/client'
 import type { GraphData, GraphNode } from '../api/types'
-import { GraphView } from '../components/GraphView'
+import { GraphView, type GraphLayout } from '../components/GraphView'
 
-type Layout = 'force' | 'circular'
+type DepthSetting = number | 'auto'
+const LAYOUTS: { value: GraphLayout; label: string }[] = [
+  { value: 'radial', label: '径向' },
+  { value: 'force', label: '力导向' },
+  { value: 'circular', label: '环形' },
+]
+
+function parseDepth(value: string | null): DepthSetting {
+  if (!value || value === 'auto' || value === '0') return 'auto'
+  const num = Number(value)
+  return Number.isFinite(num) && num >= 1 && num <= 3 ? Math.round(num) : 'auto'
+}
 
 export function GraphPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const focusParam = params.get('focus') || '字节跳动'
-  const depthParam = Math.max(1, Math.min(3, Number(params.get('depth') || 2)))
+  const depthParam = parseDepth(params.get('depth'))
 
   const [focus, setFocus] = useState(focusParam)
   const [focusInput, setFocusInput] = useState(focusParam)
-  const [depth, setDepth] = useState(depthParam)
-  const [layout, setLayout] = useState<Layout>('force')
+  const [depth, setDepth] = useState<DepthSetting>(depthParam)
+  const [layout, setLayout] = useState<GraphLayout>('radial')
+  const [expandType, setExpandType] = useState('')
   const [graph, setGraph] = useState<GraphData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -31,18 +43,20 @@ export function GraphPage() {
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set())
   const [suggestions, setSuggestions] = useState<{ id: string; label: string; type: string; typeLabel?: string }[]>([])
   const [fullscreen, setFullscreen] = useState(false)
+  const [history, setHistory] = useState<{ focus: string; depth: DepthSetting }[]>([])
 
   useEffect(() => {
     setFocus(focusParam)
     setFocusInput(focusParam)
     setDepth(depthParam)
+    setExpandType('')
   }, [focusParam, depthParam])
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError('')
-    fetchGraph(focus, depth)
+    fetchGraph(focus, depth, expandType || undefined)
       .then((data) => {
         if (cancelled) return
         setGraph(data)
@@ -59,7 +73,7 @@ export function GraphPage() {
     return () => {
       cancelled = true
     }
-  }, [focus, depth])
+  }, [focus, depth, expandType])
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -128,7 +142,32 @@ export function GraphPage() {
     const value = nextFocus.trim()
     if (!value) return
     setSuggestions([])
+    setExpandType('')
+    setFocus(value)
+    setFocusInput(value)
     setParams({ focus: value, depth: String(depth) })
+  }
+
+  const jumpToNode = useCallback((node: GraphNode) => {
+    setHistory((stack) => [...stack, { focus, depth }])
+    setSuggestions([])
+    setExpandType('')
+    setFocus(node.id)
+    setFocusInput(node.label)
+    setParams({ focus: node.id, depth: String(depth) })
+  }, [depth, focus, setParams])
+
+  const goBack = () => {
+    setHistory((stack) => {
+      if (!stack.length) return stack
+      const prev = stack[stack.length - 1]
+      setFocus(prev.focus)
+      setFocusInput(prev.focus)
+      setDepth(prev.depth)
+      setExpandType('')
+      setParams({ focus: prev.focus, depth: String(prev.depth) })
+      return stack.slice(0, -1)
+    })
   }
 
   const toggleType = (type: string) => {
@@ -147,6 +186,11 @@ export function GraphPage() {
       document.documentElement.requestFullscreen().catch(() => undefined)
     }
   }
+
+  const stats = graph?.stats
+  const depthLabel = stats?.auto_depth || depth === 'auto'
+    ? `自动（实际 ${stats?.depth ?? '…'} 跳）`
+    : `${depth} 跳`
 
   return (
     <div className="graph-page">
@@ -180,8 +224,8 @@ export function GraphPage() {
                     type="button"
                     key={item.id}
                     onClick={() => {
+                      applyFocus(item.id)
                       setFocusInput(item.label)
-                      applyFocus(item.label)
                     }}
                   >
                     <span>{item.label}</span>
@@ -194,30 +238,31 @@ export function GraphPage() {
         </div>
 
         <div className="graph-topbar-right">
-          <div className="segmented dark">
-            {[1, 2, 3].map((value) => (
+          <div className="segmented dark" aria-label="展开跳数">
+            {(['auto', 1, 2, 3] as DepthSetting[]).map((value) => (
               <button
                 type="button"
-                key={value}
-                className={depth === value ? 'active' : ''}
+                key={String(value)}
+                className={String(depth) === String(value) ? 'active' : ''}
                 onClick={() => {
                   setDepth(value)
+                  setExpandType('')
                   setParams({ focus, depth: String(value) })
                 }}
               >
-                {value} 跳
+                {value === 'auto' ? '自动' : `${value} 跳`}
               </button>
             ))}
           </div>
-          <div className="segmented dark">
-            {(['force', 'circular'] as Layout[]).map((value) => (
+          <div className="segmented dark" aria-label="图谱布局">
+            {LAYOUTS.map((item) => (
               <button
                 type="button"
-                key={value}
-                className={layout === value ? 'active' : ''}
-                onClick={() => setLayout(value)}
+                key={item.value}
+                className={layout === item.value ? 'active' : ''}
+                onClick={() => setLayout(item.value)}
               >
-                {value === 'force' ? '力导向' : '环形'}
+                {item.label}
               </button>
             ))}
           </div>
@@ -231,10 +276,17 @@ export function GraphPage() {
         <aside className="graph-sidebar">
           <div className="graph-side-section">
             <span className="eyebrow">当前视图</span>
-            <h2>{focus}</h2>
+            <h2>{graph?.center.label || focus}</h2>
             <p>
-              {graph ? `${graph.stats?.nodes ?? graph.nodes.length} 个节点 · ${graph.stats?.edges ?? graph.edges.length} 条关系` : '加载中…'}
+              {graph
+                ? `${graph.stats?.nodes ?? graph.nodes.length} 个节点 · ${graph.stats?.edges ?? graph.edges.length} 条关系 · ${depthLabel}`
+                : '加载中…'}
             </p>
+            {history.length > 0 && (
+              <button type="button" className="dark-ghost-button" onClick={goBack}>
+                返回上一个视图
+              </button>
+            )}
           </div>
 
           <div className="graph-side-section">
@@ -259,10 +311,28 @@ export function GraphPage() {
             </div>
           </div>
 
+          {expandType && (
+            <div className="graph-side-section">
+              <span className="eyebrow">已展开折叠类型</span>
+              <p className="graph-hint">
+                {expandType}
+                <button
+                  type="button"
+                  className="text-action"
+                  onClick={() => setExpandType('')}
+                  style={{ marginLeft: 8 }}
+                >
+                  收起
+                </button>
+              </p>
+            </div>
+          )}
+
           <div className="graph-side-section">
             <span className="eyebrow">提示</span>
             <p className="graph-hint">
-              点击节点查看明细；滚轮缩放、拖拽平移；双击节点可继续展开（后续接入）。
+              点击节点以它为中心跳转；点击「+N」聚合节点展开该类；滚轮缩放、拖拽平移。
+              自动模式会在邻居较少时展开到 3 跳。
             </p>
           </div>
 
@@ -302,15 +372,18 @@ export function GraphPage() {
                   data={filtered}
                   height="100%"
                   layout={layout}
-                  dark
                   selectedId={selected?.id}
                   onSelect={setSelected}
+                  onDrill={jumpToNode}
+                  onExpand={(node) => setExpandType(node.type)}
                 />
               )}
               <div className="graph-toolbar-hint">
                 <span>{filtered.nodes.length} 节点</span>
                 <span>{filtered.edges.length} 关系</span>
-                <span>布局：{layout === 'force' ? '力导向' : '环形'}</span>
+                <span>{depthLabel}</span>
+                <span>布局：{LAYOUTS.find((item) => item.value === layout)?.label || layout}</span>
+                {stats?.folded ? <span>折叠 {stats.folded} 个</span> : null}
               </div>
             </>
           )}
@@ -341,12 +414,33 @@ export function GraphPage() {
                   </div>
                 ))}
               </dl>
-              {selected.id === graph?.center.id && (
+              {selected.agg ? (
+                <>
+                  <p className="detail-note">
+                    这是一组被折叠的{selected.typeLabel || selected.type}节点，共 {selected.count ?? selected.props?.count ?? '若干'} 个。
+                  </p>
+                  <button
+                    type="button"
+                    className="dark-ghost-button"
+                    onClick={() => setExpandType(selected.type)}
+                  >
+                    展开这一组
+                  </button>
+                </>
+              ) : selected.id !== graph?.center.id ? (
+                <button
+                  type="button"
+                  className="dark-ghost-button"
+                  onClick={() => jumpToNode(selected)}
+                >
+                  以它为中心跳转
+                </button>
+              ) : (
                 <p className="detail-note">这是当前视图的中心实体。</p>
               )}
             </>
           ) : (
-            <p className="detail-empty">点击图谱里的节点查看属性。</p>
+            <p className="detail-empty">点击图谱里的节点查看属性，并可直接以它为中心跳转。</p>
           )}
           <button type="button" className="dark-ghost-button detail-close" onClick={() => setSelected(null)}>
             <X size={14} />

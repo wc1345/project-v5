@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function loginAsBoss(page: Page) {
   await page.goto('/login')
+  await expect(page.locator('.login-story')).toHaveCount(0)
   await page.getByRole('button', { name: /进入工作台/ }).click()
   await page.waitForURL('**/chat')
   await expect(page.getByRole('heading', { name: '今天想从数据里知道什么？' })).toBeVisible()
@@ -133,5 +134,68 @@ test.describe('V5 体验层 P3', () => {
     )
     await expect(page.locator('[aria-live="polite"]')).not.toHaveCount(0)
     await expect(page.locator('.skip-link')).toHaveCount(1)
+  })
+
+  test('工作区与对话历史可双向拉伸，知识图谱为浅色主题', async ({ page }) => {
+    await loginAsBoss(page)
+    await askRevenue(page)
+
+    const rail = page.getByRole('separator', { name: '调整工作区宽度' })
+    await expect(rail).toBeVisible()
+    const railBefore = await page.locator('.workbench-shell').boundingBox()
+    expect(railBefore).toBeTruthy()
+    const railHandle = await rail.boundingBox()
+    expect(railHandle).toBeTruthy()
+    await page.mouse.move(railHandle!.x + railHandle!.width / 2, railHandle!.y + railHandle!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(railHandle!.x - 180, railHandle!.y + railHandle!.height / 2, { steps: 6 })
+    await page.mouse.up()
+    const railWider = await page.locator('.workbench-shell').boundingBox()
+    expect(railWider!.width).toBeGreaterThan(railBefore!.width + 100)
+
+    const railHandle2 = await rail.boundingBox()
+    await page.mouse.move(railHandle2!.x + railHandle2!.width / 2, railHandle2!.y + railHandle2!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(railHandle2!.x + 320, railHandle2!.y + railHandle2!.height / 2, { steps: 6 })
+    await page.mouse.up()
+    const railNarrower = await page.locator('.workbench-shell').boundingBox()
+    expect(railNarrower!.width).toBeLessThan(railWider!.width - 200)
+
+    const sidebarHandle = page.getByRole('separator', { name: '调整对话历史宽度' })
+    await expect(sidebarHandle).toBeVisible()
+    const sidebarBefore = await page.locator('.session-sidebar').boundingBox()
+    const sideBox = await sidebarHandle.boundingBox()
+    expect(sidebarBefore).toBeTruthy()
+    expect(sideBox).toBeTruthy()
+    await page.mouse.move(sideBox!.x + sideBox!.width / 2, sideBox!.y + sideBox!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(sideBox!.x + 90, sideBox!.y + sideBox!.height / 2, { steps: 5 })
+    await page.mouse.up()
+    const sidebarAfter = await page.locator('.session-sidebar').boundingBox()
+    expect(sidebarAfter!.width).toBeGreaterThan(sidebarBefore!.width + 60)
+
+    await page.goto('/graph?focus=字节跳动&depth=auto')
+    await expect(page.locator('.graph-page')).toBeVisible()
+    const graphColors = await page.locator('.graph-page').evaluate((el) => {
+      const pageStyle = getComputedStyle(el)
+      const side = el.querySelector('.graph-sidebar') as HTMLElement | null
+      return {
+        pageColor: pageStyle.color,
+        sidebarBg: side ? getComputedStyle(side).backgroundColor : '',
+      }
+    })
+    expect(graphColors.pageColor).toBe('rgb(21, 24, 29)')
+    expect(graphColors.sidebarBg).not.toBe('rgb(17, 24, 23)')
+  })
+
+  test('工作区图谱支持节点跳转入口与全屏延续当前中心', async ({ page }) => {
+    await loginAsBoss(page)
+    await askRevenue(page)
+    await page.getByRole('tab', { name: /图谱/ }).click()
+    await expect(page.locator('.graph-panel .graph-canvas canvas')).toBeVisible()
+    await expect(page.locator('.graph-panel')).toContainText(/个节点/)
+    await page.locator('.graph-panel').getByRole('button', { name: '全屏' }).click()
+    await expect(page).toHaveURL(/\/graph\?focus=/)
+    await expect(page.locator('.graph-page')).toBeVisible()
   })
 })

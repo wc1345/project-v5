@@ -52,6 +52,8 @@ export interface GraphNode {
   typeLabel?: string
   depth?: number
   props?: Record<string, string>
+  agg?: boolean
+  count?: number
 }
 
 export interface GraphEdge {
@@ -65,7 +67,16 @@ export interface GraphData {
   center: { id: string; label: string; type: string; typeLabel?: string }
   nodes: GraphNode[]
   edges: GraphEdge[]
-  stats?: { nodes: number; edges: number; depth?: number; truncated?: boolean }
+  stats?: {
+    nodes: number
+    edges: number
+    depth?: number
+    auto_depth?: boolean
+    degree_1hop?: number
+    folded?: number
+    by_depth?: Record<string, number>
+    truncated?: boolean
+  }
 }
 
 export interface ClarifyOption {

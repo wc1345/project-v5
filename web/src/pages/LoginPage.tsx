@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Check } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import type { Role } from '../api/types'
 
@@ -50,67 +50,42 @@ export function LoginPage() {
     }
   }
 
+  const activeRole = ROLES.find((item) => item.role === role) || ROLES[0]
+
   return (
     <div className="login-page">
-      <section className="login-story">
-        <div className="login-brand">
+      <main className="login-card">
+        <header className="login-brand">
           <span className="brand-mark">ZY</span>
-          <span>
-            智云科技 <small>知识工作台</small>
-          </span>
-        </div>
-
-        <div className="login-copy">
-          <span className="eyebrow">V5 · EXPERIENCE LAYER</span>
-          <h1>
-            把企业的数据，
-            <br />
-            变成可追问的判断。
-          </h1>
-          <p>
-            一个回答，不只是文字。它带指标、图表、关系图和可回溯的证据。
-          </p>
-        </div>
-
-        <div className="layer-rail">
-          {['数据层', '本体层', '检索层', '智能体层', '体验层'].map((layer, index) => (
-            <div
-              className={`layer-item ${index === 4 ? 'active' : ''}`}
-              key={layer}
-            >
-              <span>0{index + 1}</span>
-              {layer}
-              {index === 4 && <Check size={14} />}
-            </div>
-          ))}
-        </div>
-
-        <div className="login-note">
-          演示环境：当前连接本地 V5 服务，账号和密钥均为本地数据。
-        </div>
-      </section>
-
-      <section className="login-panel">
-        <form className="login-card" onSubmit={submit}>
-          <div className="login-card-head">
-            <span className="eyebrow">登录</span>
-            <h2>选择身份，进入工作台</h2>
-            <p>角色决定可见范围，权限由服务端裁定。</p>
+          <div>
+            <strong>智云科技</strong>
+            <small>知识工作台</small>
           </div>
+          <span className="brand-version">V5</span>
+        </header>
 
-          <div className="role-picker">
+        <div className="login-card-head">
+          <h1>进入工作台</h1>
+          <p>选择身份登录，数据权限由服务端裁定。</p>
+        </div>
+
+        <form onSubmit={submit}>
+          <div className="role-picker" role="group" aria-label="选择登录身份">
             {ROLES.map((item) => (
               <button
                 type="button"
                 key={item.role}
                 className={`role-option ${role === item.role ? 'selected' : ''}`}
+                aria-pressed={role === item.role}
                 onClick={() => chooseRole(item.role)}
               >
-                <span className="role-option-title">{item.label}</span>
-                <small>{item.hint}</small>
+                {item.label}
               </button>
             ))}
           </div>
+          <p className="role-hint">
+            {activeRole.label} · {activeRole.hint}
+          </p>
 
           <label className="field">
             <span>用户名</span>
@@ -140,13 +115,13 @@ export function LoginPage() {
             {busy ? '正在验证…' : '进入工作台'}
             {!busy && <ArrowRight size={16} />}
           </button>
-
-          <p className="login-foot">
-            演示账号：老板 / 研发 / 行政为 <code>boss</code> / <code>rd</code> / <code>admin</code>（密码任意非空）；
-            销售个人账号为 <code>sales_0096</code> / <code>demo</code>（仅本人名下数据）。
-          </p>
         </form>
-      </section>
+
+        <p className="login-foot">
+          演示账号：老板 / 研发 / 行政为 <code>boss</code> / <code>rd</code> / <code>admin</code>（密码任意非空）；
+          销售个人账号为 <code>sales_0096</code> / <code>demo</code>。
+        </p>
+      </main>
     </div>
   )
 }

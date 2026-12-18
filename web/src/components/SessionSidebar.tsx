@@ -5,11 +5,17 @@ interface Props {
   sessions: StoredSession[]
   activeSessionId: string
   busy: boolean
+  width: number
+  minWidth: number
+  maxWidth: number
   onSelect: (id: string) => void
   onNew: () => void
   onDelete: (id: string) => void
   onClear: () => void
   onClose: () => void
+  onResizeStart: (event: React.PointerEvent<HTMLDivElement>) => void
+  onResizeKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
+  onResizeDoubleClick: () => void
 }
 
 const timeFormat = new Intl.DateTimeFormat('zh-CN', {
@@ -24,18 +30,29 @@ export function SessionSidebar({
   sessions,
   activeSessionId,
   busy,
+  width,
+  minWidth,
+  maxWidth,
   onSelect,
   onNew,
   onDelete,
   onClear,
   onClose,
+  onResizeStart,
+  onResizeKeyDown,
+  onResizeDoubleClick,
 }: Props) {
   const ordered = [...sessions]
     .filter((session) => session.messages.length > 0)
     .sort((a, b) => b.updatedAt - a.updatedAt)
 
   return (
-    <nav className="session-sidebar" id="session-sidebar" aria-label="对话历史">
+    <nav
+      className="session-sidebar"
+      id="session-sidebar"
+      aria-label="对话历史"
+      style={{ ['--sidebar-width' as string]: `${Math.round(width)}px` }}
+    >
       <header className="session-head">
         <div>
           <span className="eyebrow">HISTORY</span>
@@ -111,6 +128,22 @@ export function SessionSidebar({
           清空历史
         </button>
       </footer>
+
+      <div
+        className="sidebar-resize-handle"
+        role="separator"
+        aria-label="调整对话历史宽度"
+        aria-orientation="vertical"
+        aria-valuemin={minWidth}
+        aria-valuemax={Math.round(maxWidth)}
+        aria-valuenow={Math.round(width)}
+        tabIndex={0}
+        onPointerDown={onResizeStart}
+        onKeyDown={onResizeKeyDown}
+        onDoubleClick={onResizeDoubleClick}
+      >
+        <span />
+      </div>
     </nav>
   )
 }

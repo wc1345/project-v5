@@ -198,7 +198,9 @@ async function handle(req, res) {
 
   if (req.method === 'GET' && path === '/api/graph/neighbors') {
     const focus = url.searchParams.get('focus') || '字节跳动'
-    const depth = Math.max(1, Math.min(3, Number(url.searchParams.get('depth') || 2)))
+    const rawDepth = url.searchParams.get('depth') || 'auto'
+    const parsed = rawDepth === 'auto' ? 2 : Number(rawDepth)
+    const depth = Number.isFinite(parsed) ? Math.max(1, Math.min(3, Math.round(parsed))) : 2
     return json(res, 200, buildGraph(focus, depth))
   }
 

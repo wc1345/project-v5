@@ -12,7 +12,9 @@
     "openui:verify": "tsx scripts/openui-verify.mts",
     "openui:prompt": "tsx scripts/gen-openui-prompt.mts",
     "e2e": "playwright test",
-    "e2e:headed": "playwright test --headed"
+    "e2e:headed": "playwright test --headed",
+    "e2e:real": "node scripts/real-e2e.mjs",
+    "e2e:real:ui": "playwright test -c playwright.real.config.ts"
   },
   "dependencies": {
     "@openuidev/react-lang": "^1.3.0",

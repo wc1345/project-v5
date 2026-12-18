@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   BarChart3,
   ExternalLink,
   Filter,
@@ -7,7 +8,8 @@ import {
   Quote,
   X,
 } from 'lucide-react'
-import type { AgentResult, Citation } from '../api/types'
+import { fetchGraph } from '../api/client'
+import type { AgentResult, Citation, GraphData, GraphNode } from '../api/types'
 import type { ChartFilter } from '../lib/chart'
 import { filterChart, filterTableSpec } from '../lib/chart'
 import { ChartView } from './ChartView'
@@ -22,7 +24,7 @@ interface Props {
   activeCitationId?: string
   onCitation: (id: string) => void
   onClose: () => void
-  onOpenGraph: () => void
+  onOpenGraph: (focus?: string) => void
   filter?: ChartFilter | null
   onFilterChange?: (filter: ChartFilter | null) => void
 }
@@ -134,6 +136,74 @@ export function Workbench({
   onFilterChange,
 }: Props) {
   const sourceRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const [graph, setGraph] = useState<GraphData | null>(result?.graph ?? null)
+  const [graphHistory, setGraphHistory] = useState<GraphData[]>([])
+  const [graphLoading, setGraphLoading] = useState(false)
+  const [graphError, setGraphError] = useState('')
+  const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null)
+  const graphReqRef = useRef(0)
+
+  useEffect(() => {
+    graphReqRef.current += 1
+    setGraph(result?.graph ?? null)
+    setGraphHistory([])
+    setGraphLoading(false)
+    setGraphError('')
+    setSelectedNode(null)
+  }, [result])
+
+  const loadWorkbenchGraph = async (
+    focus: string,
+    options: { depth?: number | 'auto'; expandType?: string; pushHistory?: boolean } = {},
+  ) => {
+    const { depth = 'auto', expandType, pushHistory = true } = options
+    const requestId = graphReqRef.current + 1
+    graphReqRef.current = requestId
+    if (pushHistory && graph) {
+      setGraphHistory((stack) => [...stack, graph])
+    }
+    setGraphLoading(true)
+    setGraphError('')
+    setSelectedNode(null)
+    try {
+      const data = await fetchGraph(focus, depth, expandType)
+      if (requestId !== graphReqRef.current) return
+      setGraph(data)
+    } catch (err) {
+      if (requestId !== graphReqRef.current) return
+      setGraphError(err instanceof Error ? err.message : '加载图谱失败')
+      if (pushHistory) {
+        setGraphHistory((stack) => stack.slice(0, -1))
+      }
+    } finally {
+      if (requestId === graphReqRef.current) setGraphLoading(false)
+    }
+  }
+
+  const drillToNode = (node: GraphNode) => {
+    if (!graph || node.id === graph.center.id) return
+    void loadWorkbenchGraph(node.id, { depth: 'auto' })
+  }
+
+  const expandAggregate = (node: GraphNode) => {
+    if (!graph) return
+    void loadWorkbenchGraph(graph.center.id, { depth: 'auto', expandType: node.type })
+  }
+
+  const goBackGraph = () => {
+    if (!graphHistory.length) return
+    const previous = graphHistory[graphHistory.length - 1]
+    graphReqRef.current += 1
+    setGraphHistory((stack) => stack.slice(0, -1))
+    setGraph(previous)
+    setGraphLoading(false)
+    setGraphError('')
+    setSelectedNode(null)
+  }
+
+  const openFullGraph = () => {
+    onOpenGraph(graph?.center.id)
+  }
 
   const visualBlocks = useMemo(
     () =>
@@ -304,26 +374,71 @@ export function Workbench({
             />
           )
         ) : tab === 'graph' ? (
-          result.graph ? (
+          result.graph || graph ? (
             <div className="graph-panel">
               <div className="graph-panel-head">
                 <div>
                   <span className="eyebrow">关系视图</span>
-                  <strong>{result.graph.center.label}</strong>
+                  <strong>{graph?.center.label || result.graph?.center.label}</strong>
                 </div>
-                <button type="button" className="primary-ghost" onClick={onOpenGraph}>
-                  <ExternalLink size={14} aria-hidden="true" />
-                  全屏
-                </button>
+                <div className="graph-panel-actions">
+                  {graphHistory.length > 0 && (
+                    <button
+                      type="button"
+                      className="primary-ghost"
+                      onClick={goBackGraph}
+                      disabled={graphLoading}
+                    >
+                      <ArrowLeft size={14} aria-hidden="true" />
+                      返回
+                    </button>
+                  )}
+                  <button type="button" className="primary-ghost" onClick={openFullGraph}>
+                    <ExternalLink size={14} aria-hidden="true" />
+                    全屏
+                  </button>
+                </div>
               </div>
-              <GraphView data={result.graph} height={430} />
+              <div className="graph-panel-body">
+                {graph && (
+                  <GraphView
+                    data={graph}
+                    height={430}
+                    selectedId={selectedNode?.id}
+                    onSelect={setSelectedNode}
+                    onDrill={drillToNode}
+                    onExpand={expandAggregate}
+                  />
+                )}
+                {graphLoading && (
+                  <div className="graph-panel-loading" role="status">
+                    <Network size={20} className="spin-slow" aria-hidden="true" />
+                    正在加载关系网…
+                  </div>
+                )}
+                {graphError && (
+                  <div className="graph-panel-loading graph-panel-error" role="alert">
+                    <span>{graphError}</span>
+                    <button
+                      type="button"
+                      className="primary-ghost"
+                      onClick={() => {
+                        if (graph) void loadWorkbenchGraph(graph.center.id, { depth: 'auto', pushHistory: false })
+                      }}
+                    >
+                      重试
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="graph-panel-foot">
                 <span>
-                  {result.graph.stats?.nodes ?? result.graph.nodes.length} 个节点 ·{' '}
-                  {result.graph.stats?.edges ?? result.graph.edges.length} 条关系
+                  {graph
+                    ? `${graph.stats?.nodes ?? graph.nodes.length} 个节点 · ${graph.stats?.edges ?? graph.edges.length} 条关系`
+                    : '暂无可展示的关系'}
                 </span>
-                <button type="button" className="text-action" onClick={onOpenGraph}>
-                  在独立图谱中继续
+                <button type="button" className="text-action" onClick={openFullGraph}>
+                  点击节点可跳转 · 在独立图谱中继续
                 </button>
               </div>
             </div>
