@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""平台层体验接口服务（web/ 前端 ↔ Yuxi 平台 / V5 图谱）。
+
+web/ 的接口契约见 v5 仓库 docs/体验层接口契约.md；本服务把 web 要的 /api/* 转给
+Yuxi 平台（/api/auth/token + /api/v1/agents/sessions + items）+ 本地 V5 图谱。
+
+启动（platform 目录下，用 E:\\项目\\.venv）：
+    E:\\项目\\.venv\\Scripts\\python.exe -m experience.server
+或：
+    .\\experience\\start.ps1
+
+接口：
+    POST /api/auth/login            转 Yuxi /api/auth/token（表单）→ {token, user}
+    GET  /api/auth/me               转 Yuxi /api/auth/me
+    POST /api/auth/logout           204（Yuxi 无服务端登出）
+    GET  /api/health                {ok, service, time, yuxi}
+    POST /api/agent/stream          建/复用 Yuxi 会话 → SSE status / result / done
+    POST /api/agent/ask             一次返回 AgentResult + requestId
+    GET  /api/graph/search?q=       V5 图实体搜索
+    GET  /api/graph/neighbors?focus=&depth=
+
+环境变量：
+    V5_YUXI_BASE        默认 http://127.0.0.1:5050
+    V5_BFF_HOST/PORT    默认 127.0.0.1:8787（web 的 vite 代理目标）
+    V5_YUXI_AGENT       默认 v5（Yuxi 里 V5 数据助手的 slug）
+    V5_ROOT             默认 E:\\项目\\v5（借 retrieval.graph_v5 读图）
+    V5_GRAPH_PATH       默认 E:\\v5_graph\\v5.kuzu
+    V5_ROLE_MAP         可选，JSON：{"用户名": "boss|sales|rd|admin"}，覆盖默认角色映射
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import blocks as B
+
+HERE = Path(__file__).resolve().parent
+PLATFORM_ROOT = HERE.parent
+V5_ROOT = Path(os.environ.get("V5_ROOT", r"E:\项目\v5"))
+os.environ.setdefault("V5_GRAPH_PATH", r"E:\v5_graph\v5.kuzu")
+
+YUXI_BASE = os.environ.get("V5_YUXI_BASE", "http://127.0.0.1:5050").rstrip("/")
+HOST = os.environ.get("V5_BFF_HOST", "127.0.0.1")
+PORT = int(os.environ.get("V5_BFF_PORT", "8787"))
+AGENT_SLUG = os.environ.get("V5_YUXI_AGENT", "v5")
+GRAPH_ROLE = os.environ.get("V5_GRAPH_ROLE", "boss")   # 图谱接口目前用 boss 视角全量
+
+ROLE_LABELS = {"boss": "老板", "sales": "销售", "rd": "研发", "admin": "行政"}
+DEFAULT_ROLE_MAP = {
+    "demo_sales": "sales",
+    "demo_hr": "admin",
+}
+
+
+def _env_role_map() -> dict[str, str]:
+    raw = os.environ.get("V5_ROLE_MAP", "").strip()
+    if not raw:
+        return {}
+    try:
+        d = json.loads(raw)
+        return {str(k): str(v) for k, v in d.items() if str(v) in ROLE_LABELS}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+ROLE_OVERRIDES = {**DEFAULT_ROLE_MAP, **_env_role_map()}
+
+# (yuxi uid, web sessionId) → yuxi session_id（进程内；重启后旧会话映射丢失）
+_SESSIONS: dict[tuple[str, str], str] = {}
+_SESS_LOCK = threading.Lock()
+
+
+class YuxiError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def _yuxi(method: str, path: str, token: str | None = None, body: dict | None = None,
+          form: dict | None = None, headers: dict | None = None, timeout: float = 60) -> dict:
+    h = {"Accept": "application/json"}
+    if token:
+        h["Authorization"] = "Bearer " + token
+    if headers:
+        h.update(headers)
+    data = None
+    if form is not None:
+        data = urllib.parse.urlencode(form).encode("utf-8")
+        h["Content-Type"] = "application/x-www-form-urlencoded"
+    elif body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        h["Content-Type"] = "application/json"
+    req = urllib.request.Request(YUXI_BASE + path, data=data, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        msg = f"HTTP {e.code}"
+        try:
+            d = json.loads(e.read())
+            det = d.get("detail") or d.get("message") or d.get("error")
+            if isinstance(det, list) and det:
+                det = det[0].get("msg") if isinstance(det[0], dict) else str(det[0])
+            if det:
+                msg = str(det)
+        except Exception:  # noqa: BLE001
+            pass
+        raise YuxiError(e.code, msg) from None
+    except Exception as e:  # noqa: BLE001
+        raise YuxiError(502, f"Yuxi 不可达：{type(e).__name__}: {e}") from None
+
+
+# ---------------- 用户 / 角色映射 ----------------
+
+def _has_hr_perm(uid: str) -> bool:
+    try:
+        import psycopg2
+        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM v5_user_permissions up JOIN v5_permission_scopes s ON s.perm = up.perm "
+                    "WHERE up.uid = %s AND s.scope = 'hr' LIMIT 1", (uid,))
+                return cur.fetchone() is not None
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _web_role(y: dict) -> str:
+    """Yuxi 用户 → web 的四角色（boss/sales/rd/admin）。只影响界面；数据权限由 MCP 侧裁定。"""
+    uname = str(y.get("username") or y.get("uid") or "")
+    uid = str(y.get("uid") or uname)
+    for k in (uname, uid):
+        if k in ROLE_OVERRIDES:
+            return ROLE_OVERRIDES[k]
+    if y.get("role") == "superadmin":
+        return "boss"
+    return "admin" if _has_hr_perm(uid) else "sales"
+
+
+def _web_user(y: dict) -> dict:
+    uname = str(y.get("username") or y.get("uid") or "")
+    role = _web_role(y)
+    return {"username": uname, "display": uname, "role": role, "roleLabel": ROLE_LABELS[role]}
+
+
+def _me(token: str) -> dict:
+    return _yuxi("GET", "/api/auth/me", token=token)
+
+
+# ---------------- 问答：Yuxi 会话 → AgentResult ----------------
+
+def _submit_question(token: str, uid: str, question: str, web_session_id: str) -> tuple[str, str | None, str | None]:
+    """提交问题，返回 (yuxi_session_id, 上一轮 turn_id, 新会话的首 turn_id)。"""
+    key = (uid, web_session_id)
+    with _SESS_LOCK:
+        sid = _SESSIONS.get(key)
+    if not sid:
+        d = _yuxi("POST", "/api/v1/agents/sessions", token=token,
+                  body={"agent_id": AGENT_SLUG, "input": question},
+                  headers={"Idempotency-Key": str(uuid.uuid4())}, timeout=120)
+        sid = d["id"]
+        with _SESS_LOCK:
+            _SESSIONS[key] = sid
+        return sid, None, ((d.get("yuxi") or {}).get("current_turn") or {}).get("id")
+
+    s = _yuxi("GET", f"/api/v1/agents/sessions/{sid}", token=token, timeout=60)
+    prev = ((s.get("yuxi") or {}).get("current_turn") or {}).get("id")
+    try:
+        _yuxi("POST", f"/api/v1/agents/sessions/{sid}/events", token=token,
+              body={"events": [{"type": "agent.session.input.message",
+                                "input": [{"role": "user", "content": [{"type": "input_text", "text": question}]}]}]},
+              headers={"Idempotency-Key": str(uuid.uuid4())}, timeout=120)
+    except YuxiError as e:
+        if e.status == 404:
+            with _SESS_LOCK:
+                _SESSIONS.pop(key, None)
+            return _submit_question(token, uid, question, web_session_id)
+        raise
+    return sid, prev, None
+
+
+def _wait_turn(token: str, sid: str, prev_turn_id: str | None, first_turn_id: str | None,
+               timeout: float = 300) -> dict:
+    """等这一轮跑完；返回 session 对象（附 _turn）。"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        s = _yuxi("GET", f"/api/v1/agents/sessions/{sid}", token=token, timeout=60)
+        ct = (s.get("yuxi") or {}).get("current_turn") or {}
+        tid, st = ct.get("id"), ct.get("status")
+        if ct.get("waitpoint"):
+            raise YuxiError(409, "需要人工确认/审批，当前体验层不支持")
+        if prev_turn_id is not None:
+            # 多轮：等出现新的 turn（id 不同）并跑完
+            if tid != prev_turn_id and st in ("completed", "failed", "error") and s.get("status") == "completed":
+                s["_turn"] = ct
+                return s
+        else:
+            if st in ("completed", "failed", "error") and s.get("status") == "completed":
+                s["_turn"] = ct
+                return s
+        time.sleep(1.2)
+    raise YuxiError(504, "等 Yuxi 回答超时")
+
+
+def _turn_items(token: str, sid: str) -> list[dict]:
+    items, after = [], None
+    while True:
+        p = f"/api/v1/agents/sessions/{sid}/items?limit=100&order=asc" + (f"&after={after}" if after else "")
+        d = _yuxi("GET", p, token=token, timeout=60)
+        items.extend(d.get("data") or [])
+        if not d.get("has_more"):
+            return items
+        after = d.get("last_id")
+
+
+def _flat(o) -> str:
+    if o is None:
+        return ""
+    if isinstance(o, str):
+        return o
+    if isinstance(o, list):
+        return "\n".join(_flat(x) for x in o)
+    if isinstance(o, dict):
+        return str(o.get("text", "")) if "text" in o else json.dumps(o, ensure_ascii=False)
+    return str(o)
+
+
+def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
+                       on_status=None, timeout: float = 300) -> tuple[dict, str]:
+    """一整轮：提交 → 等完成 → 取 items → citations/blocks → AgentResult。"""
+    request_id = "req-" + uuid.uuid4().hex[:12]
+    if on_status:
+        on_status("正在理解问题", "understand")
+    sid, prev_turn, first_turn = _submit_question(token, uid, question, web_session_id)
+    if on_status:
+        on_status("正在查询 V5 数据", "v5")
+    s = _wait_turn(token, sid, prev_turn, first_turn, timeout=timeout)
+    ct = s.get("_turn") or (s.get("yuxi") or {}).get("current_turn") or {}
+    turn_id = ct.get("id")
+    if on_status:
+        on_status("正在整理答案", "compose")
+    items = _turn_items(token, sid)
+    turn_items = [x for x in items if (not turn_id or x.get("turn_id") == turn_id)]
+
+    msgs = [x for x in turn_items if x.get("type") == "message" and x.get("role") == "assistant"]
+    finals = [x for x in msgs if str(x.get("phase") or "") != "commentary"]
+    pick = (finals or msgs)[-1] if (finals or msgs) else None
+    answer = _flat((pick or {}).get("content")) if pick else ""
+
+    citations, last_sql = B.collect_from_tools(turn_items)
+    answer_blocks = B.answer_to_blocks(answer)
+    answer_blocks = B.add_sql_table(answer_blocks, last_sql)
+
+    calls = [x for x in turn_items if x.get("type") == "function_call"]
+    trace = [{"step": i + 1, "tool": c.get("name"), "ok": True} for i, c in enumerate(calls)][:20]
+
+    result = {
+        "id": "yuxi-" + str(turn_id or uuid.uuid4().hex[:8]),
+        "status": "analysis",
+        "blocks": answer_blocks,
+        "citations": citations,
+        "debug": {"trace": trace, "mode": "yuxi-v5", "requestId": request_id},
+    }
+    return result, request_id
+
+
+# ---------------- 图谱（借 v5 仓库的 retrieval/graph_v5，读同一份 v5 库 + Kuzu） ----------------
+
+_GRAPH_MOD = None
+
+
+def _graph():
+    global _GRAPH_MOD
+    if _GRAPH_MOD is None:
+        if str(V5_ROOT) not in sys.path:
+            sys.path.insert(0, str(V5_ROOT))
+        os.chdir(V5_ROOT)
+        from retrieval import graph_v5 as g   # noqa: PLC0415
+        _GRAPH_MOD = g
+    return _GRAPH_MOD
+
+
+# ---------------- HTTP ----------------
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _json(self, code: int, obj) -> None:
+        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _err(self, code: int, status: int, message: str, err_code: str = "ERROR") -> None:
+        self._json(code, {"error": {"code": err_code, "message": message}})
+
+    def _token(self) -> str:
+        auth = self.headers.get("Authorization") or ""
+        return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+
+    def _read_json(self) -> dict:
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n) if n else b"{}"
+        return json.loads(raw.decode("utf-8") or "{}")
+
+    def _sse(self, event: str, payload: dict) -> bool:
+        try:
+            self.wfile.write(
+                f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+            )
+            self.wfile.flush()
+            return True
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return False
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        q = urllib.parse.parse_qs(parsed.query)
+        try:
+            if path == "/api/health":
+                y = "down"
+                try:
+                    y = _yuxi("GET", "/api/system/ready", timeout=5).get("status", "ok")
+                except Exception:  # noqa: BLE001
+                    pass
+                self._json(200, {"ok": y == "ready", "service": "v5-experience", "yuxi": y,
+                                 "time": datetime.now(timezone.utc).isoformat()})
+                return
+            if path == "/api/auth/me":
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                self._json(200, _web_user(y))
+                return
+            if path == "/api/graph/search":
+                text = (q.get("q") or [""])[0]
+                try:
+                    out = _graph().search_entities(text, role=GRAPH_ROLE, limit=16)
+                except Exception as e:  # noqa: BLE001
+                    self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
+                    return
+                self._json(200, out)
+                return
+            if path == "/api/graph/neighbors":
+                focus = (q.get("focus") or ["字节跳动"])[0]
+                try:
+                    depth = max(1, min(3, int((q.get("depth") or ["2"])[0])))
+                except ValueError:
+                    depth = 2
+                try:
+                    out = _graph().subgraph(focus, role=GRAPH_ROLE, depth=depth)
+                except Exception as e:  # noqa: BLE001
+                    self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
+                    return
+                if out.get("error"):
+                    self._json(404, {"detail": out["error"]})
+                    return
+                self._json(200, out)
+                return
+            self._err(404, 404, "not found", "NOT_FOUND")
+        except Exception as e:  # noqa: BLE001
+            self._err(500, 500, f"{type(e).__name__}: {e}")
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        try:
+            if path == "/api/auth/login":
+                body = self._read_json()
+                try:
+                    d = _yuxi("POST", "/api/auth/token", form={
+                        "username": str(body.get("username") or ""),
+                        "password": str(body.get("password") or ""),
+                    }, timeout=30)
+                except YuxiError as e:
+                    self._err(401, 401, "账号或密码不对" if e.status in (400, 401) else e.message,
+                              "INVALID_CREDENTIALS")
+                    return
+                self._json(200, {"token": d.get("access_token", ""), "user": _web_user(d)})
+                return
+            if path == "/api/auth/logout":
+                self.send_response(204)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if path == "/api/agent/stream":
+                self._stream()
+                return
+            if path == "/api/agent/ask":
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                    body = self._read_json()
+                    q = str(body.get("question") or "").strip()
+                    if not q:
+                        self._err(400, 400, "问题不能为空", "EMPTY_QUESTION")
+                        return
+                    res, rid = _run_yuxi_question(tok, str(y.get("uid") or y.get("username")),
+                                                  q, str(body.get("sessionId") or "ui"))
+                except YuxiError as e:
+                    self._err(e.status, e.status, e.message)
+                    return
+                self._json(200, {**res, "requestId": rid})
+                return
+            self._err(404, 404, "not found", "NOT_FOUND")
+        except Exception as e:  # noqa: BLE001
+            try:
+                self._err(500, 500, f"{type(e).__name__}: {e}")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _stream(self) -> None:
+        tok = self._token()
+        if not tok:
+            self._err(401, 401, "未登录", "UNAUTHORIZED")
+            return
+        try:
+            y = _me(tok)
+            body = self._read_json()
+            question = str(body.get("question") or "").strip()
+            web_session = str(body.get("sessionId") or "ui")
+        except YuxiError as e:
+            self._err(401 if e.status == 401 else 502, e.status, e.message)
+            return
+        request_id = "req-" + uuid.uuid4().hex[:12]
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache, no-transform")
+        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        self.close_connection = True
+        if not question:
+            self._sse("error", {"type": "error", "message": "问题不能为空", "code": "EMPTY_QUESTION"})
+            self._sse("done", {"type": "done", "requestId": request_id})
+            return
+
+        def on_status(label: str, detail: str | None = None) -> None:
+            self._sse("status", {"type": "status", "label": label, "detail": detail or ""})
+
+        try:
+            result, rid = _run_yuxi_question(tok, str(y.get("uid") or y.get("username")),
+                                             question, web_session, on_status=on_status)
+            # 不带 ui 字段 → 前端用本地 composer 从 blocks 生成 OpenUI
+            self._sse("result", {"type": "result", "result": result})
+            self._sse("done", {"type": "done", "requestId": rid})
+        except YuxiError as e:
+            self._sse("error", {"type": "error", "message": e.message, "code": str(e.status)})
+            self._sse("done", {"type": "done", "requestId": request_id})
+        except Exception as e:  # noqa: BLE001
+            self._sse("error", {"type": "error", "message": f"{type(e).__name__}: {e}", "code": "INTERNAL"})
+            self._sse("done", {"type": "done", "requestId": request_id})
+
+
+def main() -> int:
+    srv = ThreadingHTTPServer((HOST, PORT), Handler)
+    print(f"[experience] http://{HOST}:{PORT}  →  Yuxi {YUXI_BASE}  (agent={AGENT_SLUG})", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
