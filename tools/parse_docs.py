@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """阶段 4b：docx 9 份 + N0 之外的 md 3 篇 + xlsx 7 份 + log 4 份 + jsonl 6 份（去重）。
 
 - docx / md：按标题切块，表格转文本
@@ -165,6 +165,7 @@ def xlsx_chunks(rel: str):
 
 # ---------- log ----------
 KV_RE = re.compile(r'(\w+)=("[^"]*"|\S+)')
+LEVEL_RE = re.compile(r"\b(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\b")
 
 
 def log_chunks(rel: str):
@@ -172,7 +173,8 @@ def log_chunks(rel: str):
     lines = [l.rstrip("\n") for l in p.read_text(encoding="utf-8", errors="ignore").splitlines() if l.strip()]
     doc_id = rel.rsplit(".", 1)[0].replace("N0_叙事层/", "")
     out = []
-    statuses, reasons, dates = Counter(), Counter(), Counter()
+    statuses, reasons, dates, levels = Counter(), Counter(), Counter(), Counter()
+    level_lines = []            # (等级, 行号, 原文)
     for i, ln in enumerate(lines, 1):
         kv = dict(KV_RE.findall(ln))
         st = kv.get("status")
@@ -183,6 +185,10 @@ def log_chunks(rel: str):
         m = re.match(r"(\d{4}-\d{2}-\d{2})", ln)
         if m:
             dates[m.group(1)] += 1
+        lm = LEVEL_RE.search(ln)
+        if lm:
+            levels[lm.group(1)] += 1
+            level_lines.append((lm.group(1), i, ln))
         out.append({"chunk_id": f"{doc_id}#L{i}", "doc_id": doc_id, "chunk_type": "log_line",
                     "heading": f"{p.name} 第 {i} 行", "text": ln, "source_file": rel,
                     "line_start": i, "line_end": i, "entities": [], "doc_date": "",
@@ -195,6 +201,15 @@ def log_chunks(rel: str):
         summ += "；reason 分布 " + "、".join(f"{k}×{v}" for k, v in reasons.most_common())
     if dates:
         summ += f"；日期 {sorted(dates)[0]} ~ {sorted(dates)[-1]}"
+    if levels:
+        summ += "；等级分布 " + "、".join(f"{k}×{v}" for k, v in levels.most_common())
+        # 少数等级行（如日志末尾那条 INFO 汇总行）：等级行数 ≤5 且 ≤全篇 20%，原文摘进摘要，
+        # 让摘要块自己带着聚合数字，不再只靠一条不起眼的 log_line（Q103 的 L41 就这么丢的）
+        major = levels.most_common(1)[0][0]
+        rare = [(lv, i, ln) for lv, i, ln in level_lines
+                if lv != major and levels[lv] <= 5 and levels[lv] <= len(lines) * 0.2]
+        if rare:
+            summ += "；少数等级行摘录 " + "；".join(f"第 {i} 行 {ln}" for _, i, ln in rare)
     out.insert(0, {"chunk_id": f"{doc_id}#summary", "doc_id": doc_id, "chunk_type": "log_summary",
                    "heading": p.name, "text": summ, "source_file": rel, "line_start": 1,
                    "line_end": len(lines), "entities": [], "doc_date": "", "doc_type": "log"})
