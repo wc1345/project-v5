@@ -11,6 +11,7 @@
 
 - 2026-12-17：`ec8a87b` 删 knowledge / web 搜索 / schedules 三个模块；`b70979e` MCP 委托身份 `DelegationAuth`（出站按当前 uid 签 `X-V5-User/Timestamp/Signature`）；`5e454da` 每轮工具调用上限 `max_tool_calls`；`ea7a87b` 去掉文件/沙箱工具中间件。
 - 2026-12-18：`experience/` 体验层接口服务 —— `v5` 仓库 `web/` 前端契约（`/api/auth/*`、`/api/agent/stream`、`/api/graph/*`）→ Yuxi 平台 + V5 图谱。启动、接口、环境变量见 [`experience/README.md`](experience/README.md)。默认 `127.0.0.1:8787`（Vite 的 `/api` 代理目标）。
+- 2026-12-18：agent 运行上下文注入当前登录用户归属（`user_display_name` / `user_department_name`），`chatbot/prompt.py` 的 system prompt 末尾带「当前登录用户」段（姓名 / uid / 所属部门），用户说「我」时 agent 知道指谁。演示账号对应：demo_sales=朱洋/销售部、demo_hr=钟亮/人事行政部、342561=孟霖/总经办（Yuxi `users`/`departments` 库内数据）。
 
 ---
 ![Yuxi：可私有部署的多租户知识智能体平台](https://oss-img.xerrors.cn/posts/2026/08/20260818-151118-mac-1787037059154-8c08f48c.png)
