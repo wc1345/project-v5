@@ -182,8 +182,22 @@ def _web_user(y: dict) -> dict:
     return {"username": uname, "display": uname, "role": role, "roleLabel": ROLE_LABELS[role]}
 
 
+def _yuxi_get(token: str, path: str, attempts: int = 3, timeout: float = 60) -> dict:
+    """GET 请求带短重试：Yuxi/网络短暂抖动（502/503/504/断连）不一次就判死。"""
+    last: YuxiError | None = None
+    for i in range(max(1, attempts)):
+        try:
+            return _yuxi("GET", path, token=token, timeout=timeout)
+        except YuxiError as e:
+            last = e
+            if e.status < 500 or i == attempts - 1:
+                raise
+            time.sleep(0.6 * (i + 1))
+    raise last or YuxiError(502, "Yuxi 不可达")
+
+
 def _me(token: str) -> dict:
-    return _yuxi("GET", "/api/auth/me", token=token)
+    return _yuxi_get(token, "/api/auth/me", attempts=3, timeout=30)
 
 
 def _user_scopes(uid: str) -> list[str]:
@@ -277,26 +291,76 @@ def _submit_question(token: str, uid: str, question: str, web_session_id: str) -
 
 
 def _wait_turn(token: str, sid: str, prev_turn_id: str | None, first_turn_id: str | None,
-               timeout: float = 300) -> dict:
-    """等这一轮跑完；返回 session 对象（附 _turn）。"""
+               timeout: float = 300, on_tick=None) -> dict:
+    """等这一轮跑完；返回 session 对象（附 _turn）。
+
+    轮询遇到短暂连接失败（Yuxi/网络抖动）继续等，连续失败多次才报错；
+    每 ~10 秒调一次 on_tick（给 SSE 发心跳，防代理/浏览器空闲断开）。
+    """
     deadline = time.time() + timeout
+    next_tick = time.time() + 10
+    poll_errors = 0
     while time.time() < deadline:
-        s = _yuxi("GET", f"/api/v1/agents/sessions/{sid}", token=token, timeout=60)
+        try:
+            s = _yuxi_get(token, f"/api/v1/agents/sessions/{sid}", attempts=2, timeout=30)
+            poll_errors = 0
+        except YuxiError as e:
+            if e.status < 500:
+                raise
+            poll_errors += 1
+            if poll_errors >= 10:
+                raise YuxiError(502, f"和 Yuxi 平台断了联系（{e.message}），请稍后重试") from None
+            time.sleep(1.2)
+            continue
+        if on_tick and time.time() >= next_tick:
+            try:
+                on_tick()
+            except Exception:  # noqa: BLE001
+                pass
+            next_tick = time.time() + 10
         ct = (s.get("yuxi") or {}).get("current_turn") or {}
         tid, st = ct.get("id"), ct.get("status")
         if ct.get("waitpoint"):
             raise YuxiError(409, "需要人工确认/审批，当前体验层不支持")
+        terminal = st in ("completed", "failed", "cancelled", "error")
         if prev_turn_id is not None:
-            # 多轮：等出现新的 turn（id 不同）并跑完
-            if tid != prev_turn_id and st in ("completed", "failed", "error") and s.get("status") == "completed":
-                s["_turn"] = ct
-                return s
+            # 多轮：等出现新的 turn（id 不同）并跑到终态
+            done = tid != prev_turn_id and terminal
         else:
-            if st in ("completed", "failed", "error") and s.get("status") == "completed":
-                s["_turn"] = ct
-                return s
+            done = terminal and bool(tid)
+        if done:
+            s["_turn"] = ct
+            return s
         time.sleep(1.2)
-    raise YuxiError(504, "等 Yuxi 回答超时")
+    raise YuxiError(504, "等 Yuxi 回答超时（可能还在重试网络），请稍后再看或重试")
+
+
+def _turn_error_detail(token: str, sid: str, turn_id: str) -> str:
+    """读这一轮的失败原因（Yuxi turn detail 的 error 字段），读不到就空串。"""
+    try:
+        d = _yuxi_get(token, f"/api/v1/agents/sessions/{sid}/turns/{turn_id}", attempts=2, timeout=20)
+        err = d.get("error")
+        if isinstance(err, dict):
+            return str(err.get("message") or err.get("detail") or err.get("code") or err)[:200]
+        return str(err or "")[:200]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _friendly_turn_error(status: str, detail: str) -> str:
+    low = (detail or "").lower()
+    net = any(k in low for k in (
+        "timeout", "timed out", "connection", "network", "connect", "502", "503", "504",
+        "apiconnection", "apitimeout", "service unavailable", "remote protocol", "network is unreachable",
+    ))
+    if status == "cancelled":
+        return "这一轮被取消了，还没答完；需要的话重新问一次"
+    if net:
+        return "模型服务刚才网络中断/超时了，这次没答完，请稍后重试"
+    msg = "这次处理失败了，请稍后重试"
+    if detail:
+        msg += f"（{detail[:100]}）"
+    return msg
 
 
 def _turn_items(token: str, sid: str) -> list[dict]:
@@ -323,7 +387,7 @@ def _flat(o) -> str:
 
 
 def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
-                       on_status=None, timeout: float = 300) -> tuple[dict, str]:
+                       on_status=None, timeout: float = 300, on_tick=None) -> tuple[dict, str]:
     """一整轮：提交 → 等完成 → 取 items → citations/blocks → AgentResult。"""
     request_id = "req-" + uuid.uuid4().hex[:12]
     if on_status:
@@ -331,9 +395,12 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
     sid, prev_turn, first_turn = _submit_question(token, uid, question, web_session_id)
     if on_status:
         on_status("正在查询 V5 数据", "v5")
-    s = _wait_turn(token, sid, prev_turn, first_turn, timeout=timeout)
+    s = _wait_turn(token, sid, prev_turn, first_turn, timeout=timeout, on_tick=on_tick)
     ct = s.get("_turn") or (s.get("yuxi") or {}).get("current_turn") or {}
     turn_id = ct.get("id")
+    if ct.get("status") and ct.get("status") != "completed":
+        detail = _turn_error_detail(token, sid, str(turn_id or ""))
+        raise YuxiError(502, _friendly_turn_error(str(ct.get("status")), detail))
     if on_status:
         on_status("正在整理答案", "compose")
     items = _turn_items(token, sid)
@@ -343,6 +410,8 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
     finals = [x for x in msgs if str(x.get("phase") or "") != "commentary"]
     pick = (finals or msgs)[-1] if (finals or msgs) else None
     answer = _flat((pick or {}).get("content")) if pick else ""
+    if not answer.strip():
+        raise YuxiError(502, "这次没有拿到模型回答（可能网络中断或执行失败），请稍后重试")
 
     citations, sql_results = B.collect_from_tools(turn_items)
     answer_blocks = B.answer_to_blocks(answer)
@@ -639,6 +708,13 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001
                 pass
 
+    def _sse_comment(self, text: str = ": keepalive\n\n") -> None:
+        try:
+            self.wfile.write(text.encode("utf-8"))
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
     def _stream(self) -> None:
         tok = self._token()
         if not tok:
@@ -668,9 +744,13 @@ class Handler(BaseHTTPRequestHandler):
         def on_status(label: str, detail: str | None = None) -> None:
             self._sse("status", {"type": "status", "label": label, "detail": detail or ""})
 
+        def on_tick() -> None:
+            self._sse_comment(": keepalive\n\n")
+
         try:
             result, rid = _run_yuxi_question(tok, str(y.get("uid") or y.get("username")),
-                                             question, web_session, on_status=on_status)
+                                             question, web_session, on_status=on_status,
+                                             on_tick=on_tick)
             # 不带 ui 字段 → 前端用本地 composer 从 blocks 生成 OpenUI
             self._sse("result", {"type": "result", "result": result})
             self._sse("done", {"type": "done", "requestId": rid})

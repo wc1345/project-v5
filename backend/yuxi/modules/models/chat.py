@@ -50,6 +50,11 @@ def load_chat_model(
 
     signing_uid = _resolve_user_uid(info, uid)
 
+    # 显式请求超时：模型 API 卡住/网络半断时，让 SDK 抛超时并交给 NetworkRetryMiddleware 退避重试，
+    # 而不是默认一直挂到几分钟/十分钟。
+    if info.provider_type != "gemini" and "timeout" not in kwargs:
+        kwargs["timeout"] = float(os.environ.get("YUXI_MODEL_TIMEOUT_SECONDS", "120"))
+
     kwargs["metadata"] = {
         **(kwargs.pop("metadata", None) or {}),
         "yuxi_provider_id": info.provider_id,
