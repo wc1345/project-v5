@@ -138,11 +138,11 @@ def _sql_table_name(sql: str) -> str:
         return ""
 
 
-def collect_from_tools(items: list[dict]) -> tuple[list[dict], tuple[list[str], list[list]] | None]:
-    """从一轮的 items（function_call / function_call_output）里整理 citations 和最后一条 SQL 表格。
+def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
+    """从一轮的 items（function_call / function_call_output）里整理 citations 和 SQL 结果。
 
-    返回 (citations, last_sql_table)，last_sql_table = (columns, rows) 或 None。
-    只认成功返回：错误/空结果不算来源。
+    返回 (citations, sql_results)；sql_results 是该轮每条成功的 v5_sql 结果
+    （{"columns", "rows", "sql", "table"}）。只认成功返回：错误/空结果不算来源。
     """
     calls: dict[str, tuple[str, dict]] = {}
     for it in items:
@@ -157,7 +157,7 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], tuple[list[str], 
 
     citations: list[dict] = []
     seen: set[str] = set()
-    last_sql = None
+    sql_results: list[dict] = []
     n_sql = n_graph = 0
 
     def add(c: dict) -> None:
@@ -194,8 +194,9 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], tuple[list[str], 
                 continue
             n_sql += 1
             table = _sql_table_name(str(args.get("sql") or ""))
+            cid = f"sql-{n_sql}"
             add({
-                "id": f"sql-{n_sql}",
+                "id": cid,
                 "title": (f"{table} 查询结果" if table else "SQL 查询结果"),
                 "source": "PostgreSQL v5",
                 "section": "表格",
@@ -204,7 +205,8 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], tuple[list[str], 
                            + (f"；首行：{_one_line(' | '.join(str(v) for v in rows[0]), 100)}" if rows else ""),
                 "kind": "table",
             })
-            last_sql = (cols, rows)
+            sql_results.append({"columns": cols, "rows": rows, "sql": str(args.get("sql") or ""),
+                                "table": table, "citation_id": cid})
         elif name == "kuzu_query" and isinstance(out, dict) and "columns" in out:
             n_graph += 1
             cypher = _one_line(str(args.get("cypher") or ""), 100)
@@ -217,22 +219,134 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], tuple[list[str], 
                 "snippet": cypher,
                 "kind": "graph",
             })
-    return citations, last_sql
+    return citations, sql_results
 
 
-def add_sql_table(blocks: list[dict], last_sql) -> list[dict]:
-    """回答里没有表格、但最后一条 SQL 是多行多列结果时，补一个 table 块。"""
-    if not last_sql:
-        return blocks
-    if any(b.get("type") == "table" for b in blocks):
-        return blocks
-    cols, rows = last_sql
-    if len(cols) < 2 or len(rows) < 2 or len(rows) > 30:
-        return blocks
-    cells = []
-    for r in rows:
-        cells.append(["" if v is None else str(v) for v in list(r)[:len(cols)]])
-    tbl = {"type": "table", "spec": {"columns": [str(c) for c in cols], "rows": cells}}
-    # 有「如下：」这类引导句就插在第一段之后，否则放最后
-    pos = 1 if blocks and str(blocks[0].get("text", "")).rstrip().endswith(("：", ":")) else len(blocks)
-    return blocks[:pos] + [tbl] + blocks[pos:]
+# ---------------- SQL 结果 → 右侧「数据」工作区的可视化块（chart / table） ----------------
+
+_TOTAL_WORDS = {"合计", "总计", "小计", "全部", "total", "sum"}
+_DATE_RE = re.compile(r"^\d{4}[-/年]\d{1,2}(?:[-/月]\d{1,2})?")
+_AUX_COL_RE = re.compile(r"^(n|cnt|count|num|rows|months?|min_.*|max_.*|.*_cnt|.*_count|.*_id|id)$", re.I)
+_VALUE_COL_RE = re.compile(r"(rev|amount|wan|total|value|sum|gp|profit|score|pct|rate|ratio|fee)", re.I)
+
+
+def _num(v):
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).strip().replace(",", "").replace("，", "")
+    if s.endswith("%"):
+        s = s[:-1]
+    try:
+        return float(s)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _pick_sql_result(sql_results: list[dict]) -> dict | None:
+    """一轮里可能查了好几条 SQL（常常最后一条只是核对日期范围、1 行）。
+    在所有成功结果里挑最适合出可视化的那条：先看行数×列数，多行多列的优先，
+    非「辅助核对」的小结果（1 行）不要。"""
+    best, best_score = None, 0
+    for r in sql_results or []:
+        cols = list(r.get("columns") or [])
+        rows = list(r.get("rows") or [])
+        n, m = len(rows), len(cols)
+        if n < 2 or m < 2 or n > 200:
+            continue
+        score = n * m
+        if score > best_score:
+            best, best_score = r, score
+    return best
+
+
+def _chart_from_sql(cols: list, rows: list[list]) -> dict | None:
+    """SQL 结果 → ChartSpec（取第一个分类列 + 第一个数值列；时间列走折线，其余柱状）。"""
+    if len(rows) < 2 or len(cols) < 2:
+        return None
+    total_rows = [r for r in rows if str(list(r)[0]).strip().lower() in _TOTAL_WORDS]
+    data_rows = [r for r in rows if not (str(list(r)[0]).strip().lower() in _TOTAL_WORDS)] or rows
+    if total_rows and len(data_rows) >= 2:
+        rows = data_rows
+    m = len(cols)
+    # 每列的数值比例
+    num_frac = []
+    for j in range(m):
+        vals = [_num(r[j]) if j < len(r) else None for r in rows]
+        num_frac.append(sum(1 for v in vals if v is not None) / max(1, len(rows)))
+    # 分类列：优先第一列（非数值列）；否则找第一个非数值列
+    cat_idx = None
+    if num_frac[0] < 0.8:
+        cat_idx = 0
+    else:
+        for j in range(m):
+            if num_frac[j] < 0.8:
+                cat_idx = j
+                break
+    if cat_idx is None:
+        return None
+    # 数值列：跳过 n/count/min_m/max_m/months 这类辅助列；优先名字像金额/比率/得分的，
+    # 多个候选时取量级最大的那个（比如 revenue 比 pct 大）；都不像就用第一个数值列
+    cand = [j for j in range(m) if j != cat_idx and num_frac[j] >= 0.8]
+    if not cand:
+        return None
+    useful = [j for j in cand if not _AUX_COL_RE.match(str(cols[j]))] or cand
+    pref = [j for j in useful if _VALUE_COL_RE.search(str(cols[j]))]
+    pool = pref or useful
+
+    def _mag(j):
+        vals = [_num(r[j]) for r in rows if j < len(r)]
+        vals = [abs(v) for v in vals if v is not None]
+        return max(vals) if vals else 0.0
+
+    val_idx = max(pool, key=_mag)
+    cats = [str(r[cat_idx]) if cat_idx < len(r) else "" for r in rows]
+    data = [_num(r[val_idx]) if val_idx < len(r) else None for r in rows]
+    if any(v is None for v in data):
+        return None
+    is_time = all(_DATE_RE.match(c) for c in cats if c)
+    return {
+        "type": "line" if is_time else "bar",
+        "title": f"{cols[cat_idx]} · {cols[val_idx]}",
+        "categories": cats,
+        "series": [{"name": str(cols[val_idx]), "data": data}],
+    }
+
+
+def build_visual_blocks(sql_results: list[dict], answer_blocks: list[dict]) -> list[dict]:
+    """产出要交给右侧「数据」工作区的可视化块：
+
+    - 从本轮所有成功 SQL 结果里挑最合适的一条 → 能出图就 chart + table，否则只 table；
+    - 没有 SQL 可视化时，保留回答文本里本来就有的 table 块（Markdown 表格转来的）。
+    """
+    picked = _pick_sql_result(sql_results)
+    if picked:
+        cols = [str(c) for c in (picked.get("columns") or [])]
+        rows = [[("" if v is None else str(v)) for v in list(r)[:len(cols)]] for r in (picked.get("rows") or [])]
+        refs = [picked["citation_id"]] if picked.get("citation_id") else []
+        out: list[dict] = []
+        chart = _chart_from_sql(cols, picked.get("rows") or [])
+        if chart:
+            if refs:
+                chart["refs"] = refs
+            out.append({"type": "chart", "spec": chart})
+        spec = {"columns": cols, "rows": rows}
+        if refs:
+            spec["refs"] = refs
+        out.append({"type": "table", "spec": spec})
+        return out
+    # 无 SQL 可视化：把 answer 里已有的表格（Markdown）当数据块
+    return [b for b in answer_blocks if b.get("type") in ("chart", "table")]
+
+
+def classify_status(answer: str, citations: list[dict]) -> str:
+    """回答 → 前端 5 态之一（verified / analysis / denied / not_found / clarify）。"""
+    t = (answer or "").strip()
+    if any(k in t for k in ("没有权限", "无权", "权限不足", "没有数据权限")):
+        return "denied"
+    if any(k in t for k in ("V5 数据里没有", "数据里没有", "查不到", "没有找到", "没有这项数据")):
+        return "not_found"
+    if t.endswith(("？", "?")) or any(k in t for k in ("需要确认一下", "想确认一下", "是指哪")):
+        return "clarify"
+    return "verified" if citations else "analysis"

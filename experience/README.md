@@ -34,12 +34,20 @@ E:\项目\.venv\Scripts\python.exe -m experience.server     # 前台
 | GET | `/api/graph/neighbors?focus=&depth=` | 子图（`retrieval.graph_v5.subgraph`） |
 
 `AgentResult` 里：
-- `blocks`：Yuxi 的回答（纯文本/Markdown）→ 去 Markdown 记号、按空行拆段、表格转 `table` 块；
-  回答里没表格但最后一条 SQL 是多行结果时补一个 `table` 块（`blocks.py`）。
-- `visualsInWorkbench: true`：告诉前端 `chart`/`table` 块只在右侧「数据」工作区展示，
-  答案区只渲染文字块（避免答案区和工作区两边各显示一遍表）。
-- `citations`：从这轮工具返回里整理：`v5_search` 的 top3 命中（chunk）、`v5_sql` 每次成功查询
-  （表名、行数、列）、`kuzu_query`（图谱）。不编造，全部来自工具结果。
+- `blocks`：Yuxi 的回答（纯文本/Markdown）→ 去 Markdown 记号、按空行拆段；
+  右侧「数据」区用的 `chart` / `table` 块从**本轮所有成功的 `v5_sql` 结果**里挑最合适的一条
+  （多行多列优先；不会被最后一条 1 行的核对 SQL 挡住）：分类列 + 数值列 → `chart`（时间列走
+  line，其余 bar），同时给 `table` 明细；辅助列（`n`/`count`/`min_*`/`max_*`/`months`）不选作
+  数值列，数值列优先名字像金额/比率的。表/图的 `refs` 指回对应的 `sql-N` 来源。
+- `visualsInWorkbench: true`：`chart`/`table` 只在右侧「数据」工作区展示，答案区只渲染文字块。
+- `citations`：本轮工具结果整理：`v5_search` 的 top3 命中（chunk）、`v5_sql` 每次成功查询
+  （表名、行数、列）、`kuzu_query`（图谱）。不编造。没有数据表/图时，前两个来源挂在第一段
+  的 `refs` 上（正文下的 [1][2] 引用 chip）。
+- `graph`：本轮碰过实体/图（`v5_entity_lookup` / `kuzu_*`）时，用
+  `retrieval.graph_v5.subgraph()` 生成工作区「图谱」用的 `GraphData`（落点：lookup 的第一个
+  实体 → cypher 的 `_key` → 回答里提到的实体名；depth=2）。普通统计题不带。
+- `status`：5 态分类——权限类回答 → `denied`，查不到/没有 → `not_found`，反问 → `clarify`，
+  有来源 → `verified`，其余 `analysis`。
 - `debug.trace`：这轮调过的工具。
 
 ## 环境变量
@@ -53,6 +61,7 @@ E:\项目\.venv\Scripts\python.exe -m experience.server     # 前台
 | `V5_GRAPH_PATH` | `E:\v5_graph\v5.kuzu` | Kuzu 图文件 |
 | `V5_GRAPH_ROLE` | `boss` | 图接口用的角色（目前全量） |
 | `V5_ROLE_MAP` | `{}` | JSON，按用户名覆盖角色映射：`{"demo_rd":"rd"}` |
+| `V5_BFF_STATE` | `experience/state/sessions.json` | 会话映射（uid + web sessionId → Yuxi 会话 id）持久化文件 |
 
 ## 角色映射（只影响界面，数据权限仍由 MCP 侧裁定）
 
@@ -65,5 +74,13 @@ E:\项目\.venv\Scripts\python.exe -m experience.server     # 前台
 
 ## 会话
 
-Yuxi 会话按 `(yuxi uid, web 的 sessionId)` 在进程内缓存映射；同一个 web 会话的多轮追问
-走同一个 Yuxi 会话。服务重启后旧映射丢失，同一个 web sessionId 会新建 Yuxi 会话。
+Yuxi 会话按 `(yuxi uid, web 的 sessionId)` 映射，存在 `experience/state/sessions.json`
+（gitignored，`V5_BFF_STATE` 可改）。同一个 web 会话的多轮追问走同一个 Yuxi 会话；
+服务重启后映射还在（重启后同一 sessionId 继续追问实测能接上上下文）。Yuxi 侧会话 404
+时会自动丢掉旧映射重新建。
+
+## 图接口
+
+`/api/graph/search`、`/api/graph/neighbors` 现在要求 `Authorization: Bearer <token>`（登录
+token，会先调 Yuxi `/api/auth/me` 验证），不带 token 返回 401。角色过滤暂仍按
+`V5_GRAPH_ROLE`（默认 boss 全量），还没按 `v5_user_permissions` 逐步收窄。

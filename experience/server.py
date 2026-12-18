@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -76,9 +77,31 @@ def _env_role_map() -> dict[str, str]:
 
 ROLE_OVERRIDES = {**DEFAULT_ROLE_MAP, **_env_role_map()}
 
-# (yuxi uid, web sessionId) → yuxi session_id（进程内；重启后旧会话映射丢失）
+# (yuxi uid, web sessionId) → yuxi session_id；进程内 + state/sessions.json 持久化
 _SESSIONS: dict[tuple[str, str], str] = {}
 _SESS_LOCK = threading.Lock()
+_STATE_FILE = Path(os.environ.get("V5_BFF_STATE", str(HERE / "state" / "sessions.json")))
+
+
+def _load_sessions() -> None:
+    try:
+        arr = json.loads(_STATE_FILE.read_text(encoding="utf-8"))
+        for uid, web, sid in arr:
+            _SESSIONS[(str(uid), str(web))] = str(sid)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _save_sessions() -> None:
+    try:
+        _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        arr = [[u, w, s] for (u, w), s in list(_SESSIONS.items())]
+        _STATE_FILE.write_text(json.dumps(arr, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+_load_sessions()
 
 
 class YuxiError(Exception):
@@ -177,6 +200,7 @@ def _submit_question(token: str, uid: str, question: str, web_session_id: str) -
         sid = d["id"]
         with _SESS_LOCK:
             _SESSIONS[key] = sid
+        _save_sessions()
         return sid, None, ((d.get("yuxi") or {}).get("current_turn") or {}).get("id")
 
     s = _yuxi("GET", f"/api/v1/agents/sessions/{sid}", token=token, timeout=60)
@@ -190,6 +214,7 @@ def _submit_question(token: str, uid: str, question: str, web_session_id: str) -
         if e.status == 404:
             with _SESS_LOCK:
                 _SESSIONS.pop(key, None)
+            _save_sessions()
             return _submit_question(token, uid, question, web_session_id)
         raise
     return sid, prev, None
@@ -263,22 +288,113 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
     pick = (finals or msgs)[-1] if (finals or msgs) else None
     answer = _flat((pick or {}).get("content")) if pick else ""
 
-    citations, last_sql = B.collect_from_tools(turn_items)
+    citations, sql_results = B.collect_from_tools(turn_items)
     answer_blocks = B.answer_to_blocks(answer)
-    answer_blocks = B.add_sql_table(answer_blocks, last_sql)
+    visuals = B.build_visual_blocks(sql_results, answer_blocks)
+    if visuals:
+        # 数据可视化统一由 SQL 结果出（chart + table）；回答文本里自带的表格块丢掉，避免「数据」tab 重复
+        blocks = [b for b in answer_blocks if b.get("type") not in ("chart", "table")] + visuals
+    else:
+        blocks = answer_blocks
+        if citations:
+            # 没有数据表/图时，把前两个来源挂到第一段上，正文下会出现 [1][2] 引用 chip
+            ids = [c["id"] for c in citations[:2]]
+            for b in blocks:
+                if b.get("type") == "paragraph":
+                    b["refs"] = ids
+                    break
+    graph = _graph_from_turn(turn_items, answer)
 
     calls = [x for x in turn_items if x.get("type") == "function_call"]
     trace = [{"step": i + 1, "tool": c.get("name"), "ok": True} for i, c in enumerate(calls)][:20]
 
     result = {
         "id": "yuxi-" + str(turn_id or uuid.uuid4().hex[:8]),
-        "status": "analysis",
-        "blocks": answer_blocks,
+        "status": B.classify_status(answer, citations),
+        "blocks": blocks,
         "citations": citations,
         "visualsInWorkbench": True,   # chart/table 只在右侧「数据」工作区展示，答案区只留文字
         "debug": {"trace": trace, "mode": "yuxi-v5", "requestId": request_id},
     }
+    if graph:
+        result["graph"] = graph
     return result, request_id
+
+
+def _guess_entity_from_answer(answer: str) -> str | None:
+    """回答正文里出现过的注册表实体名（最长优先）；用于给工作区「图谱」找一个落点。"""
+    try:
+        import psycopg2
+        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT name FROM entity_registry WHERE length(name) >= 2 AND strpos(%s, name) > 0 "
+                    "ORDER BY length(name) DESC LIMIT 1", (answer or "",))
+                row = cur.fetchone()
+                return str(row[0]) if row else None
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _graph_from_turn(turn_items: list[dict], answer: str) -> dict | None:
+    """这一轮碰过实体/图（v5_entity_lookup / kuzu_*）时，找一个落点生成工作区「图谱」用的 GraphData。
+
+    落点优先级：v5_entity_lookup 的第一个实体 → kuzu cypher 里的 _key → 回答里提到的实体名。
+    没碰过图就不给（普通统计题不需要关系图）。
+    """
+    calls: dict[str, tuple[str, dict]] = {}
+    for it in turn_items:
+        if it.get("type") == "function_call":
+            args = it.get("arguments")
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except Exception:  # noqa: BLE001
+                    args = {}
+            calls[it.get("call_id")] = (str(it.get("name") or ""), args if isinstance(args, dict) else {})
+    focus = None
+    graph_related = False
+    for it in turn_items:
+        if it.get("type") != "function_call_output":
+            continue
+        name, args = calls.get(it.get("call_id"), ("", {}))
+        out = B._parse_out(it.get("output"))
+        if name == "v5_entity_lookup":
+            graph_related = True
+            ents = out.get("entities") if isinstance(out, dict) else None
+            if ents and isinstance(ents, list) and isinstance(ents[0], dict):
+                e0 = ents[0]
+                focus = focus or e0.get("name") or e0.get("id")
+        elif name in ("kuzu_query", "kuzu_schema"):
+            graph_related = True
+            if args:
+                m = re.search(r"_key\s*=\s*['\"]([^'\"]+)['\"]", str(args.get("cypher") or ""))
+                if m:
+                    focus = focus or m.group(1)
+            if not focus and isinstance(out, dict):
+                for row in (out.get("rows") or [])[:2]:
+                    for v in (row or []):
+                        if isinstance(v, str) and re.match(r"^[A-Z]{2,}[A-Z0-9_-]*\d+$", v):
+                            focus = v
+                            break
+                    if focus:
+                        break
+    if not graph_related:
+        return None
+    if not focus:
+        focus = _guess_entity_from_answer(answer)
+    if not focus:
+        return None
+    try:
+        g = _graph().subgraph(str(focus), role=GRAPH_ROLE, depth=2)
+        if isinstance(g, dict) and g.get("nodes") and not g.get("error"):
+            return g
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
 # ---------------- 图谱（借 v5 仓库的 retrieval/graph_v5，读同一份 v5 库 + Kuzu） ----------------
@@ -361,16 +477,26 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self._json(200, _web_user(y))
                 return
-            if path == "/api/graph/search":
-                text = (q.get("q") or [""])[0]
-                try:
-                    out = _graph().search_entities(text, role=GRAPH_ROLE, limit=16)
-                except Exception as e:  # noqa: BLE001
-                    self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
+            if path in ("/api/graph/search", "/api/graph/neighbors"):
+                # 图接口也要登录（之前没鉴权）；具体角色过滤暂按 GRAPH_ROLE（默认 boss 全量）
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
                     return
-                self._json(200, out)
-                return
-            if path == "/api/graph/neighbors":
+                try:
+                    _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                if path == "/api/graph/search":
+                    text = (q.get("q") or [""])[0]
+                    try:
+                        out = _graph().search_entities(text, role=GRAPH_ROLE, limit=16)
+                    except Exception as e:  # noqa: BLE001
+                        self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
+                        return
+                    self._json(200, out)
+                    return
                 focus = (q.get("focus") or ["字节跳动"])[0]
                 try:
                     depth = max(1, min(3, int((q.get("depth") or ["2"])[0])))
