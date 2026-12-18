@@ -187,7 +187,7 @@ def _me(token: str) -> dict:
 
 
 def _user_scopes(uid: str) -> list[str]:
-    """用户 → 权限中间表 → 可见 scope（internal / hr ...）。没有授权就是空。"""
+    """用户 → 权限中间表 → 可见 scope（internal / sales / rd / admin / hr ...）。没有授权就是空。"""
     try:
         import psycopg2
         conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3)
@@ -202,6 +202,44 @@ def _user_scopes(uid: str) -> list[str]:
             conn.close()
     except Exception:  # noqa: BLE001
         return []
+
+
+def _user_tables(uid: str) -> set[str]:
+    """用户 → 权限中间表 → 可见表名集合（图接口按节点 type 套这份表名过滤）。"""
+    try:
+        import psycopg2
+        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT DISTINCT t.table_name FROM v5_user_permissions up "
+                    "JOIN v5_permission_tables t ON t.perm = up.perm WHERE up.uid = %s", (uid,))
+                return {str(r[0]) for r in cur.fetchall()}
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def _filter_graph(g, uid: str) -> dict | None:
+    """把 boss 全量视角拿到的 GraphData 按该用户的可见表（=图节点 type）裁一遍。"""
+    if not isinstance(g, dict) or g.get("error"):
+        return None
+    allowed = _user_tables(uid)
+    if not allowed:
+        return None
+    nodes = [n for n in (g.get("nodes") or []) if n.get("type") in allowed]
+    ids = {n.get("id") for n in nodes}
+    center = g.get("center") or {}
+    if not nodes or center.get("id") not in ids:
+        return None
+    edges = [e for e in (g.get("edges") or [])
+             if e.get("source") in ids and e.get("target") in ids]
+    out = dict(g)
+    out["nodes"] = nodes
+    out["edges"] = edges
+    out["stats"] = {**(g.get("stats") or {}), "nodes": len(nodes), "edges": len(edges)}
+    return out
 
 
 # ---------------- 问答：Yuxi 会话 → AgentResult ----------------
@@ -321,7 +359,7 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
                 if b.get("type") == "paragraph":
                     b["refs"] = ids
                     break
-    graph = _graph_from_turn(turn_items, answer)
+    graph = _graph_from_turn(turn_items, answer, uid)
 
     calls = [x for x in turn_items if x.get("type") == "function_call"]
     trace = [{"step": i + 1, "tool": c.get("name"), "ok": True} for i, c in enumerate(calls)][:20]
@@ -360,7 +398,7 @@ def _guess_entity_from_answer(answer: str) -> str | None:
         return None
 
 
-def _graph_from_turn(turn_items: list[dict], answer: str) -> dict | None:
+def _graph_from_turn(turn_items: list[dict], answer: str, uid: str = "") -> dict | None:
     """这一轮碰过实体/图（v5_entity_lookup / kuzu_*）时，找一个落点生成工作区「图谱」用的 GraphData。
 
     落点优先级：v5_entity_lookup 的第一个实体 → kuzu cypher 里的 _key → 回答里提到的实体名。
@@ -411,6 +449,8 @@ def _graph_from_turn(turn_items: list[dict], answer: str) -> dict | None:
         return None
     try:
         g = _graph().subgraph(str(focus), role=GRAPH_ROLE, depth=2)
+        if uid:
+            return _filter_graph(g, uid)
         if isinstance(g, dict) and g.get("nodes") and not g.get("error"):
             return g
     except Exception:  # noqa: BLE001
@@ -517,11 +557,13 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/graph/search":
                     text = (q.get("q") or [""])[0]
                     try:
-                        out = _graph().search_entities(text, role=GRAPH_ROLE, limit=16)
+                        out = _graph().search_entities(text, role=GRAPH_ROLE, limit=60)
                     except Exception as e:  # noqa: BLE001
                         self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
                         return
-                    self._json(200, out)
+                    allowed = _user_tables(uid)
+                    items = [it for it in (out.get("items") or []) if it.get("type") in allowed][:16]
+                    self._json(200, {"items": items})
                     return
                 focus = (q.get("focus") or ["字节跳动"])[0]
                 try:
@@ -536,7 +578,11 @@ class Handler(BaseHTTPRequestHandler):
                 if out.get("error"):
                     self._json(404, {"detail": out["error"]})
                     return
-                self._json(200, out)
+                filtered = _filter_graph(out, uid)
+                if filtered is None:
+                    self._json(404, {"detail": "没有找到这个实体（或当前账号无权查看）"})
+                    return
+                self._json(200, filtered)
                 return
             self._err(404, 404, "not found", "NOT_FOUND")
         except Exception as e:  # noqa: BLE001
