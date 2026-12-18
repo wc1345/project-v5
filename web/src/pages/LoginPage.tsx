@@ -12,7 +12,9 @@ const ROLES: { role: Role; label: string; hint: string }[] = [
 ]
 
 const DEMO_USERNAMES: Partial<Record<Role, string>> = {
-  sales: 'sales_0096',
+  boss: '342561',
+  sales: 'demo_sales',
+  admin: 'demo_hr',
 }
 
 export function LoginPage() {
@@ -21,9 +23,9 @@ export function LoginPage() {
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from || '/chat'
 
-  const [role, setRole] = useState<Role>('boss')
-  const [username, setUsername] = useState('boss')
-  const [password, setPassword] = useState('demo')
+  const [role, setRole] = useState<Role>('sales')
+  const [username, setUsername] = useState('demo_sales')
+  const [password, setPassword] = useState('Demo12345')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -129,7 +131,7 @@ export function LoginPage() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
-              placeholder="演示环境：demo"
+              placeholder="演示环境：Demo12345"
               required
             />
           </label>
@@ -142,8 +144,8 @@ export function LoginPage() {
           </button>
 
           <p className="login-foot">
-            演示账号：老板 / 研发 / 行政为 <code>boss</code> / <code>rd</code> / <code>admin</code>（密码任意非空）；
-            销售个人账号为 <code>sales_0096</code> / <code>demo</code>（仅本人名下数据）。
+            演示账号：老板 <code>342561</code>（密码自留）、销售 <code>demo_sales</code> / <code>Demo12345</code>、
+            行政 <code>demo_hr</code> / <code>Demo12345</code>；研发暂未建演示账号。
           </p>
         </form>
       </section>
