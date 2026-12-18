@@ -337,6 +337,18 @@ export function ChatPage() {
         navigate('/login')
         return
       }
+      // 服务端明确报错（模型网络中断/超时/失败…）：直接显示原因，不自动重问一遍，避免重复提问
+      if (err instanceof ApiError && err.code) {
+        updateAssistant(sessionId, assistantId, {
+          pending: false,
+          error: err.message,
+          status: undefined,
+          statusDetail: undefined,
+          uiStreaming: false,
+          uiFailed: true,
+        })
+        return
+      }
       // SSE 不可用时回退一次性接口
       try {
         const fallback = await askOnce(question, sessionId)
@@ -345,7 +357,11 @@ export function ChatPage() {
       } catch (fallbackErr) {
         const message =
           streamError.message ||
-          (fallbackErr instanceof Error ? fallbackErr.message : '查询失败')
+          (fallbackErr instanceof TypeError
+            ? '网络连接中断，请检查网络后重试'
+            : fallbackErr instanceof Error
+              ? fallbackErr.message
+              : '查询失败')
         updateAssistant(sessionId, assistantId, {
           pending: false,
           error: message,

@@ -24,7 +24,8 @@ import re
 import sys
 import threading
 import time
-from datetime import date, datetime, time as dtime
+from collections import defaultdict, deque
+from datetime import date, datetime, time as dtime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -122,6 +123,140 @@ def _verified_uid(ctx) -> tuple[str | None, str | None]:
 
 
 PACKAGE_JSON = Path(__file__).with_name("permission_packages.json")
+
+
+# ---------------- 工具护栏：per-user 限流 / 并发上限 / 单次超时 / 熔断 / 审计日志 ----------------
+
+_RATE_WINDOW = 60.0
+_RATE_LIMIT = {
+    "v5_search": 40, "v5_sql": 60, "v5_schema": 80,
+    "v5_entity_lookup": 60, "kuzu_query": 40, "kuzu_schema": 40,
+}
+_DEFAULT_RATE_LIMIT = 60
+_CONCURRENCY_LIMIT = 4
+_BREAKER_THRESHOLD = 3
+_BREAKER_COOLDOWN = 20.0
+_TOOL_TIMEOUT = {
+    "v5_search": 30.0, "v5_sql": 15.0, "v5_schema": 8.0,
+    "v5_entity_lookup": 10.0, "kuzu_query": 15.0, "kuzu_schema": 8.0,
+}
+_DEFAULT_TIMEOUT = 20.0
+AUDIT_LOG = ROOT / "data" / "v5" / "logs" / "tool_audit.jsonl"
+
+_GUARD_LOCK = threading.Lock()
+_GUARD_CALLS: dict[tuple[str, str], deque] = defaultdict(deque)
+_GUARD_ACTIVE: dict[tuple[str, str], int] = defaultdict(int)
+_GUARD_BREAKER: dict[str, tuple[int, float]] = {}
+_AUDIT_LOCK = threading.Lock()
+
+
+def _guard_begin(uid: str, tool: str) -> str | None:
+    now = time.monotonic()
+    with _GUARD_LOCK:
+        fails, open_until = _GUARD_BREAKER.get(tool, (0, 0.0))
+        if open_until > now:
+            return f"工具 {tool} 暂时不可用（后端连接异常），约 {int(open_until - now) + 1} 秒后再试"
+        dq = _GUARD_CALLS[(uid, tool)]
+        while dq and now - dq[0] > _RATE_WINDOW:
+            dq.popleft()
+        limit = _RATE_LIMIT.get(tool, _DEFAULT_RATE_LIMIT)
+        if len(dq) >= limit:
+            return f"调用太频繁：同一账号 {int(_RATE_WINDOW)} 秒内最多 {limit} 次 {tool}，请稍后再试"
+        if _GUARD_ACTIVE[(uid, tool)] >= _CONCURRENCY_LIMIT:
+            return f"上一次 {tool} 调用还没结束，请等它返回后再试"
+        dq.append(now)
+        _GUARD_ACTIVE[(uid, tool)] += 1
+    return None
+
+
+def _guard_end(uid: str, tool: str, *, infra: bool) -> None:
+    with _GUARD_LOCK:
+        key = (uid, tool)
+        _GUARD_ACTIVE[key] = max(0, _GUARD_ACTIVE[key] - 1)
+        if infra:
+            fails, open_until = _GUARD_BREAKER.get(tool, (0, 0.0))
+            fails += 1
+            if fails >= _BREAKER_THRESHOLD:
+                _GUARD_BREAKER[tool] = (_BREAKER_THRESHOLD - 1, time.monotonic() + _BREAKER_COOLDOWN)
+            else:
+                _GUARD_BREAKER[tool] = (fails, open_until)
+        else:
+            _GUARD_BREAKER[tool] = (0, 0.0)
+
+
+_INFRA_MARKERS = (
+    "operationalerror", "connection", "timeout", "timed out", "超时", "打不开 kùzu",
+    "could not connect", "server closed", "broken pipe", "unavailable", "connection refused",
+)
+
+
+def _err_text(out) -> str:
+    if isinstance(out, dict) and out.get("error"):
+        return str(out.get("error"))
+    if isinstance(out, str) and out.strip().startswith("{"):
+        try:
+            d = json.loads(out)
+            if isinstance(d, dict) and d.get("error"):
+                return str(d.get("error"))
+        except Exception:  # noqa: BLE001
+            pass
+    return ""
+
+
+def _is_infra_error(text: str) -> bool:
+    low = text.lower()
+    return any(m in low for m in _INFRA_MARKERS)
+
+
+def _record_audit(uid: str, tool: str, ms: int, status: str, detail: str) -> None:
+    try:
+        line = {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "uid": uid, "tool": tool, "ms": ms, "status": status, "detail": detail[:200],
+        }
+        with _AUDIT_LOCK:
+            AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
+            with AUDIT_LOG.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(line, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 — 审计写不进去不影响工具返回
+        pass
+
+
+def _ctx_uid(ctx) -> str:
+    try:
+        uid, _ = _verified_uid(ctx)
+        return uid or "anon"
+    except Exception:  # noqa: BLE001
+        return "anon"
+
+
+async def _guarded(ctx, tool: str, fn, *args):
+    """统一护栏：先限流/并发/熔断，再在独立线程里限时执行，记审计日志。"""
+    uid = _ctx_uid(ctx)
+    blocked = _guard_begin(uid, tool)
+    if blocked:
+        _record_audit(uid, tool, 0, "blocked", blocked)
+        return _dumps({"error": blocked})
+    t0 = time.monotonic()
+    timeout = _TOOL_TIMEOUT.get(tool, _DEFAULT_TIMEOUT)
+    arg_preview = str(args[0])[:120] if args and isinstance(args[0], str) else ""
+    try:
+        out = await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=timeout)
+    except asyncio.TimeoutError:
+        _guard_end(uid, tool, infra=True)
+        msg = f"工具 {tool} 超时（{timeout:.0f} 秒内没返回），请稍后重试或换别的工具"
+        _record_audit(uid, tool, int((time.monotonic() - t0) * 1000), "timeout", msg)
+        return _dumps({"error": msg})
+    except Exception as e:  # noqa: BLE001
+        _guard_end(uid, tool, infra=True)
+        msg = f"{type(e).__name__}: {str(e)[:300]}"
+        _record_audit(uid, tool, int((time.monotonic() - t0) * 1000), "exception", msg)
+        return _dumps({"error": msg})
+    ms = int((time.monotonic() - t0) * 1000)
+    err = _err_text(out)
+    _guard_end(uid, tool, infra=bool(err and _is_infra_error(err)))
+    _record_audit(uid, tool, ms, "error" if err else "ok", err or arg_preview)
+    return out if isinstance(out, str) else _dumps(out)
 
 
 def ensure_permission_model() -> None:
@@ -264,11 +399,7 @@ async def v5_search(
     scopes = await asyncio.to_thread(_user_scopes, uid)
     if not scopes:
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
-    try:
-        res = await asyncio.to_thread(_search_sync, query.strip(), k, scopes, mode, rerank)
-        return _dumps(res)
-    except Exception as e:  # noqa: BLE001
-        return _dumps({"error": f"{type(e).__name__}: {str(e)[:300]}"})
+    return await _guarded(ctx, "v5_search", _search_sync, query.strip(), k, scopes, mode, rerank)
 
 
 # ---------------- 只读 SQL ----------------
@@ -339,10 +470,7 @@ async def v5_sql(ctx: Context, sql: str) -> str:
     allowed = await asyncio.to_thread(_allowed_tables, uid)
     if not allowed:
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
-    try:
-        return _dumps(await asyncio.to_thread(_sql_sync, sql, allowed))
-    except Exception as e:  # noqa: BLE001
-        return _dumps({"error": f"{type(e).__name__}: {str(e)[:300]}"})
+    return await _guarded(ctx, "v5_sql", _sql_sync, sql, allowed)
 
 
 # ---------------- 表结构 ----------------
@@ -421,11 +549,8 @@ def _schema_sync(table: str, keyword: str):
         "传 keyword：按表名子串过滤；传 table：返回该表的字段（类型、唯一值数、空值率、样本值）。"
     ),
 )
-async def v5_schema(table: str = "", keyword: str = "") -> str:
-    try:
-        return _dumps(await asyncio.to_thread(_schema_sync, (table or "").strip(), (keyword or "").strip()))
-    except Exception as e:  # noqa: BLE001
-        return _dumps({"error": f"{type(e).__name__}: {str(e)[:300]}"})
+async def v5_schema(ctx: Context, table: str = "", keyword: str = "") -> str:
+    return await _guarded(ctx, "v5_schema", _schema_sync, (table or "").strip(), (keyword or "").strip())
 
 
 # ---------------- 实体注册表查找 ----------------
@@ -500,13 +625,10 @@ async def v5_inbox_add(
         "拿到实体 id 后，可在 Kùzu 图里用 _key 找到对应的节点再查关系。"
     ),
 )
-async def v5_entity_lookup(name: str) -> str:
+async def v5_entity_lookup(ctx: Context, name: str) -> str:
     if not name or not name.strip():
         return _dumps({"error": "name 不能为空"})
-    try:
-        return _dumps(await asyncio.to_thread(_entity_sync, name))
-    except Exception as e:  # noqa: BLE001
-        return _dumps({"error": f"{type(e).__name__}: {str(e)[:300]}"})
+    return await _guarded(ctx, "v5_entity_lookup", _entity_sync, name)
 
 
 # ---------------- Kùzu 图 ----------------
@@ -574,11 +696,8 @@ def _kuzu_query_sync(cypher: str):
         "例：MATCH (e:employee)-[r:rel_employee_department]->(d:department) RETURN e.name, d.name LIMIT 20"
     ),
 )
-async def kuzu_query(cypher: str) -> str:
-    try:
-        return _dumps(await asyncio.to_thread(_kuzu_query_sync, cypher))
-    except Exception as e:  # noqa: BLE001
-        return _dumps({"error": f"{type(e).__name__}: {str(e)[:300]}"})
+async def kuzu_query(ctx: Context, cypher: str) -> str:
+    return await _guarded(ctx, "kuzu_query", _kuzu_query_sync, cypher)
 
 
 def _kuzu_schema_sync(table: str, keyword: str):
@@ -637,11 +756,8 @@ def _kuzu_schema_sync(table: str, keyword: str):
         "传 table：返回该表的属性列（名称、类型、是否主键）；关系表还会返回从哪张表连到哪张表。"
     ),
 )
-async def kuzu_schema(table: str = "", keyword: str = "") -> str:
-    try:
-        return _dumps(await asyncio.to_thread(_kuzu_schema_sync, (table or "").strip(), (keyword or "").strip()))
-    except Exception as e:  # noqa: BLE001
-        return _dumps({"error": f"{type(e).__name__}: {str(e)[:300]}"})
+async def kuzu_schema(ctx: Context, table: str = "", keyword: str = "") -> str:
+    return await _guarded(ctx, "kuzu_schema", _kuzu_schema_sync, (table or "").strip(), (keyword or "").strip())
 
 
 # ---------------- 鉴权 + 启动 ----------------

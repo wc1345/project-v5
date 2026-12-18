@@ -103,7 +103,7 @@ export interface StreamHandlers {
 function dispatchFrame(
   block: string,
   handlers: StreamHandlers,
-  sink: { result?: AgentResult; requestId?: string },
+  sink: { result?: AgentResult; requestId?: string; error?: ApiError },
 ): void {
   let event = 'message'
   const dataLines: string[] = []
@@ -131,7 +131,9 @@ function dispatchFrame(
   } else if (type === 'done') {
     sink.requestId = payload.requestId
   } else if (type === 'error') {
-    handlers.onError?.(new ApiError(payload.message || '流式请求失败', 0, payload.code))
+    const err = new ApiError(payload.message || '流式请求失败', 0, payload.code)
+    sink.error = err
+    handlers.onError?.(err)
   }
 }
 
@@ -158,7 +160,7 @@ export async function streamAgent(
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
-  const sink: { result?: AgentResult; requestId?: string } = {}
+  const sink: { result?: AgentResult; requestId?: string; error?: ApiError } = {}
   let buffer = ''
 
   try {
@@ -174,7 +176,11 @@ export async function streamAgent(
     reader.releaseLock()
   }
 
-  if (!sink.result) throw new ApiError('流式响应不完整，未收到结果')
+  if (!sink.result) {
+    // 服务端明确发了 error 事件就原样抛出，不要退化成“流式响应不完整”再触发一次自动重问
+    if (sink.error) throw sink.error
+    throw new ApiError('流式响应不完整，未收到结果')
+  }
   handlers.onDone?.(sink.requestId)
   return sink.result
 }
