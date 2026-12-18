@@ -131,6 +131,7 @@ _RATE_WINDOW = 60.0
 _RATE_LIMIT = {
     "v5_search": 40, "v5_sql": 60, "v5_schema": 80,
     "v5_entity_lookup": 60, "kuzu_query": 40, "kuzu_schema": 40,
+    "v5_inbox_add": 10,
 }
 _DEFAULT_RATE_LIMIT = 60
 _CONCURRENCY_LIMIT = 4
@@ -139,6 +140,7 @@ _BREAKER_COOLDOWN = 20.0
 _TOOL_TIMEOUT = {
     "v5_search": 30.0, "v5_sql": 15.0, "v5_schema": 8.0,
     "v5_entity_lookup": 10.0, "kuzu_query": 15.0, "kuzu_schema": 8.0,
+    "v5_inbox_add": 15.0,
 }
 _DEFAULT_TIMEOUT = 20.0
 AUDIT_LOG = ROOT / "data" / "v5" / "logs" / "tool_audit.jsonl"
@@ -589,12 +591,13 @@ def _entity_sync(name: str):
         "把用户明确要求「记一下 / 补充进知识库」的零散信息写进 V5 的 inbox（marked=true 入队）。"
         "后台会在大约十几秒内自动切块、向量化并更新关键词索引（ingest job），之后 v5_search 就能检索到。"
         "只在用户明确要求记录时调用；同一段文字重复提交会按内容 hash 去重。"
-        "参数：text 必填（要被记住的话）；permission: internal（默认）/ hr；"
-        "entities 可选（这段文字里提到的实体名列表，注册表里没有的会进候选）；"
+        "参数：text 必填（要被记住的话，≤4000 字）；permission: internal（默认）/ sales / rd / admin / hr，"
+        "只能写当前账号有权限的范围；entities 可选（提到的实体名列表，注册表里没有的会进候选）；"
         "occurred_at 可选（ISO 时间，比如 2026-12-17）。"
     ),
 )
 async def v5_inbox_add(
+    ctx: Context,
     text: str,
     permission: str = "internal",
     entities: list[str] | None = None,
@@ -602,20 +605,26 @@ async def v5_inbox_add(
 ) -> str:
     if not text or not text.strip():
         return _dumps({"error": "text 不能为空"})
-    if permission not in ("internal", "hr"):
-        return _dumps({"error": "permission 只能是 internal 或 hr"})
+    if len(text) > 4000:
+        return _dumps({"error": "text 太长（上限 4000 字），请压缩成一条要点再记"})
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    scopes = await asyncio.to_thread(_user_scopes, uid)
+    if not scopes:
+        return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
+    perm = (permission or "internal").strip().lower()
+    if perm not in scopes:
+        return _dumps({"error": f"当前账号没有写入 {perm} 权限范围的权限（可用: {', '.join(scopes)}）"})
 
     def _do():
         import ingest_jobs
 
         return ingest_jobs.enqueue_inbox(
-            text, source="agent", permission=permission, entities=entities or [], occurred_at=occurred_at
+            text, source="agent", permission=perm, entities=entities or [], occurred_at=occurred_at
         )
 
-    try:
-        return _dumps(await asyncio.to_thread(_do))
-    except Exception as e:  # noqa: BLE001
-        return _dumps({"error": f"{type(e).__name__}: {str(e)[:300]}"})
+    return await _guarded(ctx, "v5_inbox_add", _do)
 
 
 @server.tool(

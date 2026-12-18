@@ -75,7 +75,7 @@ def enqueue_inbox(
     if len(text) > 20000:
         raise ValueError("text 太长（上限 20000 字）")
     ensure_schema()
-    perm = permission if permission in ("internal", "hr") else "internal"
+    perm = permission if permission in ("internal", "sales", "rd", "admin", "hr") else "internal"
     ents = [str(e).strip() for e in (entities or []) if str(e).strip()]
     h = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
