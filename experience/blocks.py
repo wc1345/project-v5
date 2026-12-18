@@ -370,7 +370,8 @@ def build_scope(answer: str, sql_results: list[dict], citations: list[dict]) -> 
 def classify_status(answer: str, citations: list[dict]) -> str:
     """回答 → 前端 5 态之一（verified / analysis / denied / not_found / clarify）。"""
     t = (answer or "").strip()
-    if any(k in t for k in ("没有权限", "无权", "权限不足", "没有数据权限")):
+    if any(k in t for k in ("没有权限", "没有查看权限", "没有查询权限", "无权", "权限不足",
+                            "没有数据权限", "无权限", "权限受限", "受限数据", "被系统拦下")):
         return "denied"
     if any(k in t for k in ("V5 数据里没有", "数据里没有", "查不到", "没有找到", "没有这项数据")):
         return "not_found"
