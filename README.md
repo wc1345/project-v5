@@ -57,7 +57,9 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 | 4 | `parse_pdf.py` · `parse_docs.py` | 合同 PDF 147 份 → 1,176 块（要素逐份和表对上）；docx 9 + md 3 + xlsx 7 + log 4 → 348 块；jsonl 6 份是表的导出版（不重复入库）。**PDF 有文本层直接用，没有的页面走 OCR 兜底**（`rapidocr_onnxruntime`，文本标 `[第N页 · OCR]`） | `data/v5/chunks/pdf_contracts.jsonl`、`docs_chunks.jsonl` | ✅ |
 | 5 | `vec_build_v5.py` | 1,961 块编码进 PG：bge-m3 / 1024 维 / pgvector + HNSW，4060 上 30 秒 | PG 表 `v5_chunks` | ✅ |
 | 6 | `build_graph_kuzu.py` | 建图（Kùzu 嵌入式）：40 张实体表 → 20,514 节点；39 种外键边 → 41,093 条 | `data/v5/graph/v5.kuzu` | ✅ |
+| 6_incr | `build_graph_kuzu_incr.py` | 图增量：逐表比 PG 与图，只 CREATE 缺的节点/边（不重建、不删改；删改还是跑全量 6） | `E:\v5_graph\v5.kuzu` | ✅ |
 | 7 | `build_detail_summaries.py` | 6 张明细表按「月 × 对象」折成 1,847 条摘要进向量（不逐行）；薪酬/考勤标 `permission='hr'` | `v5_chunks`（detail_summary） | ✅ |
+| 7_fts | `build_fts_v5.py` | 关键词索引：jieba 词 + 中文二元组 + 字母数字串 → `tokens` / `tsv`(tsvector) + GIN（给 BM25 用） | `v5_chunks.tokens/tsv` | ✅ |
 | 7b | `build_registry.py` | 实体注册表 20,514 + 别名证据 8,449（编号/全名/索引实体）+ 冲突表 152（重名不作别名） | PG：`entity_registry`、`alias_evidence`、`alias_conflicts`、`entity_candidates` | ✅ |
 | 7c | `semantic_alias.py` | 语义别名：候选词（jieba 切出、注册表没有）→ bge-m3 相似度 → 过阈值 0.80 且间距 ≥0.03 → 三道拦截（枚举值/词性/子序列）→ 写入 `method='semantic'` | `alias_evidence` +28 条 / 6 个别名 | ✅ |
 | 4_inbox | `inbox_entry.py` | inbox 入口：`data/v5/inbox/` 文件 + `inbox_messages` 里 marked=true 的对话 → 切成 `inbox_chunks.jsonl`（跟 md/pdf 同字段）；agent 标的新名字进 `entity_candidates`（candidate）。**之后走同一条路**（5_vec/7_registry/7_semantic 不区分来源） | `data/v5/chunks/inbox_chunks.jsonl`、PG `inbox_items`、`entity_candidates` | ✅ |
@@ -65,6 +67,14 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 | 9 | `selfcheck_v5.py` | 自检回归 15 项（营收对齐、日账=月账、卡时、开票覆盖、成本分项、毛利率…） | `data/v5/selfcheck_report.md` | ✅ |
 
 每个阶段脚本都能单独重跑；也可用 `run_pipeline.py` 一条龙（见上）。跑完 9 自检全绿才算数。
+
+## 检索与 agent 工具层（12-17 ~ 12-18）
+
+- `retrieve_v5.py`：三路召回（向量 bge-m3 / 关键词 BM25 / 字面锚点 ILIKE）→ RRF 融合（K=60，字面 1.5、其余 1.0）。每路先捞 120 条，**同一文档一路最多留 5 条**（防一行一块的日志吃空候选池），再截 30 条融合。`rerank=auto` 时粗排第一不够突出才过交叉编码器；纯关键词没有余弦，改看 BM25 分的相对差。
+- `rerank_v5.py`：精排（本地 `BAAI/bge-reranker-v2-m3`，权重在 `E:\项目\models\bge-reranker-v2-m3`）。
+- `mcp_server_v5.py`：V5 数据 MCP 服务（Streamable HTTP，端口 8771，`X-V5-Token`）。7 个工具：`v5_search` / `v5_sql` / `v5_schema` / `v5_entity_lookup` / `kuzu_query` / `kuzu_schema` / `v5_inbox_add`。身份从平台委托头 `X-V5-User / X-V5-Timestamp / X-V5-Signature`（HMAC-SHA256，密钥 `V5_DELEGATION_SECRET`）验签取 uid，再按权限中间表（`v5_permission_defs / scopes / tables / user_permissions`）过滤：`v5_search` 按 chunk scope、`v5_sql` 按表白名单。`v5_search` 的 k 上限 30。
+- `ingest_jobs.py`：inbox 小后台（表 `ingest_jobs`：入队 → 4_inbox → 新块向量化 + 关键词索引）；MCP 启动时自带轮询线程。
+- `eval_retrieval_v5.py`：11 道文档题的检索评测（hit@1/3/5、MRR），金标按 sources 反查，题量小只看方向。
 
 ## 本地看图
 
@@ -170,6 +180,7 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 
 ## 状态
 
+- **v5.2-检索与工具（2026-12-18）**：混合检索（向量 + BM25 + 字面 / RRF / 每文档配额 5 / 按需 rerank）、关键词索引阶段 `7_fts`、图增量阶段 `6_graph_incr`、V5 MCP 服务（7 工具，委托身份 + 权限中间表）、inbox 增量任务；日志摘要块补等级分布与少数等级行摘录（`parse_docs.py`）。管线 16 阶段，自检 15/15。
 - **v5.1-inbox（2026-12-15）**：在 v5.0-data 之上加了
   - 语义别名层（`semantic_alias.py`，6 个别名 / 28 条证据）
   - PDF OCR 兜底（有文本层不用，没有的页面走 rapidocr，标 `[第N页 · OCR]`）
