@@ -49,7 +49,7 @@ from . import blocks as B
 HERE = Path(__file__).resolve().parent
 PLATFORM_ROOT = HERE.parent
 V5_ROOT = Path(os.environ.get("V5_ROOT", r"E:\项目\v5"))
-os.environ.setdefault("V5_GRAPH_PATH", r"E:\v5_graph\v5.kuzu")
+os.environ.setdefault("V5_GRAPH_PATH", "v5_export/kuzu/v5.kuzu")
 
 YUXI_BASE = os.environ.get("V5_YUXI_BASE", "http://127.0.0.1:5050").rstrip("/")
 HOST = os.environ.get("V5_BFF_HOST", "127.0.0.1")
@@ -526,7 +526,7 @@ def _graph_from_turn(turn_items: list[dict], answer: str, uid: str = "") -> dict
         # 同学版图谱工具（ask_kg / profile / compare / assess）自带 GraphData（已按权限过滤）
         if isinstance(out, dict) and isinstance(out.get("graph"), dict) and out["graph"].get("nodes"):
             g0 = out["graph"]
-            return (_filter_graph(g0, uid) if uid else g0) or g0
+            return _filter_graph(g0, uid) if uid else g0
         if name == "v5_entity_lookup":
             graph_related = True
             ents = out.get("entities") if isinstance(out, dict) else None
@@ -578,6 +578,29 @@ def _graph():
         from retrieval import graph_v5 as g   # noqa: PLC0415
         _GRAPH_MOD = g
     return _GRAPH_MOD
+
+
+def _actor_for(uid: str):
+    """V5 权限包 → 检索策略（role / tables / scopes / graph_labels / employee_id）。"""
+    try:
+        if str(V5_ROOT) not in sys.path:
+            sys.path.insert(0, str(V5_ROOT))
+        from retrieval import actor as actor_mod   # noqa: PLC0415
+        return actor_mod.build_actor(uid)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _graph_as(act: dict, fn_name: str, *args, **kwargs):
+    """在 actor 上下文里调 graph_v5（动态角色配置生效：图类型白名单 + 销售行级）。"""
+    if str(V5_ROOT) not in sys.path:
+        sys.path.insert(0, str(V5_ROOT))
+    from retrieval import policy   # noqa: PLC0415
+    token = policy.set_actor(act)
+    try:
+        return getattr(_graph(), fn_name)(*args, **kwargs)
+    finally:
+        policy.reset_actor(token)
 
 
 # ---------------- HTTP ----------------
@@ -655,15 +678,17 @@ class Handler(BaseHTTPRequestHandler):
                 except YuxiError as e:
                     self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
                     return
-                # 按我们 V5 的权限中间表：没有授权 scope 的账号不能看图（图谱节点全是业务数据，没有 hr 专属类）
+                # 按我们 V5 的权限中间表：没有授权 scope 的账号不能看图
                 uid = str(y.get("uid") or y.get("username") or "")
-                if not _user_scopes(uid):
+                act = _actor_for(uid)
+                if not act:
                     self._err(403, 403, "当前用户没有数据权限（v5_user_permissions 未授权）", "FORBIDDEN")
                     return
                 if path == "/api/graph/search":
                     text = (q.get("q") or [""])[0]
                     try:
-                        out = _graph().search_entities(text, role=GRAPH_ROLE, limit=60)
+                        out = _graph_as(act, "search_entities", text, role=act["role"], limit=60,
+                                        employee_id=act.get("employee_id") or "")
                     except Exception as e:  # noqa: BLE001
                         self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
                         return
@@ -682,8 +707,9 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         depth = 2
                 try:
-                    out = _graph().subgraph(focus, role=GRAPH_ROLE, depth=depth,
-                                            expand_type=expand_type)
+                    out = _graph_as(act, "subgraph", focus, role=act["role"], depth=depth,
+                                    expand_type=expand_type,
+                                    employee_id=act.get("employee_id") or "")
                 except Exception as e:  # noqa: BLE001
                     self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
                     return
