@@ -10,6 +10,7 @@ __pycache__/
 data/
 models/
 logs/
+v5_export/
 *.npz
 *.docx
 *.tmp

@@ -20,8 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import retrieve_v5 as R  # noqa: E402
+from common import data_dir  # noqa: E402
 
-QB = Path(r"D:\模拟数据\新数据\评测题库\评测题库_114题.yaml")
+QB = data_dir() / "评测题库" / "评测题库_114题.yaml"
 
 # 题号 → gold doc_id 前缀（按 sources 反查出来的）
 GOLD = {

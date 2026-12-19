@@ -105,11 +105,12 @@ def doc_permission(doc_id: str) -> str:
         return "admin"          # 经营月报
     # 复盘
     if d.startswith("reviews/"):
-        if any(k in d for k in ("客户", "竞标")):
-            return "sales"
-        if any(k in d for k in ("交接", "离职", "年度经营")):
+        if any(k in d for k in ("组织", "招聘", "扩编", "交接", "离职", "预算", "费用", "年度经营", "培训")):
             return "admin"
-        return "rd"             # 机房/故障/API容量/安全事件
+        if any(k in d for k in ("客户", "竞标", "定价", "降价", "回款", "合同", "挽留",
+                                "流失", "满意度", "验收", "项目", "交付")):
+            return "sales"
+        return "rd"             # 发布/机房/故障/集群/安全/API容量/模型
     return "internal"
 
 

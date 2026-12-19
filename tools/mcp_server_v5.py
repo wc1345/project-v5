@@ -37,7 +37,13 @@ if str(HERE) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-GRAPH = Path(r"E:\v5_graph\v5.kuzu")
+try:
+    import common as _common
+
+    _common.load_env()
+except Exception:  # noqa: BLE001
+    pass
+GRAPH = Path(os.environ.get("V5_GRAPH_PATH") or "v5_export/kuzu/v5.kuzu")
 SCHEMA_JSON = ROOT / "data" / "v5" / "schema" / "schema.json"
 HOST = os.environ.get("V5_MCP_HOST", "0.0.0.0")
 PORT = int(os.environ.get("V5_MCP_PORT", "8771"))
@@ -709,7 +715,10 @@ _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 def _kuzu_connect():
     import kuzu
 
-    db = kuzu.Database(str(GRAPH), read_only=True)
+    path = GRAPH
+    if not path.is_absolute():
+        os.chdir(ROOT)   # 相对路径从项目根打开（Kùzu 打不开含中文的绝对路径）
+    db = kuzu.Database(str(path), read_only=True)
     conn = kuzu.Connection(db)
     return db, conn
 
