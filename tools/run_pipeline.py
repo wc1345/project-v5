@@ -38,6 +38,7 @@ STAGES = [
     ("6_graph", "tools/build_graph_kuzu.py", "Kùzu 建图（实体节点 + 58 类关系边）"),
     ("6_graph_incr", "tools/build_graph_kuzu_incr.py", "Kùzu 图增量：只补新节点/新边（不重建）"),
     ("7_detail", "tools/build_detail_summaries.py", "明细摘要 1,847 条进向量"),
+    ("7_permissions", "tools/apply_permissions_v5.py", "权限包 + 文档块 permission 打标（inbox 保留自身）"),
     ("7_fts", "tools/build_fts_v5.py", "关键词索引：jieba 分词 → tsvector + GIN"),
     ("7_registry", "tools/build_registry.py", "注册表 + 别名证据 + 冲突表"),
     ("7_semantic", "tools/semantic_alias.py", "语义别名（bge-m3 相似度 + 规则拦截）"),

@@ -4,9 +4,11 @@
 输入：tools/permission_packages.json（权限定义 / 可见表 / 用户授权）
       data/v5/chunks/*.jsonl（chunk 的 permission 字段）+ PG v5_chunks.permission
 
-用法：
+用法（同时是 run_pipeline.py 的 7_permissions 阶段，在 7_detail 之后、7_fts 之前）：
     python tools/apply_permissions_v5.py            # 改 DB + 回写 jsonl
     python tools/apply_permissions_v5.py --dry-run  # 只看结果不落库/不写文件
+
+inbox 块（chunk_type='inbox'）的 permission 由入库时指定，这里跳过不重算。
 
 文档块 permission 取值：internal / sales / rd / admin / hr
 （对应 v5_permission_scopes.scope；检索时 permission IS NULL 也视为对所有有 scope 的人可见）
@@ -157,7 +159,11 @@ def rewrite_jsonl(dry: bool) -> dict:
             if not line.strip():
                 continue
             c = json.loads(line)
-            perm = doc_permission(c.get("doc_id") or "")
+            if c.get("chunk_type") == "inbox":
+                # inbox 块用入库时选定的 permission（v5_inbox_add 校验过），不按 doc_id 重算
+                perm = c.get("permission") or "internal"
+            else:
+                perm = doc_permission(c.get("doc_id") or "")
             c["permission"] = perm
             stats[perm] = stats.get(perm, 0) + 1
             lines.append(json.dumps(c, ensure_ascii=False))
@@ -167,8 +173,10 @@ def rewrite_jsonl(dry: bool) -> dict:
 
 
 def update_db_chunks(cur, dry: bool) -> dict:
-    cur.execute("SELECT DISTINCT doc_id FROM v5_chunks")
-    docs = [r[0] for r in cur.fetchall()]
+    cur.execute("SELECT DISTINCT doc_id, chunk_type FROM v5_chunks")
+    rows = cur.fetchall()
+    inbox_docs = {d for d, t in rows if t == "inbox"}
+    docs = sorted({d for d, _ in rows} - inbox_docs)
     stats: dict = {}
     for d in docs:
         perm = doc_permission(d)
