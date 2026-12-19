@@ -1,6 +1,7 @@
 """V5 角色策略：V4 角色卡是唯一来源，检索层只负责按角色过滤。"""
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 from functools import lru_cache
@@ -8,6 +9,24 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# 当前线程/任务里的登录用户（由 MCP 服务按 V5 权限中间表构造，见 retrieval/actor.py）。
+# 有 actor 时，role_config() 返回「角色卡打底 + 该用户的权限包覆盖」的动态配置：
+# data_tables / doc_permissions / graph_labels / redact_attributes 都按权限包算；
+# 没有 actor 时维持原样（agent.server 等旧入口按 roles_v5.json 角色卡走）。
+_ACTOR: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("v5_actor", default=None)
+
+
+def set_actor(actor: dict[str, Any] | None):
+    return _ACTOR.set(actor)
+
+
+def reset_actor(token) -> None:
+    _ACTOR.reset(token)
+
+
+def current_actor() -> dict[str, Any] | None:
+    return _ACTOR.get()
 
 
 def _load_dotenv() -> None:
@@ -44,6 +63,15 @@ def role_names() -> dict[str, str]:
 
 def role_config(role: str) -> dict[str, Any]:
     roles_map = load_roles()
+    act = _ACTOR.get()
+    if act and role == act.get("role"):
+        base = dict(roles_map.get(role) or {})
+        base["data_tables"] = list(act.get("tables") or [])
+        base["doc_permissions"] = list(act.get("scopes") or [])
+        base["doc_types"] = []          # 文档权限只用 permission 标签，不再按 doc_type 限制
+        base["graph_labels"] = list(act.get("graph_labels") or ["*"])
+        base["redact_attributes"] = dict(act.get("redact_attributes") or {})
+        return base
     if role not in roles_map:
         raise ValueError(f"没有这个角色：{role}（有 {'、'.join(roles_map)}）")
     return roles_map[role]

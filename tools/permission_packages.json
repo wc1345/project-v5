@@ -155,5 +155,22 @@
    "data:internal",
    "data:rd"
   ]
+ },
+ "profiles": {
+  "342561": {
+   "employee_id": "EMP-0001"
+  },
+  "demo_sales": {
+   "employee_id": "EMP-0096"
+  },
+  "demo_hr": {
+   "employee_id": "EMP-0120"
+  },
+  "mock_sales": {
+   "employee_id": "EMP-0096"
+  },
+  "mock_hr": {
+   "employee_id": "EMP-0120"
+  }
  }
 }

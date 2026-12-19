@@ -73,7 +73,8 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 
 - `retrieve_v5.py`：三路召回（向量 bge-m3 / 关键词 BM25 / 字面锚点 ILIKE）→ RRF 融合（K=60，字面 1.5、其余 1.0）。每路先捞 120 条，**同一文档一路最多留 5 条**（防一行一块的日志吃空候选池），再截 30 条融合。`rerank=auto` 时粗排第一不够突出才过交叉编码器；纯关键词没有余弦，改看 BM25 分的相对差。
 - `rerank_v5.py`：精排（本地 `BAAI/bge-reranker-v2-m3`，权重在 `E:\项目\models\bge-reranker-v2-m3`）。
-- `mcp_server_v5.py`：V5 数据 MCP 服务（Streamable HTTP，端口 8771，`X-V5-Token`）。7 个工具：`v5_search` / `v5_sql` / `v5_schema` / `v5_entity_lookup` / `kuzu_query` / `kuzu_schema` / `v5_inbox_add`。身份从平台委托头 `X-V5-User / X-V5-Timestamp / X-V5-Signature`（HMAC-SHA256，密钥 `V5_DELEGATION_SECRET`）验签取 uid，再按权限中间表（`v5_permission_defs / scopes / tables / user_permissions`）过滤：`v5_search` 按 chunk scope、`v5_sql` 按表白名单。`v5_search` 的 k 上限 30。
+- `mcp_server_v5.py`：V5 数据 MCP 服务（Streamable HTTP，端口 8771，`X-V5-Token`）。19 个工具：原有的 `v5_search` / `v5_sql` / `v5_schema` / `v5_entity_lookup` / `kuzu_query` / `kuzu_schema` / `v5_inbox_add`，加上同学版的 12 个结构化工具 `describe` / `ask_kg` / `ask` / `find_rows` / `aggregate` / `profile` / `compare` / `verify` / `assess` / `semantic_query` / `link_query` / `resolve_entity`（`search_docs` 与 `v5_search` 重叠，未暴露）。身份从平台委托头 `X-V5-User / X-V5-Timestamp / X-V5-Signature`（HMAC-SHA256，密钥 `V5_DELEGATION_SECRET`）验签取 uid，再按权限中间表（`v5_permission_defs / scopes / tables / user_permissions`）过滤。
+- `retrieval/actor.py`：权限包 → retrieval 动态角色配置（`policy.role_config` 在 actor 上下文里按权限包覆盖 `data_tables` / `doc_permissions` / `graph_labels` / `redact_attributes`）。角色键由 scope 推出（销售行级、指标门禁、RD 合同金额脱敏沿用既有逻辑）；员工绑定在 `tools/permission_packages.json` 的 `profiles`（demo_sales→EMP-0096 等）。`v5_sql` 对有行级/脱敏的账号禁查那些表（sales 的 contract/order/receipt/customer 等、rd 的 contract），改走会过滤的结构化工具。
 - `ingest_jobs.py`：inbox 小后台（表 `ingest_jobs`：入队 → 4_inbox → 新块向量化 + 关键词索引）；MCP 启动时自带轮询线程。
 - `eval_retrieval_v5.py`：11 道文档题的检索评测（hit@1/3/5、MRR），金标按 sources 反查，题量小只看方向。
 

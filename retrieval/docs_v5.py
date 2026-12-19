@@ -16,7 +16,7 @@ from typing import Any
 import psycopg2
 
 from . import sales_scope
-from .policy import ROOT, can_see_doc_permission, doc_permission_sql, doc_type_sql
+from .policy import ROOT, can_see_doc_permission, current_actor, doc_permission_sql, doc_type_sql
 
 DB_KW = {
     "dbname": os.getenv("V5_PG_DB", "v5"),
@@ -279,7 +279,9 @@ def _doc_filter(role: str, employee_id: str = "") -> tuple[str, list[Any]]:
     if type_sql:
         parts.append(f"({type_sql})")
         params.extend(type_params)
-    if role == "sales":
+    if role == "sales" and current_actor() is None:
+        # 旧角色卡入口（agent.server）：销售只开放通用 SOP 与本人名下合同文档。
+        # 有 actor（我们的权限包入口）时文档可见范围只由 v5_chunks.permission 决定。
         owner, _customer_names = sales_scope.doc_scope(employee_id)
         # 销售只开放通用 SOP 与本人名下合同文档；不开放内部经营报告、
         # 会议纪要和故障复盘（即使文中提到本人客户，也含训练任务/集群等内部信息）。
@@ -376,7 +378,7 @@ def search_docs(
         note = f"在你可见的 {visible_chunks} 个块里没有匹配；{source_label}没有返回结果。"
         if not vector_ready:
             note += f"（向量未启用：{_ENCODER_REASON}）"
-    if role == "sales":
+    if role == "sales" and current_actor() is None:
         note += (
             " 已按销售个人账号的文档范围过滤：本人在职客户归属的合同文档和通用 SOP；"
             "不含内部经营报告、会议纪要和故障复盘；没有绑定员工 id 的销售演示账号只能看到 SOP。"

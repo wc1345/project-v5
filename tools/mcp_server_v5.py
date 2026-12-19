@@ -28,11 +28,14 @@ from collections import defaultdict, deque
 from datetime import date, datetime, time as dtime, timezone
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 GRAPH = Path(r"E:\v5_graph\v5.kuzu")
 SCHEMA_JSON = ROOT / "data" / "v5" / "schema" / "schema.json"
@@ -55,7 +58,10 @@ server = MCPServer(
         "问文档/制度/会议/事故复盘/合同条款，先用 v5_search 做混合检索，拿到 chunk_id、来源再回答；"
         "问统计、明细、金额、人员等表格数据，先用 v5_schema 看表结构，再用 v5_sql 写只读 SQL（PostgreSQL 语法）；"
         "问实体关系、上下游、路径、实体邻居，先用 kuzu_schema 看图的结构，再用 kuzu_query 写只读 Cypher。"
-        "拿不准实体叫什么可以先用 v5_entity_lookup 查注册表。所有工具都只读。"
+        "拿不准实体叫什么可以先用 v5_entity_lookup / resolve_entity 查注册表。"
+        "另有结构化工具：describe（目录与可见边界）、ask / semantic_query（白名单指标）、link_query（受控多跳）、"
+        "find_rows / aggregate（单表明细与聚合）、verify / profile / compare / assess（核验与档案对照）、ask_kg（图谱事实）。"
+        "权限由系统按当前登录用户自动过滤，工具参数里没有角色。所有工具都只读。"
     ),
 )
 
@@ -132,6 +138,10 @@ _RATE_LIMIT = {
     "v5_search": 40, "v5_sql": 60, "v5_schema": 80,
     "v5_entity_lookup": 60, "kuzu_query": 40, "kuzu_schema": 40,
     "v5_inbox_add": 10,
+    # 同学版智能体工具
+    "describe": 30, "ask_kg": 60, "ask": 60, "find_rows": 60, "aggregate": 60,
+    "profile": 60, "compare": 30, "verify": 30, "assess": 30,
+    "semantic_query": 60, "link_query": 60, "resolve_entity": 60,
 }
 _DEFAULT_RATE_LIMIT = 60
 _CONCURRENCY_LIMIT = 4
@@ -141,6 +151,10 @@ _TOOL_TIMEOUT = {
     "v5_search": 30.0, "v5_sql": 15.0, "v5_schema": 8.0,
     "v5_entity_lookup": 10.0, "kuzu_query": 15.0, "kuzu_schema": 8.0,
     "v5_inbox_add": 15.0,
+    # 同学版智能体工具
+    "describe": 15.0, "ask_kg": 12.0, "ask": 15.0, "find_rows": 12.0, "aggregate": 12.0,
+    "profile": 15.0, "compare": 20.0, "verify": 20.0, "assess": 25.0,
+    "semantic_query": 20.0, "link_query": 20.0, "resolve_entity": 10.0,
 }
 _DEFAULT_TIMEOUT = 20.0
 AUDIT_LOG = ROOT / "data" / "v5" / "logs" / "tool_audit.jsonl"
@@ -232,7 +246,7 @@ def _ctx_uid(ctx) -> str:
         return "anon"
 
 
-async def _guarded(ctx, tool: str, fn, *args):
+async def _guarded(ctx, tool: str, fn, *args, preview: str = ""):
     """统一护栏：先限流/并发/熔断，再在独立线程里限时执行，记审计日志。"""
     uid = _ctx_uid(ctx)
     blocked = _guard_begin(uid, tool)
@@ -241,7 +255,7 @@ async def _guarded(ctx, tool: str, fn, *args):
         return _dumps({"error": blocked})
     t0 = time.monotonic()
     timeout = _TOOL_TIMEOUT.get(tool, _DEFAULT_TIMEOUT)
-    arg_preview = str(args[0])[:120] if args and isinstance(args[0], str) else ""
+    arg_preview = preview or (str(args[0])[:120] if args and isinstance(args[0], str) else "")
     try:
         out = await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=timeout)
     except asyncio.TimeoutError:
@@ -338,6 +352,40 @@ def _dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, default=str)
 
 
+# ---------------- 当前用户的检索策略 actor（权限包 → 同学 retrieval 模块的角色配置） ----------------
+
+def _actor_for(uid: str):
+    """当前用户的检索策略（权限包 → role / tables / scopes / 图类型 / 员工绑定）；没授权返回 None。"""
+    from retrieval.actor import build_actor
+
+    return build_actor(uid)
+
+
+def _call_in_actor(fn, actor, args: tuple, kwargs: dict):
+    """在工作线程里绑定 actor 上下文后执行 retrieval 的检索函数。"""
+    from retrieval import policy
+
+    token = policy.set_actor(actor)
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        policy.reset_actor(token)
+
+
+async def _actor_from_ctx(ctx):
+    uid, err = _verified_uid(ctx)
+    if err:
+        return None, _dumps({"error": err})
+    actor = await asyncio.to_thread(_actor_for, uid)
+    if not actor or not actor.get("scopes"):
+        return None, _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
+    return actor, None
+
+
+async def _run_agent_tool(ctx, tool: str, fn, actor, *args, preview: str = "", **kwargs) -> str:
+    return await _guarded(ctx, tool, _call_in_actor, fn, actor, args, kwargs, preview=preview)
+
+
 def _jsonable(v):
     if v is None or isinstance(v, (str, int, float, bool)):
         return v
@@ -418,7 +466,7 @@ def _sql_table_refs(sql: str) -> set[str]:
     return refs - ctes
 
 
-def _sql_sync(sql: str, allowed_tables: set[str] | None = None):
+def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
     s = (sql or "").strip()
     if not s:
         return {"error": "空的 SQL"}
@@ -431,7 +479,7 @@ def _sql_sync(sql: str, allowed_tables: set[str] | None = None):
         refs = _sql_table_refs(s)
         bad = sorted(t for t in refs if t not in allowed_tables)
         if bad:
-            return {"error": f"当前用户没有权限查询这些表: {', '.join(bad)}"}
+            return {"error": f"当前用户没有权限查询这些表: {', '.join(bad)}{hint}"}
     conn = _pg()
     try:
         conn.set_session(readonly=True, autocommit=True)
@@ -463,16 +511,25 @@ def _sql_sync(sql: str, allowed_tables: set[str] | None = None):
         "库里是 V5 的业务数据：68 张表（客户、合同、订单、发票、回款、项目、任务、缺陷、员工、考勤、薪酬、GPU 集群/用量/成本、"
         "训练任务、费用、预算、收入等）+ v5_chunks + entity_registry。表名和字段先用 v5_schema 查。"
         "例：SELECT customer_id, name, industry FROM customer LIMIT 5。聚合统计可以直接写 GROUP BY。"
+        "权限按当前登录用户的权限包过滤；涉及销售个人行级或字段脱敏的表（如 contract/order/receipt/customer 等）"
+        "v5_sql 不开放，请改用 find_rows / aggregate / ask / semantic_query / link_query 这些会过滤的结构化工具。"
     ),
 )
 async def v5_sql(ctx: Context, sql: str) -> str:
     uid, err = _verified_uid(ctx)
     if err:
         return _dumps({"error": err})
-    allowed = await asyncio.to_thread(_allowed_tables, uid)
-    if not allowed:
+    actor = await asyncio.to_thread(_actor_for, uid)
+    if not actor or not actor.get("tables"):
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
-    return await _guarded(ctx, "v5_sql", _sql_sync, sql, allowed)
+    from retrieval.actor import sql_blocked_tables
+
+    blocked = sql_blocked_tables(actor)
+    allowed = set(actor["tables"]) - blocked
+    hint = ""
+    if blocked:
+        hint = "（这些表涉及行级/字段级权限，请改用 find_rows / aggregate / ask / semantic_query / link_query 等工具）"
+    return await _guarded(ctx, "v5_sql", _sql_sync, sql, allowed, hint)
 
 
 # ---------------- 表结构 ----------------
@@ -767,6 +824,283 @@ def _kuzu_schema_sync(table: str, keyword: str):
 )
 async def kuzu_schema(ctx: Context, table: str = "", keyword: str = "") -> str:
     return await _guarded(ctx, "kuzu_schema", _kuzu_schema_sync, (table or "").strip(), (keyword or "").strip())
+
+
+# ---------------- 同学版智能体工具（12 个）：同一套 HMAC 身份 + 护栏 + 权限包 ----------------
+# 来自 classmate 的 agent/mcp_server.py：身份从 X-Role/X-Employee-Id 换成我们的平台委托签名，
+# 可见范围由「权限包 + 员工绑定」经 retrieval/actor.py 动态决定（不再读 roles_v5.json 的表白名单）。
+
+@server.tool(
+    name="describe",
+    description=(
+        "查看当前账号能看到的图谱类/关系、文档清单和数据层目录（现场查询）。"
+        "文档清单默认只列第 1 页（每页 20 份），可 page/page_size 翻页；include_docs=false 只看计数。"
+        "传 table（如 contract）可看该表字段。返回里 docs_hidden 说明哪些文档存在但当前账号看不到，"
+        "别把「看不到」说成「没有」。"
+    ),
+)
+async def describe(ctx: Context, table: str = "", page: int = 1, page_size: int = 20,
+                   include_docs: bool = True) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "describe", T.tool_describe, actor, actor["role"],
+        table=table or "", employee_id=actor["employee_id"],
+        page=page, page_size=page_size, include_docs=bool(include_docs),
+        preview=table or "describe",
+    )
+
+
+@server.tool(
+    name="ask_kg",
+    description=(
+        "查 V5 图谱中某个实体的事实（节点属性）和相邻关系。"
+        "name 用实体名或编号（字节跳动、HT-0001、HF-054）；what 收窄字段/关系名；reverse=true 只查指向它的关系。"
+        "返回 facts 数组（每条带 subject、rel、object、source）；有歧义时 error=ambiguous 并给 candidates。"
+    ),
+)
+async def ask_kg(ctx: Context, name: str, what: str = "", reverse: bool = False) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "ask_kg", T.tool_kg, actor, name, actor["role"],
+        what=what or "", reverse=bool(reverse), employee_id=actor["employee_id"],
+        preview=name,
+    )
+
+
+@server.tool(
+    name="ask",
+    description=(
+        "把指标统计/排名/分布/比率问题交给 V5 指标语义层（白名单指标，不自由生成 SQL）。"
+        "可用指标随当前账号的权限包变化；不支持的指标返回 error=unsupported，没权限返回 error=denied。"
+        "返回 intent、rows、table、chart、note；n 为行数。"
+    ),
+)
+async def ask(ctx: Context, q: str) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "ask", T.tool_ask, actor, q, actor["role"],
+        employee_id=actor["employee_id"], preview=q,
+    )
+
+
+@server.tool(
+    name="find_rows",
+    description=(
+        "只读查询一张 V5 业务表的明细行（按当前账号权限包的表白名单开放）。"
+        "table 用 describe 返回的表名；where 是 {\"列名\": 等值}；columns 省略返回全部可见列；limit 自动限制在 1–50。"
+        "返回 rows、table、n 和来源。仅单表等值筛选、不写 SQL、不跨表 JOIN。"
+        "销售个人账号自动按本人名下范围过滤，RD 的敏感字段会脱敏。"
+    ),
+)
+async def find_rows(ctx: Context, table: str, where: dict[str, Any] | None = None,
+                    columns: list[str] | None = None, limit: int = 20) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "find_rows", T.tool_find_rows, actor, actor["role"], table,
+        where=where, columns=columns, limit=limit, employee_id=actor["employee_id"],
+        preview=f"{table} {where or ''}"[:120],
+    )
+
+
+@server.tool(
+    name="aggregate",
+    description=(
+        "对一张 V5 业务表的单列做只读聚合（按当前账号权限包的表白名单开放）。"
+        "op 只能是 count / sum / avg / min / max；where 是 {\"列名\": 等值}；group_by 最多两个字段，"
+        "结果按聚合值降序并自动限制 1–50 行。返回 rows、table、可能的 chart、n 和来源。"
+        "不写 SQL；比率、跨表指标请用 ask / semantic_query。"
+    ),
+)
+async def aggregate(ctx: Context, table: str, column: str, op: str,
+                    where: dict[str, Any] | None = None, group_by: list[str] | None = None,
+                    limit: int = 20) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "aggregate", T.tool_aggregate, actor, actor["role"], table, column, op,
+        where=where, group_by=group_by, limit=limit, employee_id=actor["employee_id"],
+        preview=f"{table}.{column} {op}"[:120],
+    )
+
+
+@server.tool(
+    name="profile",
+    description=(
+        "看一个实体的全部档案：一跳事实（属性和出入边）按关系类分组。"
+        "name 用实体名或编号；what 可按字段/关系名收窄。跟 ask_kg 的分工：ask_kg 查某一类事实，"
+        "profile 是「这家客户/这个人/这个项目到底有什么」的全量一跳。返回 entity、groups（rel/n/items）、note。"
+    ),
+)
+async def profile(ctx: Context, name: str, what: str = "", limit: int = 160) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "profile", T.tool_profile, actor, name, actor["role"],
+        what=what or "", limit=limit, employee_id=actor["employee_id"], preview=name,
+    )
+
+
+@server.tool(
+    name="compare",
+    description=(
+        "把几个实体放在同一维度上横向对照（同名档案并排）。"
+        "names 用逗号/顿号隔开（如「字节跳动,美团,中国移动」）；dimension 用字段/关系名收窄（空=全部一跳事实）。"
+        "返回 cols（每个实体一列）、table（可直接出表）和 note。"
+    ),
+)
+async def compare(ctx: Context, names: str, dimension: str = "") -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "compare", T.tool_compare, actor, names, actor["role"],
+        dimension=dimension or "", employee_id=actor["employee_id"], preview=names,
+    )
+
+
+@server.tool(
+    name="verify",
+    description=(
+        "只读地核一个数：用表列聚合或指标语义层重算，和说法里的数字比对。"
+        "claim：要核的说法原样（须包含数字，如「2026 Q3 营业收入 4,964.5 万元」）；"
+        "metric：表列 `表名.列名`（如 contract.total_amount）或指标 key/中文名（如 headcount / 在职员工人数）；"
+        "where：可选等值条件（对象或 '列=值'）；op：表列模式的 count/sum/avg/min/max。"
+        "返回 ok(true/false/null)、claim_value、table_value、unit、diff 和 note；权限不足返回 error=denied。"
+    ),
+)
+async def verify(ctx: Context, claim: str, metric: str,
+                 where: dict[str, Any] | str | None = None, op: str = "count") -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "verify", T.tool_verify, actor, claim, metric, actor["role"],
+        where=where, op=op, employee_id=actor["employee_id"], preview=metric[:120],
+    )
+
+
+@server.tool(
+    name="assess",
+    description=(
+        "把一个实体（人/客户/合同/项目/GPU 集群/API 租户）能算的维度一次算完：跨表聚合给分维度数字（带来源说明）和 table。"
+        "这里只给数、不下结论；权限不够的维度会标注限制，不泄露受保护字段。先用 profile 认得实体。"
+    ),
+)
+async def assess(ctx: Context, name: str) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "assess", T.tool_assess, actor, name, actor["role"],
+        employee_id=actor["employee_id"], preview=name,
+    )
+
+
+@server.tool(
+    name="semantic_query",
+    description=(
+        "按「指标 + 维度 + 期间 + 过滤」查询 V5 白名单语义指标（只读、不写 SQL）。"
+        "metric：指标 key / 中文名，如 contract_amount、contract_count、order_amount、receipt_amount、"
+        "gross_margin、revenue_amount、headcount、budget_execution、api_usage、gpu_utilization、bug_count、customer_count；"
+        "period：如 2026、2026 Q3、2026-11、2026-01~2026-06（空=全部期间）；"
+        "dimension：最多两个分组维度，可用中文别名（客户/产品线/业务线/状态/部门/月份/季度/集群/模型等）或表字段名；"
+        "filters：等值过滤对象，也支持 {\"amount\": {\"op\": \"gte\", \"value\": 100000}} 这样的操作符写法。"
+        "返回 rows / table / chart / total / n / note。可用指标随权限包变化，权限不足 error=denied。"
+    ),
+)
+async def semantic_query(ctx: Context, metric: str, period: str = "", dimension: str = "",
+                         filters: dict[str, Any] | list[dict[str, Any]] | None = None,
+                         limit: int = 20) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "semantic_query", T.tool_semantic_query, actor, actor["role"], metric,
+        period=period or "", dimension=dimension or "", filters=filters, limit=limit,
+        employee_id=actor["employee_id"], preview=metric[:120],
+    )
+
+
+@server.tool(
+    name="link_query",
+    description=(
+        "按 schema 血缘做受控多跳关联查询（单链路 JOIN，只读、不写 SQL，1–5 跳）。"
+        "适合固定链路：客户→合同→订单→发票→回款、客户→项目→缺陷/里程碑、合同→回款、项目→缺陷/验收等。"
+        "start：起点值（实体名/编号）；start_table：起点表（留空按 start 实体解析）；"
+        "target：目标表名/中文名，或直接传 path（如 \"customer->contract->order->invoice->receipt\"）；"
+        "hops：未传 path 时允许的最大跳数；filters：目标表等值/操作符过滤（跨表写 {\"表名.列名\": 值}）；"
+        "columns：要返回的列（留空返回全部可见列 + 中间表主键列）。"
+        "返回 path / joins / rows / table / n / note；链路任一表不在当前账号权限包会被拒绝（error=denied）。"
+    ),
+)
+async def link_query(ctx: Context, start: str = "", start_table: str = "", start_column: str = "",
+                     target: str = "", path: str = "", hops: int = 4,
+                     filters: dict[str, Any] | list[dict[str, Any]] | None = None,
+                     columns: str | list[str] | None = None, limit: int = 20) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "link_query", T.tool_link_query, actor, actor["role"],
+        start=start or "", start_table=start_table or "", start_column=start_column or "",
+        target=target or "", path=path or "", hops=hops, filters=filters,
+        columns=columns, limit=limit, employee_id=actor["employee_id"],
+        preview=f"{start}->{target} {path}"[:120],
+    )
+
+
+@server.tool(
+    name="resolve_entity",
+    description=(
+        "把用户给的称呼解析成标准实体/候选/术语口径，歧义时供 clarify 点选。"
+        "name：待解析的名字、编号或术语（如 字节跳动、HT-0001、张伟）；kind：可选类别过滤（employee/customer/contract 等）；"
+        "context：可选上下文原句，用于候选排序。返回 status（resolved/ambiguous/term/not_found/denied）、entity、"
+        "candidates、terms、note；status=ambiguous 时带 error=ambiguous 与 candidates，不要猜，先向用户确认。"
+    ),
+)
+async def resolve_entity(ctx: Context, name: str, kind: str = "", context: str = "", limit: int = 8) -> str:
+    actor, err = await _actor_from_ctx(ctx)
+    if err:
+        return err
+    from agent import tools_v5 as T
+
+    return await _run_agent_tool(
+        ctx, "resolve_entity", T.tool_resolve_entity, actor, name, actor["role"],
+        kind=kind or "", context=context or "", limit=limit,
+        employee_id=actor["employee_id"], preview=name,
+    )
 
 
 # ---------------- 鉴权 + 启动 ----------------
