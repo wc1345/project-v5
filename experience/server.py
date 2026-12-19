@@ -164,6 +164,31 @@ def _has_hr_perm(uid: str) -> bool:
         return False
 
 
+def _role_from_scopes(scopes: list[str]) -> str | None:
+    """权限包 scope → 界面四角色；没授权返回 None。"""
+    s = set(scopes)
+    if not s:
+        return None
+    if {"internal", "sales", "rd", "admin", "hr"} <= s:
+        return "boss"
+    if "rd" in s and "sales" not in s and "admin" not in s:
+        return "rd"
+    if "sales" in s:
+        return "sales"
+    if "admin" in s or "hr" in s:
+        return "admin"
+    return "sales"
+
+
+def _employee_id(uid: str) -> str:
+    """权限包 profiles 里的员工绑定（销售个人行级 / 前端 employeeId）。"""
+    try:
+        cfg = json.loads((V5_ROOT / "tools" / "permission_packages.json").read_text(encoding="utf-8"))
+        return str(((cfg.get("profiles") or {}).get(uid) or {}).get("employee_id") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _web_role(y: dict) -> str:
     """Yuxi 用户 → web 的四角色（boss/sales/rd/admin）。只影响界面；数据权限由 MCP 侧裁定。"""
     uname = str(y.get("username") or y.get("uid") or "")
@@ -173,13 +198,21 @@ def _web_role(y: dict) -> str:
             return ROLE_OVERRIDES[k]
     if y.get("role") == "superadmin":
         return "boss"
+    by_scope = _role_from_scopes(_user_scopes(uid))
+    if by_scope:
+        return by_scope
     return "admin" if _has_hr_perm(uid) else "sales"
 
 
 def _web_user(y: dict) -> dict:
     uname = str(y.get("username") or y.get("uid") or "")
+    uid = str(y.get("uid") or uname)
     role = _web_role(y)
-    return {"username": uname, "display": uname, "role": role, "roleLabel": ROLE_LABELS[role]}
+    out = {"username": uname, "display": uname, "role": role, "roleLabel": ROLE_LABELS[role]}
+    emp = _employee_id(uid)
+    if emp:
+        out["employeeId"] = emp
+    return out
 
 
 def _yuxi_get(token: str, path: str, attempts: int = 3, timeout: float = 60) -> dict:
@@ -490,6 +523,10 @@ def _graph_from_turn(turn_items: list[dict], answer: str, uid: str = "") -> dict
             continue
         name, args = calls.get(it.get("call_id"), ("", {}))
         out = B._parse_out(it.get("output"))
+        # 同学版图谱工具（ask_kg / profile / compare / assess）自带 GraphData（已按权限过滤）
+        if isinstance(out, dict) and isinstance(out.get("graph"), dict) and out["graph"].get("nodes"):
+            g0 = out["graph"]
+            return (_filter_graph(g0, uid) if uid else g0) or g0
         if name == "v5_entity_lookup":
             graph_related = True
             ents = out.get("entities") if isinstance(out, dict) else None
@@ -635,12 +672,18 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, {"items": items})
                     return
                 focus = (q.get("focus") or ["字节跳动"])[0]
+                depth_raw = str((q.get("depth") or ["2"])[0]).strip().lower()
+                expand_type = (q.get("expand_type") or [""])[0] or None
+                if depth_raw == "auto":
+                    depth = "auto"
+                else:
+                    try:
+                        depth = max(1, min(3, int(depth_raw)))
+                    except ValueError:
+                        depth = 2
                 try:
-                    depth = max(1, min(3, int((q.get("depth") or ["2"])[0])))
-                except ValueError:
-                    depth = 2
-                try:
-                    out = _graph().subgraph(focus, role=GRAPH_ROLE, depth=depth)
+                    out = _graph().subgraph(focus, role=GRAPH_ROLE, depth=depth,
+                                            expand_type=expand_type)
                 except Exception as e:  # noqa: BLE001
                     self._err(500, 500, f"图库暂不可用：{type(e).__name__}: {e}")
                     return

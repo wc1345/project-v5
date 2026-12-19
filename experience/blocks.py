@@ -138,11 +138,47 @@ def _sql_table_name(sql: str) -> str:
         return ""
 
 
-def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
-    """从一轮的 items（function_call / function_call_output）里整理 citations 和 SQL 结果。
+# 结构化工具（同学版）：返回里有 table / chart，可直接做数据可视化
+_TABLE_TOOLS = ("ask", "semantic_query", "find_rows", "aggregate", "verify", "link_query")
+_GRAPH_TOOLS = ("ask_kg", "profile", "compare", "assess")
 
-    返回 (citations, sql_results)；sql_results 是该轮每条成功的 v5_sql 结果
-    （{"columns", "rows", "sql", "table"}）。只认成功返回：错误/空结果不算来源。
+
+def _tool_table(out: dict) -> dict | None:
+    """结构化工具结果 → {"columns", "rows", "title"}（优先用它自带的 table）。"""
+    table = out.get("table") if isinstance(out.get("table"), dict) else None
+    if isinstance(table, dict) and table.get("columns"):
+        return {
+            "columns": list(table.get("columns") or []),
+            "rows": list(table.get("rows") or []),
+            "title": str(table.get("title") or out.get("title") or out.get("metric") or ""),
+        }
+    cols = list(out.get("columns") or [])
+    rows = out.get("rows") or []
+    if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+        cols = cols or list(rows[0].keys())
+        rows = [[r.get(c) for c in cols] for r in rows]
+    if not cols:
+        return None
+    return {"columns": cols, "rows": list(rows), "title": str(out.get("title") or out.get("metric") or "")}
+
+
+def _graph_snippet(out: dict) -> str:
+    for key in ("facts", "groups", "rows", "cols"):
+        items = out.get(key)
+        if isinstance(items, list) and items:
+            first = items[0]
+            if isinstance(first, dict):
+                return _one_line(str(first.get("subject") or first.get("rel") or first.get("object") or first), 100)
+            return _one_line(str(first), 100)
+    return ""
+
+
+def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
+    """从一轮的 items（function_call / function_call_output）里整理 citations 和表格结果。
+
+    返回 (citations, table_results)；table_results 来自成功的 v5_sql 和结构化工具
+    （ask / semantic_query / find_rows / aggregate / verify / link_query），每条形如
+    {"columns", "rows", "sql"/"chart", "table", "citation_id"}。只认成功返回：错误/空结果不算来源。
     """
     calls: dict[str, tuple[str, dict]] = {}
     for it in items:
@@ -157,8 +193,8 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
 
     citations: list[dict] = []
     seen: set[str] = set()
-    sql_results: list[dict] = []
-    n_sql = n_graph = 0
+    table_results: list[dict] = []
+    n_sql = n_table = n_graph = 0
 
     def add(c: dict) -> None:
         cid = str(c.get("id") or "")
@@ -205,8 +241,52 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
                            + (f"；首行：{_one_line(' | '.join(str(v) for v in rows[0]), 100)}" if rows else ""),
                 "kind": "table",
             })
-            sql_results.append({"columns": cols, "rows": rows, "sql": str(args.get("sql") or ""),
-                                "table": table, "citation_id": cid})
+            table_results.append({"columns": cols, "rows": rows, "sql": str(args.get("sql") or ""),
+                                  "table": table, "citation_id": cid})
+        elif name in _TABLE_TOOLS and isinstance(out, dict) and not out.get("error"):
+            tbl = _tool_table(out)
+            if not tbl or not tbl["columns"]:
+                continue
+            n_table += 1
+            cid = f"{name}-{n_table}"
+            cols, rows = tbl["columns"], tbl["rows"]
+            title = tbl.get("title") or name
+            first_row = ""
+            if rows:
+                r0 = rows[0] if isinstance(rows[0], (list, tuple)) else list(rows[0].values())
+                first_row = f"；首行：{_one_line(' | '.join(str(v) for v in r0), 100)}"
+            add({
+                "id": cid,
+                "title": title,
+                "source": str(out.get("source") or "PostgreSQL v5"),
+                "section": "表格",
+                "rows": len(rows),
+                "snippet": "列：" + "、".join(str(c) for c in cols[:8]) + first_row,
+                "kind": "table",
+            })
+            table_results.append({
+                "columns": cols, "rows": rows,
+                "chart": out.get("chart") if isinstance(out.get("chart"), dict) else None,
+                "title": title, "citation_id": cid,
+            })
+        elif name in _GRAPH_TOOLS and isinstance(out, dict) and not out.get("error"):
+            n_graph += 1
+            target = out.get("query") or out.get("names") or out.get("name") or ""
+            title = {
+                "ask_kg": f"图谱：{target}" if target else "图谱查询结果",
+                "profile": f"档案：{target}" if target else "实体档案",
+                "compare": f"横向对照：{target}" if target else "横向对照",
+                "assess": f"维度评估：{target}" if target else "维度评估",
+            }.get(name, "图谱查询结果")
+            add({
+                "id": f"graph-{n_graph}",
+                "title": _one_line(title, 80),
+                "source": "Kùzu 知识图谱",
+                "section": "图谱",
+                "rows": out.get("n", 0) if isinstance(out.get("n"), int) else None,
+                "snippet": _graph_snippet(out),
+                "kind": "graph",
+            })
         elif name == "kuzu_query" and isinstance(out, dict) and "columns" in out:
             n_graph += 1
             cypher = _one_line(str(args.get("cypher") or ""), 100)
@@ -219,7 +299,7 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
                 "snippet": cypher,
                 "kind": "graph",
             })
-    return citations, sql_results
+    return citations, table_results
 
 
 # ---------------- SQL 结果 → 右侧「数据」工作区的可视化块（chart / table） ----------------
@@ -317,8 +397,9 @@ def _chart_from_sql(cols: list, rows: list[list]) -> dict | None:
 def build_visual_blocks(sql_results: list[dict], answer_blocks: list[dict]) -> list[dict]:
     """产出要交给右侧「数据」工作区的可视化块：
 
-    - 从本轮所有成功 SQL 结果里挑最合适的一条 → 能出图就 chart + table，否则只 table；
-    - 没有 SQL 可视化时，保留回答文本里本来就有的 table 块（Markdown 表格转来的）。
+    - 从本轮所有成功的表格结果（v5_sql / 结构化工具）里挑最合适的一条 → 能出图就 chart + table，否则只 table；
+      结构化工具自带 chart 时直接用它的 chart；
+    - 没有表格结果时，保留回答文本里本来就有的 table 块（Markdown 表格转来的）。
     """
     picked = _pick_sql_result(sql_results)
     if picked:
@@ -326,17 +407,23 @@ def build_visual_blocks(sql_results: list[dict], answer_blocks: list[dict]) -> l
         rows = [[("" if v is None else str(v)) for v in list(r)[:len(cols)]] for r in (picked.get("rows") or [])]
         refs = [picked["citation_id"]] if picked.get("citation_id") else []
         out: list[dict] = []
-        chart = _chart_from_sql(cols, picked.get("rows") or [])
+        chart = picked.get("chart") if isinstance(picked.get("chart"), dict) else None
+        if not (chart and chart.get("categories") and chart.get("series")):
+            chart = _chart_from_sql(cols, picked.get("rows") or [])
+        else:
+            chart = dict(chart)
         if chart:
             if refs:
                 chart["refs"] = refs
             out.append({"type": "chart", "spec": chart})
         spec = {"columns": cols, "rows": rows}
+        if picked.get("title"):
+            spec["title"] = str(picked["title"])
         if refs:
             spec["refs"] = refs
         out.append({"type": "table", "spec": spec})
         return out
-    # 无 SQL 可视化：把 answer 里已有的表格（Markdown）当数据块
+    # 无表格结果：把 answer 里已有的表格（Markdown）当数据块
     return [b for b in answer_blocks if b.get("type") in ("chart", "table")]
 
 
