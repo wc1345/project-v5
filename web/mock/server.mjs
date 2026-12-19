@@ -147,7 +147,9 @@ async function handle(req, res) {
     const body = await readBody(req)
     const username = String(body.username || '').trim()
     const password = String(body.password || '')
-    const demo = USERS[username]
+    // 真实环境用的是这几个账号（登录页默认也会填它们）；mock 里映射回角色键
+    const aliases = { '342561': 'boss', demo_sales: 'sales', demo_hr: 'admin', sales_0096: 'sales' }
+    const demo = USERS[username] || USERS[aliases[username] || '']
     if (!demo || !password) {
       return error(res, 'INVALID_CREDENTIALS', 401)
     }
