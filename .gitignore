@@ -19,7 +19,7 @@ data/v5/*
 !data/v5/selfcheck_report.md
 !data/v5/v5_pg.dump
 models/
-logs/
+/logs/
 *.npz
 *.docx
 !新数据/**/*.docx

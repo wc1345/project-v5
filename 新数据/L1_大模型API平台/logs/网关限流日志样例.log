@@ -1,0 +1,50 @@
+2026-11-11T20:14:07Z INFO tenant=TN-0007 path="POST /v1/chat/completions" status=429 latency_ms=1842 reason=quota_exceeded
+2026-11-11T20:14:08Z INFO tenant=TN-0007 path="POST /v1/chat/completions" status=429 latency_ms=1911 reason=quota_exceeded
+2026-11-11T20:14:31Z INFO tenant=TN-0012 path="POST /v1/chat/completions" status=429 latency_ms=2103 reason=rate_limited
+2026-11-11T21:02:12Z INFO tenant=TN-0012 path="POST /v1/vision/analyze" status=429 latency_ms=2260 reason=rate_limited
+2026-11-11T22:37:44Z INFO tenant=TN-0019 path="POST /v1/chat/completions" status=429 latency_ms=1688 reason=rate_limited
+2026-11-11T20:00:00Z INFO tenant=TN-0007 path="/v1/chat/completions" status=500 latency_ms=900 tokens_in=1200 tokens_out=800 model=DeepMind-Pro
+2026-11-11T20:07:13Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=937 tokens_in=1291 tokens_out=847 model=DeepMind-Pro
+2026-11-11T20:14:26Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=974 tokens_in=1382 tokens_out=894 model=DeepMind-Pro
+2026-11-11T20:21:39Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=1011 tokens_in=1473 tokens_out=941 model=DeepMind-Pro
+2026-11-11T20:28:52Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=1048 tokens_in=1564 tokens_out=988 model=DeepMind-Pro
+2026-11-11T20:35:05Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=1085 tokens_in=1655 tokens_out=1035 model=DeepMind-Pro
+2026-11-11T20:42:18Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=1122 tokens_in=1746 tokens_out=1082 model=DeepMind-Pro
+2026-11-11T20:49:31Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=1159 tokens_in=1837 tokens_out=1129 model=DeepMind-Pro
+2026-11-11T20:56:44Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=1196 tokens_in=1928 tokens_out=1176 model=DeepMind-Pro
+2026-11-11T20:03:57Z INFO tenant=TN-0011 path="/v1/chat/completions" status=500 latency_ms=1233 tokens_in=2019 tokens_out=1223 model=DeepMind-Pro
+2026-11-11T20:10:10Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=1270 tokens_in=2110 tokens_out=1270 model=DeepMind-Pro
+2026-11-11T20:17:23Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=1307 tokens_in=2201 tokens_out=1317 model=DeepMind-Pro
+2026-11-11T20:24:36Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=1344 tokens_in=2292 tokens_out=1364 model=DeepMind-Pro
+2026-11-11T20:31:49Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=1381 tokens_in=2383 tokens_out=1411 model=DeepMind-Pro
+2026-11-11T20:38:02Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=1418 tokens_in=2474 tokens_out=1458 model=DeepMind-Pro
+2026-11-11T20:45:15Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=1455 tokens_in=2565 tokens_out=1505 model=DeepMind-Pro
+2026-11-11T20:52:28Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=1492 tokens_in=2656 tokens_out=1552 model=DeepMind-Pro
+2026-11-11T20:59:41Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=1529 tokens_in=2747 tokens_out=1599 model=DeepMind-Pro
+2026-11-11T20:06:54Z INFO tenant=TN-0010 path="/v1/chat/completions" status=500 latency_ms=1566 tokens_in=2838 tokens_out=1646 model=DeepMind-Pro
+2026-11-11T20:13:07Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=1603 tokens_in=2929 tokens_out=1693 model=DeepMind-Pro
+2026-11-11T20:20:20Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=1640 tokens_in=3020 tokens_out=1740 model=DeepMind-Pro
+2026-11-11T20:27:33Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=1677 tokens_in=3111 tokens_out=1787 model=DeepMind-Pro
+2026-11-11T20:34:46Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=1714 tokens_in=3202 tokens_out=1834 model=DeepMind-Pro
+2026-11-11T20:41:59Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=1751 tokens_in=3293 tokens_out=1881 model=DeepMind-Pro
+2026-11-11T20:48:12Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=1788 tokens_in=3384 tokens_out=1928 model=DeepMind-Pro
+2026-11-11T20:55:25Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=1825 tokens_in=3475 tokens_out=1975 model=DeepMind-Pro
+2026-11-11T20:02:38Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=1862 tokens_in=3566 tokens_out=2022 model=DeepMind-Pro
+2026-11-11T20:09:51Z INFO tenant=TN-0009 path="/v1/chat/completions" status=500 latency_ms=1899 tokens_in=3657 tokens_out=2069 model=DeepMind-Pro
+2026-11-11T20:16:04Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=1936 tokens_in=3748 tokens_out=2116 model=DeepMind-Pro
+2026-11-11T20:23:17Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=1973 tokens_in=3839 tokens_out=2163 model=DeepMind-Pro
+2026-11-11T21:30:30Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=2010 tokens_in=3930 tokens_out=2210 model=DeepMind-Pro
+2026-11-11T21:37:43Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=2047 tokens_in=4021 tokens_out=2257 model=DeepMind-Pro
+2026-11-11T21:44:56Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=2084 tokens_in=4112 tokens_out=2304 model=DeepMind-Pro
+2026-11-11T21:51:09Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=2121 tokens_in=4203 tokens_out=2351 model=DeepMind-Pro
+2026-11-11T21:58:22Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=2158 tokens_in=4294 tokens_out=2398 model=DeepMind-Pro
+2026-11-11T21:05:35Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=2195 tokens_in=4385 tokens_out=2445 model=DeepMind-Pro
+2026-11-11T21:12:48Z INFO tenant=TN-0008 path="/v1/chat/completions" status=500 latency_ms=2232 tokens_in=4476 tokens_out=2492 model=DeepMind-Pro
+2026-11-11T21:19:01Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=2269 tokens_in=4567 tokens_out=2539 model=DeepMind-Pro
+2026-11-11T21:26:14Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=2306 tokens_in=4658 tokens_out=2586 model=DeepMind-Pro
+2026-11-11T21:33:27Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=2343 tokens_in=4749 tokens_out=2633 model=DeepMind-Pro
+2026-11-11T21:40:40Z INFO tenant=TN-0007 path="/v1/chat/completions" status=200 latency_ms=2380 tokens_in=4840 tokens_out=2680 model=DeepMind-Pro
+2026-11-11T21:47:53Z INFO tenant=TN-0008 path="/v1/chat/completions" status=200 latency_ms=2417 tokens_in=4931 tokens_out=2727 model=DeepMind-Pro
+2026-11-11T21:54:06Z INFO tenant=TN-0009 path="/v1/chat/completions" status=200 latency_ms=2454 tokens_in=5022 tokens_out=2774 model=DeepMind-Pro
+2026-11-11T21:01:19Z INFO tenant=TN-0010 path="/v1/chat/completions" status=200 latency_ms=2491 tokens_in=5113 tokens_out=2821 model=DeepMind-Pro
+2026-11-11T21:08:32Z INFO tenant=TN-0011 path="/v1/chat/completions" status=200 latency_ms=2528 tokens_in=5204 tokens_out=2868 model=DeepMind-Pro

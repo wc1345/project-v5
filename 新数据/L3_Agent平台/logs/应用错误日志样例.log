@@ -1,0 +1,9 @@
+2026-10-12T01:00:00Z ERROR app_id=AP-0007 env=prod retry=0 message="LLMTimeoutError: upstream 30s exceeded" trace=1000-c1d9
+2026-10-13T02:13:17Z ERROR app_id=AP-0011 env=prod retry=1 message="ToolExecutionError: crm.query returned 500" trace=1037-c1d9
+2026-10-14T03:26:34Z ERROR app_id=AP-0019 env=prod retry=2 message="RateLimitError: tenant quota exhausted (429)" trace=1074-c1d9
+2026-10-15T04:39:51Z ERROR app_id=AP-0023 env=prod retry=0 message="KnowledgeBaseError: retrieval timeout 8s" trace=1111-c1d9
+2026-10-16T05:52:08Z ERROR app_id=AP-0031 env=prod retry=1 message="LLMTimeoutError: upstream 30s exceeded" trace=1148-c1d9
+2026-10-12T06:05:25Z ERROR app_id=AP-0044 env=prod retry=2 message="SchemaValidationError: output missing field 'amount'" trace=1185-c1d9
+2026-10-13T07:18:42Z ERROR app_id=AP-0052 env=prod retry=0 message="ToolExecutionError: erp.write permission denied" trace=1222-c1d9
+2026-10-14T08:31:59Z ERROR app_id=AP-0061 env=prod retry=1 message="VectorStoreError: index 'kb-fin' unavailable" trace=1259-c1d9
+2026-10-16T03:20:00Z INFO summary window=7d errors=8 apps=8 p0=0 escalated=2
