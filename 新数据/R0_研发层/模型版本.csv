@@ -1,0 +1,19 @@
+﻿model_name,version,display,release_date,context_window,eval_score,train_cost_wan,status,note
+DeepMind-Lite,v0.9,DeepMind-Lite v0.9（MV-001）,2025-01-02,32768,71.5,118,已下线,内测版本，2025-08 停用
+DeepMind-Lite,v1.0,DeepMind-Lite v1.0（MV-002）,2025-01-06,32768,74.2,146,已发布,首个商用版本
+DeepMind-Lite,v1.5,DeepMind-Lite v1.5（MV-003）,2025-09-01,32768,79.4,132,已发布,降价 25%，与目录价 v1.5 对齐
+DeepMind-Lite,v1.6,DeepMind-Lite v1.6（MV-004）,2026-07-01,32768,81.1,121,已发布,长文本稳定性提升
+DeepMind-Lite,v1.7,DeepMind-Lite v1.7（MV-005）,2026-11-20,32768,83.6,108,研发中,算法组在训，目标 12 月灰度
+DeepMind Pro,v0.9,DeepMind Pro v0.9（MV-006）,2025-01-03,131072,78.9,420,已下线,内部验证版本
+DeepMind Pro,v1.0,DeepMind Pro v1.0（MV-007）,2025-01-08,131072,82.3,512,已发布,旗舰版本首发
+DeepMind Pro,v1.5,DeepMind Pro v1.5（MV-008）,2025-03-18,131072,84.1,486,已发布,推理链路重构
+DeepMind Pro,v1.6,DeepMind Pro v1.6（MV-009）,2025-09-01,131072,85.6,455,已发布,降价与限流优化同步发布
+DeepMind Pro,v2.0,DeepMind Pro v2.0（MV-010）,2026-05-01,131072,89.2,398,已发布,架构升级，评测分 82→89（发布评审会）
+DeepMind Pro,v2.1,DeepMind Pro v2.1（MV-011）,2026-10-01,131072,90.4,372,已发布,上下文与工具调用增强
+DeepMind Pro,v2.2,DeepMind Pro v2.2（MV-012）,2026-12-10,131072,91.0,350,研发中,目标 2027Q1 发布
+Vision-Multimodal,v0.8,Vision-Multimodal v0.8（MV-013）,2025-01-04,65536,69.8,96,已下线,早期多模态验证
+Vision-Multimodal,v1.0,Vision-Multimodal v1.0（MV-014）,2025-01-10,65536,76.4,128,已发布,图文理解商用首发
+Vision-Multimodal,v1.2,Vision-Multimodal v1.2（MV-015）,2026-01-05,65536,83.2,112,已发布,文档图表解析增强
+Vision-Multimodal,v1.3,Vision-Multimodal v1.3（MV-016）,2026-10-15,65536,85.7,104,研发中,视频帧理解
+DeepMind Voice,v1.0,DeepMind Voice v1.0（MV-017）,2026-06-01,16384,78.3,88,已发布,语音入线首发
+DeepMind Voice,v1.1,DeepMind Voice v1.1（MV-018）,2026-12-05,16384,80.1,76,研发中,方言与噪声场景优化

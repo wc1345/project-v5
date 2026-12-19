@@ -7,12 +7,22 @@ __pycache__/
 .env
 
 # 数据、模型、日志
-data/
+# 派生文本产物（chunks/schema/dict/评测/自检/PG 转储）入库，方便同学一次拉下来；
+# 缓存、旧图副本、日志、模型不入库。
+data/*
+!data/v5/
+data/v5/*
+!data/v5/chunks/
+!data/v5/schema/
+!data/v5/dict/
+!data/v5/eval_retrieval_report.json
+!data/v5/selfcheck_report.md
+!data/v5/v5_pg.dump
 models/
 logs/
-v5_export/
 *.npz
 *.docx
+!新数据/**/*.docx
 *.tmp
 
 # 备份 / 工具缓存

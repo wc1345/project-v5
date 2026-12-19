@@ -1,0 +1,26 @@
+﻿product_id,display,name,product_line,business_line
+PRD-001,Vision-Multimodal API（PRD-001）,Vision-Multimodal API,大模型 API 平台,大模型 API 平台
+PRD-002,DeepMind-Lite API（PRD-002）,DeepMind-Lite API,大模型 API 平台,大模型 API 平台
+PRD-003,GeneralCustomer（PRD-003）,GeneralCustomer,行业智能客服 SaaS,行业智能客服 SaaS
+PRD-004,MediBot（PRD-004）,MediBot,行业智能客服 SaaS,行业智能客服 SaaS
+PRD-005,RetailBot（PRD-005）,RetailBot,行业智能客服 SaaS,行业智能客服 SaaS
+PRD-006,EduBot（PRD-006）,EduBot,行业智能客服 SaaS,行业智能客服 SaaS
+PRD-007,AgentBuilder-LowCode（PRD-007）,AgentBuilder-LowCode,AI Agent 开发平台,AI Agent 开发平台
+PRD-008,AgentOps（PRD-008）,AgentOps,AI Agent 开发平台,AI Agent 开发平台
+PRD-009,AgentMarket（PRD-009）,AgentMarket,AI Agent 开发平台,AI Agent 开发平台
+PRD-010,LabelText（PRD-010）,LabelText,数据标注平台,数据标注平台
+PRD-011,LabelImage（PRD-011）,LabelImage,数据标注平台,数据标注平台
+PRD-012,LabelAgent（PRD-012）,LabelAgent,数据标注平台,数据标注平台
+PRD-013,WarehouseVision（PRD-013）,WarehouseVision,计算机视觉解决方案,计算机视觉解决方案
+PRD-014,TrafficAnalyze（PRD-014）,TrafficAnalyze,计算机视觉解决方案,计算机视觉解决方案
+PRD-015,FaceAuth（PRD-015）,FaceAuth,计算机视觉解决方案,计算机视觉解决方案
+PRD-016,ComplianceCheck（PRD-016）,ComplianceCheck,NLP 行业解决方案,NLP 行业解决方案
+PRD-017,ContractReview（PRD-017）,ContractReview,NLP 行业解决方案,NLP 行业解决方案
+PRD-018,SentimentAnalyze（PRD-018）,SentimentAnalyze,NLP 行业解决方案,NLP 行业解决方案
+PRD-019,MLOps-One（PRD-019）,MLOps-One,AI 基础设施服务,AI 基础设施服务
+PRD-020,GPUCloud（PRD-020）,GPUCloud,AI 基础设施服务,AI 基础设施服务
+PRD-021,InferenceOpt（PRD-021）,InferenceOpt,AI 基础设施服务,AI 基础设施服务
+PRD-022,RecSys-Content（PRD-022）,RecSys-Content,智能推荐系统,智能推荐系统
+PRD-023,RecSys-Finance（PRD-023）,RecSys-Finance,智能推荐系统,智能推荐系统
+PRD-024,RecSys-Ecom（PRD-024）,RecSys-Ecom,智能推荐系统,智能推荐系统
+PRD-025,RecSys-Edu（PRD-025）,RecSys-Edu,智能推荐系统,智能推荐系统

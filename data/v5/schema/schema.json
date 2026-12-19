@@ -1,0 +1,7221 @@
+{
+ "customer": {
+  "file": "S0_主数据/客户.csv",
+  "rows": 60,
+  "columns": {
+   "customer_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "CUS-0001",
+     "CUS-0002",
+     "CUS-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "字节跳动（CUS-0001）",
+     "美团（CUS-0002）",
+     "拼多多（CUS-0003）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "字节跳动",
+     "美团",
+     "拼多多"
+    ]
+   },
+   "industry": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "互联网",
+     "互联网",
+     "互联网"
+    ]
+   },
+   "scale": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "中型企业",
+     "大型企业",
+     "大型企业"
+    ]
+   },
+   "region": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "华东",
+     "华中",
+     "华南"
+    ]
+   },
+   "cooperation_status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "在营",
+     "在营",
+     "在营"
+    ]
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "在营",
+     "在营",
+     "在营"
+    ]
+   },
+   "alias": {
+    "type": "text",
+    "null_rate": 0.967,
+    "distinct": 2,
+    "samples": [
+     "鲸渡科技",
+     "白鹭自动驾驶"
+    ]
+   },
+   "first_contract_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 51,
+    "samples": [
+     "2023-07-26",
+     "2023-05-17",
+     "2022-09-27"
+    ],
+    "ratio": 1.0
+   },
+   "tier": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "标杆KA",
+     "标杆KA",
+     "长尾"
+    ]
+   }
+  },
+  "pk": [
+   "customer_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "lead": {
+  "file": "S0_主数据/线索客户.csv",
+  "rows": 12,
+  "columns": {
+   "lead_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "LEAD-01",
+     "LEAD-02",
+     "LEAD-03"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "康和医联体（LEAD-01）",
+     "快麦电商（LEAD-02）",
+     "江州轨道交通集团（LEAD-03）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "康和医联体",
+     "快麦电商",
+     "江州轨道交通集团"
+    ]
+   },
+   "source": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "市场活动",
+     "官网询价",
+     "转介绍"
+    ]
+   },
+   "intent_level": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "高",
+     "低",
+     "低"
+    ]
+   },
+   "est_scale": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "100-300 万",
+     "50-100 万",
+     "50-100 万"
+    ]
+   },
+   "region": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "华北",
+     "华东",
+     "华东"
+    ]
+   },
+   "owner": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 11,
+    "samples": [
+     "黎浩",
+     "傅博",
+     "傅颖"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "stage": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "初访",
+     "初访",
+     "初访"
+    ]
+   },
+   "converted_customer_id": {
+    "type": "code",
+    "null_rate": 0.833,
+    "distinct": 2,
+    "samples": [
+     "CUS-0054",
+     "CUS-0047"
+    ],
+    "ratio": 1.0,
+    "fk_declared": "customer.customer_id"
+   },
+   "won_date": {
+    "type": "date",
+    "null_rate": 0.833,
+    "distinct": 2,
+    "samples": [
+     "2026-10-19",
+     "2026-10-02"
+    ],
+    "ratio": 1.0
+   },
+   "created": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "2026-10-14",
+     "2026-08-10",
+     "2026-05-04"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "lead_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "customer_service_rel": {
+  "file": "S0_主数据/客户服务关系.csv",
+  "rows": 188,
+  "columns": {
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 72,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_declared": "customer.name | lead.name"
+   },
+   "service_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "DeepMind 系列 API 服务",
+     "AgentBuilder 平台订阅",
+     "AgentOps 智能运维（增值）"
+    ]
+   },
+   "business_line": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "大模型API",
+     "Agent平台",
+     "Agent平台"
+    ]
+   },
+   "start": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 136,
+    "samples": [
+     "2025-01-06",
+     "2025-01-06",
+     "2025-01-06"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "合作中",
+     "合作中",
+     "合作中"
+    ]
+   },
+   "owner": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 26,
+    "samples": [
+     "汤涛",
+     "汪珍",
+     "徐欣"
+    ]
+   }
+  },
+  "pk": [
+   "customer_name",
+   "service_name"
+  ],
+  "pk_source": "inferred"
+ },
+ "customer_followup": {
+  "file": "S0_主数据/客户跟进.csv",
+  "rows": 182,
+  "columns": {
+   "followup_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 182,
+    "samples": [
+     "FUP-0001",
+     "FUP-0002",
+     "FUP-0003"
+    ],
+    "ratio": 1.0
+   },
+   "target_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "康和医联体",
+     "康和医联体",
+     "康和医联体"
+    ],
+    "fk_candidate": {
+     "to": "customer_service_rel.customer_name",
+     "coverage": 1.0,
+     "n": 25
+    },
+    "fk_declared": "customer.name | lead.name"
+   },
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 112,
+    "samples": [
+     "2026-10-12",
+     "2026-11-18",
+     "2026-08-03"
+    ],
+    "ratio": 1.0
+   },
+   "type": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "电话沟通",
+     "POC 演示",
+     "商务谈判"
+    ]
+   },
+   "summary": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "客户内部评审延期两周",
+     "等待采购流程审批",
+     "演示 API 调用与计费流程"
+    ]
+   },
+   "next_action": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "推动合同流程",
+     "发送正式报价单",
+     "推动合同流程"
+    ]
+   },
+   "owner": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 26,
+    "samples": [
+     "黎浩",
+     "黎浩",
+     "黎浩"
+    ]
+   }
+  },
+  "pk": [
+   "followup_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "contract": {
+  "file": "S0_主数据/合同.csv",
+  "rows": 147,
+  "columns": {
+   "contract_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 147,
+    "samples": [
+     "HT-0001",
+     "HT-0002",
+     "HT-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 147,
+    "samples": [
+     "字节跳动·框架合同·2025-01（HT-0001）",
+     "字节跳动·订阅合同·2025-01（HT-0002）",
+     "字节跳动·交付合同·2025-06（HT-0003）"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 59
+    },
+    "fk_declared": "customer.name"
+   },
+   "type": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "框架",
+     "订阅",
+     "交付"
+    ]
+   },
+   "product_line": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "NLP 行业解决方案",
+     "大模型 API 平台",
+     "NLP 行业解决方案"
+    ],
+    "fk_declared": "product_line.name"
+   },
+   "total_amount": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "2000000",
+     "680000",
+     "3800000"
+    ],
+    "ratio": 1.0
+   },
+   "sign_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 115,
+    "samples": [
+     "2025-01-08",
+     "2025-01-15",
+     "2025-06-10"
+    ],
+    "ratio": 1.0
+   },
+   "start_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 115,
+    "samples": [
+     "2025-01-08",
+     "2025-01-15",
+     "2025-06-10"
+    ],
+    "ratio": 1.0
+   },
+   "expiry_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 121,
+    "samples": [
+     "2026-01-08",
+     "2026-01-15",
+     "2026-02-05"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "已到期",
+     "已到期",
+     "已到期"
+    ]
+   },
+   "owner": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 26,
+    "samples": [
+     "胡琳",
+     "黎浩",
+     "谢珍"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "scan_file": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 147,
+    "samples": [
+     "合同扫描件/合同扫描件_HT-0001_字节跳动_框架.pdf",
+     "合同扫描件/合同扫描件_HT-0002_字节跳动_订阅.pdf",
+     "合同扫描件/合同扫描件_HT-0003_字节跳动_交付.pdf"
+    ],
+    "fk_declared": "S0_主数据/合同扫描件/*.pdf"
+   }
+  },
+  "pk": [
+   "contract_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "order": {
+  "file": "S0_主数据/订单.csv",
+  "rows": 438,
+  "columns": {
+   "order_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 438,
+    "samples": [
+     "ORD-0001",
+     "ORD-0002",
+     "ORD-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 438,
+    "samples": [
+     "字节跳动·订单·2025-01（ORD-0001）",
+     "字节跳动·订单·2025-01（ORD-0002）",
+     "字节跳动·订单·2025-01（ORD-0003）"
+    ]
+   },
+   "contract_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 147,
+    "samples": [
+     "HT-0001",
+     "HT-0001",
+     "HT-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "contract.contract_id",
+     "coverage": 1.0,
+     "n": 147
+    },
+    "fk_declared": "contract.contract_id"
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 59
+    }
+   },
+   "amount": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 435,
+    "samples": [
+     "375074",
+     "658805",
+     "966121"
+    ],
+    "ratio": 1.0
+   },
+   "order_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 303,
+    "samples": [
+     "2025-01-22",
+     "2025-01-21",
+     "2025-01-28"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "执行中",
+     "执行中",
+     "执行中"
+    ]
+   },
+   "product_line": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "NLP 行业解决方案",
+     "NLP 行业解决方案",
+     "NLP 行业解决方案"
+    ],
+    "fk_declared": "product_line.name"
+   }
+  },
+  "pk": [
+   "order_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "invoice": {
+  "file": "S0_主数据/发票.csv",
+  "rows": 1606,
+  "columns": {
+   "invoice_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 1606,
+    "samples": [
+     "INV-00001",
+     "INV-00002",
+     "INV-00003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 1606,
+    "samples": [
+     "字节跳动·预付款发票（INV-00001）",
+     "字节跳动·验收款发票（INV-00002）",
+     "字节跳动·预付款发票（INV-00003）"
+    ]
+   },
+   "order_id": {
+    "type": "code",
+    "null_rate": 0.64,
+    "distinct": 431,
+    "samples": [
+     "ORD-0001",
+     "ORD-0001",
+     "ORD-0002"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "order.order_id",
+     "coverage": 1.0,
+     "n": 431
+    },
+    "fk_declared": "order.order_id"
+   },
+   "source": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "订单",
+     "订单",
+     "订单"
+    ]
+   },
+   "billing_stage": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "预付款",
+     "验收款",
+     "预付款"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 59
+    }
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 1196,
+    "samples": [
+     "150029.6",
+     "225044.4",
+     "263522.0"
+    ],
+    "ratio": 1.0
+   },
+   "issued": {
+    "type": "date",
+    "null_rate": 0.051,
+    "distinct": 352,
+    "samples": [
+     "2025-01-27",
+     "2025-04-28",
+     "2025-01-28"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "已开票",
+     "已开票",
+     "已开票"
+    ]
+   }
+  },
+  "pk": [
+   "invoice_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "receipt": {
+  "file": "S0_主数据/回款.csv",
+  "rows": 1390,
+  "columns": {
+   "receipt_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 1390,
+    "samples": [
+     "REC-00001",
+     "REC-00002",
+     "REC-00003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 1390,
+    "samples": [
+     "字节跳动·回款·第1期（REC-00001）",
+     "字节跳动·回款·第1期（REC-00002）",
+     "字节跳动·回款·第1期（REC-00003）"
+    ]
+   },
+   "invoice_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 1328,
+    "samples": [
+     "INV-00001",
+     "INV-00002",
+     "INV-00003"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "invoice.invoice_id",
+     "coverage": 1.0,
+     "n": 1328
+    },
+    "fk_declared": "invoice.invoice_id"
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 59
+    }
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 1085,
+    "samples": [
+     "150029.6",
+     "225044.4",
+     "263522.0"
+    ],
+    "ratio": 1.0
+   },
+   "received": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 430,
+    "samples": [
+     "2025-03-10",
+     "2025-05-15",
+     "2025-03-25"
+    ],
+    "ratio": 1.0
+   },
+   "installment": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "1",
+     "1",
+     "1"
+    ],
+    "ratio": 1.0
+   },
+   "days_late": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 40,
+    "samples": [
+     "25",
+     "5",
+     "52"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "已回款",
+     "已回款",
+     "逾期"
+    ]
+   }
+  },
+  "pk": [
+   "receipt_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "refund": {
+  "file": "S0_主数据/退款.csv",
+  "rows": 4,
+  "columns": {
+   "refund_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "REF-01",
+     "REF-02",
+     "REF-03"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "苏宁易购",
+     "慧停车科技",
+     "麦穗农业科技"
+    ],
+    "fk_declared": "customer.name"
+   },
+   "amount": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "80000",
+     "35000",
+     "20000"
+    ],
+    "ratio": 1.0
+   },
+   "reason": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "服务未达验收标准，协商退款",
+     "重复下单，作废重开",
+     "试点未达标退款"
+    ]
+   },
+   "refund_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "2026-02-06",
+     "2026-03-30",
+     "2026-05-20"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已退款",
+     "已退款",
+     "已退款"
+    ]
+   }
+  },
+  "pk": [
+   "refund_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "competition_intel": {
+  "file": "S0_主数据/竞品情报.csv",
+  "rows": 100,
+  "columns": {
+   "intel_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 100,
+    "samples": [
+     "CI-001",
+     "CI-002",
+     "CI-003"
+    ],
+    "ratio": 1.0
+   },
+   "competitor": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "月之暗面（Kimi）",
+     "月之暗面（Kimi）",
+     "月之暗面（Kimi）"
+    ]
+   },
+   "deal_customer": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 20,
+    "samples": [
+     "安泰财险",
+     "中州银行",
+     "泰和证券"
+    ],
+    "fk_declared": "customer.name"
+   },
+   "our_product": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "合同审查解决方案",
+     "GPU 算力",
+     "AgentBuilder"
+    ]
+   },
+   "result": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "失单",
+     "赢单",
+     "失单"
+    ]
+   },
+   "price_vs_competitor": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 40,
+    "samples": [
+     "0.7",
+     "0.93",
+     "0.85"
+    ],
+    "ratio": 1.0
+   },
+   "deal_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 87,
+    "samples": [
+     "2026-07-09",
+     "2026-04-27",
+     "2026-02-13"
+    ],
+    "ratio": 1.0
+   },
+   "notes": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 40,
+    "samples": [
+     "对手低价 30%，打包报价取胜（2026-08 竞标复盘）",
+     "卡时单价低且可弹性扩卡（对手特点：低价抢单，常以 7 折打包报价）",
+     "对手生态模板更多、按席位赠送（对手特点：低价抢单，常以 7 折打包报价）"
+    ]
+   }
+  },
+  "pk": [
+   "intel_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "asset": {
+  "file": "S0_主数据/资产.csv",
+  "rows": 60,
+  "columns": {
+   "asset_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "AST-0001",
+     "AST-0002",
+     "AST-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "张北 集群 A800 卡组（AST-0001）",
+     "庆阳 集群 H100 卡组（AST-0002）",
+     "杭州 集群 A800 卡组（AST-0003）"
+    ]
+   },
+   "name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 29,
+    "samples": [
+     "张北 集群 A800 卡组",
+     "庆阳 集群 H100 卡组",
+     "杭州 集群 A800 卡组"
+    ]
+   },
+   "category": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "GPU卡",
+     "GPU卡",
+     "GPU卡"
+    ]
+   },
+   "model": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 16,
+    "samples": [
+     "A800",
+     "H100",
+     "A800"
+    ]
+   },
+   "owner_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 49,
+    "samples": [
+     "潘丽",
+     "魏磊",
+     "龚浩"
+    ],
+    "fk_candidate": {
+     "to": "employee.name",
+     "coverage": 1.0,
+     "n": 49
+    }
+   },
+   "department": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "平台研发部",
+     "平台研发部",
+     "平台研发部"
+    ],
+    "fk_declared": "department.name"
+   },
+   "purchase_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 58,
+    "samples": [
+     "2024-11-20",
+     "2025-03-18",
+     "2024-11-20"
+    ],
+    "ratio": 1.0
+   },
+   "quantity": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 13,
+    "samples": [
+     "560",
+     "240",
+     "320"
+    ],
+    "ratio": 1.0
+   },
+   "unit_price": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 39,
+    "samples": [
+     "80000",
+     "250000",
+     "80000"
+    ],
+    "ratio": 0.917
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "在用",
+     "在用",
+     "在用"
+    ]
+   },
+   "cluster_id": {
+    "type": "text",
+    "null_rate": 0.917,
+    "distinct": 5,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-02",
+     "GPU-CL-03"
+    ],
+    "fk_candidate": {
+     "to": "gpu_cluster.cluster_id",
+     "coverage": 1.0,
+     "n": 5
+    },
+    "fk_declared": "gpu_cluster.cluster_id"
+   },
+   "usage_type": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "在用",
+     "在用",
+     "在用"
+    ]
+   }
+  },
+  "pk": [
+   "asset_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "employee": {
+  "file": "S0_主数据/员工.csv",
+  "rows": 150,
+  "columns": {
+   "employee_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 150,
+    "samples": [
+     "EMP-0001",
+     "EMP-0002",
+     "EMP-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 150,
+    "samples": [
+     "孟霖（EMP-0001）",
+     "胡洋（EMP-0002）",
+     "雷强（EMP-0003）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 150,
+    "samples": [
+     "孟霖",
+     "胡洋",
+     "雷强"
+    ]
+   },
+   "email": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 150,
+    "samples": [
+     "emp-0001@zhiyun-ai.cn",
+     "emp-0002@zhiyun-ai.cn",
+     "emp-0003@zhiyun-ai.cn"
+    ]
+   },
+   "phone": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 150,
+    "samples": [
+     "19990349062",
+     "19919892983",
+     "19987327180"
+    ],
+    "ratio": 1.0
+   },
+   "department": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "总经办",
+     "总经办",
+     "总经办"
+    ],
+    "fk_declared": "department.name"
+   },
+   "team_id": {
+    "type": "enum",
+    "null_rate": 0.187,
+    "distinct": 23,
+    "samples": [
+     "TEAM-14",
+     "TEAM-14",
+     "TEAM-14"
+    ],
+    "fk_candidate": {
+     "to": "team.team_id",
+     "coverage": 1.0,
+     "n": 23
+    }
+   },
+   "position": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 38,
+    "samples": [
+     "CEO",
+     "总裁助理",
+     "董事会秘书"
+    ]
+   },
+   "job_family": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 11,
+    "samples": [
+     "管理",
+     "管理",
+     "职能"
+    ]
+   },
+   "level": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "M9",
+     "M5",
+     "M6"
+    ],
+    "fk_declared": "job_level_system.level"
+   },
+   "manager_id": {
+    "type": "code",
+    "null_rate": 0.007,
+    "distinct": 33,
+    "samples": [
+     "EMP-0001",
+     "EMP-0001",
+     "EMP-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "employee.employee_id",
+     "coverage": 1.0,
+     "n": 33
+    }
+   },
+   "hire_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 141,
+    "samples": [
+     "2021-03-19",
+     "2022-06-22",
+     "2023-01-04"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "在职",
+     "在职",
+     "在职"
+    ]
+   },
+   "leave_date": {
+    "type": "date",
+    "null_rate": 0.987,
+    "distinct": 1,
+    "samples": [
+     "2026-05-31",
+     "2026-05-31"
+    ],
+    "ratio": 1.0
+   },
+   "permission_level": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "internal",
+     "internal",
+     "internal"
+    ]
+   }
+  },
+  "pk": [
+   "employee_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "department": {
+  "file": "S0_主数据/部门.csv",
+  "rows": 12,
+  "columns": {
+   "department_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "DEP-001",
+     "DEP-002",
+     "DEP-003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "总经办（DEP-001）",
+     "产品部（DEP-002）",
+     "平台研发部（DEP-003）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "总经办",
+     "产品部",
+     "平台研发部"
+    ]
+   },
+   "head": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "孟霖",
+     "郝思",
+     "潘丽"
+    ]
+   },
+   "head_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "EMP-0001",
+     "EMP-0004",
+     "EMP-0010"
+    ],
+    "ratio": 1.0,
+    "fk_declared": "employee.employee_id"
+   },
+   "founded": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "2021-03-01",
+     "2021-04-01",
+     "2021-04-01"
+    ],
+    "ratio": 1.0
+   },
+   "headcount": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "5",
+     "6",
+     "38"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "department_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "team": {
+  "file": "S0_主数据/小组.csv",
+  "rows": 23,
+  "columns": {
+   "team_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "TEAM-01",
+     "TEAM-02",
+     "TEAM-03"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "平台一组（TEAM-01）",
+     "平台二组（TEAM-02）",
+     "推理优化组（TEAM-03）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "平台一组",
+     "平台二组",
+     "推理优化组"
+    ]
+   },
+   "department": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "平台研发部",
+     "平台研发部",
+     "平台研发部"
+    ],
+    "fk_declared": "department.name"
+   },
+   "leader_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "EMP-0011",
+     "EMP-0019",
+     "EMP-0027"
+    ],
+    "ratio": 1.0,
+    "fk_declared": "employee.employee_id"
+   }
+  },
+  "pk": [
+   "team_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "product_line": {
+  "file": "S0_主数据/产品线.csv",
+  "rows": 8,
+  "columns": {
+   "product_line_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "PL-01",
+     "PL-02",
+     "PL-03"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "大模型 API 平台（PL-01）",
+     "行业智能客服 SaaS（PL-02）",
+     "AI Agent 开发平台（PL-03）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "大模型 API 平台",
+     "行业智能客服 SaaS",
+     "AI Agent 开发平台"
+    ]
+   }
+  },
+  "pk": [
+   "product_line_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "product": {
+  "file": "S0_主数据/产品.csv",
+  "rows": 25,
+  "columns": {
+   "product_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "PRD-001",
+     "PRD-002",
+     "PRD-003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "Vision-Multimodal API（PRD-001）",
+     "DeepMind-Lite API（PRD-002）",
+     "GeneralCustomer（PRD-003）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "Vision-Multimodal API",
+     "DeepMind-Lite API",
+     "GeneralCustomer"
+    ]
+   },
+   "product_line": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "大模型 API 平台",
+     "大模型 API 平台",
+     "行业智能客服 SaaS"
+    ],
+    "fk_declared": "product_line.name"
+   },
+   "business_line": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "大模型 API 平台",
+     "大模型 API 平台",
+     "行业智能客服 SaaS"
+    ]
+   }
+  },
+  "pk": [
+   "product_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "model_catalog": {
+  "file": "L1_大模型API平台/模型目录.csv",
+  "rows": 10,
+  "columns": {
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "DeepMind-Lite",
+     "DeepMind-Lite",
+     "DeepMind-Lite"
+    ]
+   },
+   "version": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "v1.0",
+     "v1.5",
+     "v1.6"
+    ]
+   },
+   "effective_from": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "2025-01-01",
+     "2025-09-01",
+     "2026-07-01"
+    ],
+    "ratio": 1.0
+   },
+   "effective_to": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "2025-08-31",
+     "2026-06-30",
+     "2026-12-31"
+    ],
+    "ratio": 1.0
+   },
+   "context_window": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "32768",
+     "32768",
+     "32768"
+    ],
+    "ratio": 1.0
+   },
+   "price_input_per_1m": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "2.0",
+     "1.5",
+     "1.5"
+    ],
+    "ratio": 1.0
+   },
+   "price_output_per_1m": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "8.0",
+     "6.0",
+     "6.0"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已发布",
+     "已发布",
+     "已发布"
+    ]
+   }
+  },
+  "pk": [
+   "model_name",
+   "version",
+   "effective_from"
+  ],
+  "pk_source": "override"
+ },
+ "api_tenant": {
+  "file": "L1_大模型API平台/API租户.csv",
+  "rows": 45,
+  "columns": {
+   "tenant_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "TN-0001",
+     "TN-0002",
+     "TN-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "三一重工·大模型API（TN-0001）",
+     "东津港务集团·大模型API（TN-0002）",
+     "东软医疗·大模型API（TN-0003）"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "三一重工",
+     "东津港务集团",
+     "东软医疗"
+    ],
+    "fk_declared": "customer.name"
+   },
+   "tier": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "标准",
+     "企业",
+     "标准"
+    ]
+   },
+   "billing_mode": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "按量",
+     "按量",
+     "按量"
+    ]
+   },
+   "quota_tps": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "100",
+     "500",
+     "100"
+    ],
+    "ratio": 1.0
+   },
+   "access_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 44,
+    "samples": [
+     "2025-05-12",
+     "2025-05-12",
+     "2026-02-19"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "合作中",
+     "合作中",
+     "合作中"
+    ]
+   }
+  },
+  "pk": [
+   "tenant_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "api_key": {
+  "file": "L1_大模型API平台/API密钥.csv",
+  "rows": 58,
+  "columns": {
+   "key_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 58,
+    "samples": [
+     "KEY-0001",
+     "KEY-0002",
+     "KEY-0003"
+    ],
+    "ratio": 1.0
+   },
+   "tenant_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "TN-0001",
+     "TN-0002",
+     "TN-0003"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "api_tenant.tenant_id",
+     "coverage": 1.0,
+     "n": 45
+    },
+    "fk_declared": "api_tenant.tenant_id"
+   },
+   "env": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "测试",
+     "生产",
+     "生产"
+    ]
+   },
+   "created": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 44,
+    "samples": [
+     "2025-05-12",
+     "2025-05-12",
+     "2026-02-19"
+    ],
+    "ratio": 1.0
+   },
+   "revoked": {
+    "type": "date",
+    "null_rate": 0.983,
+    "distinct": 1,
+    "samples": [
+     "2026-10-31"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "启用",
+     "启用",
+     "启用"
+    ]
+   }
+  },
+  "pk": [
+   "key_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "quota_plan": {
+  "file": "L1_大模型API平台/配额套餐.csv",
+  "rows": 47,
+  "columns": {
+   "plan_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 47,
+    "samples": [
+     "QP-01",
+     "QP-02",
+     "QP-03"
+    ]
+   },
+   "tenant_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "TN-0001",
+     "TN-0002",
+     "TN-0003"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "api_tenant.tenant_id",
+     "coverage": 1.0,
+     "n": 45
+    },
+    "fk_declared": "api_tenant.tenant_id"
+   },
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "DeepMind-Lite",
+     "DeepMind-Lite",
+     "DeepMind-Lite"
+    ]
+   },
+   "billing_mode": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "按量",
+     "按量",
+     "按量"
+    ]
+   },
+   "monthly_token_quota": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 36,
+    "samples": [
+     "7200000",
+     "68040000",
+     "7200000"
+    ],
+    "ratio": 1.0
+   },
+   "annual_fee": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "0",
+     "0",
+     "0"
+    ],
+    "ratio": 1.0
+   },
+   "overage_unit_price": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "0",
+     "0",
+     "0"
+    ],
+    "ratio": 1.0
+   },
+   "discount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "0.95",
+     "0.9",
+     "0.95"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "plan_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "api_usage_daily": {
+  "file": "L1_大模型API平台/API日用量.csv",
+  "rows": 20584,
+  "columns": {
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 707,
+    "samples": [
+     "2025-01-06",
+     "2025-01-07",
+     "2025-01-08"
+    ],
+    "ratio": 1.0
+   },
+   "tenant_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "TN-0017",
+     "TN-0017",
+     "TN-0017"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "api_tenant.tenant_id",
+     "coverage": 1.0,
+     "n": 45
+    },
+    "fk_declared": "api_tenant.tenant_id"
+   },
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "DeepMind Pro",
+     "DeepMind Pro",
+     "DeepMind Pro"
+    ]
+   },
+   "requests": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 12791,
+    "samples": [
+     "7769",
+     "6713",
+     "5784"
+    ],
+    "ratio": 1.0
+   },
+   "tokens_in": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 20511,
+    "samples": [
+     "2796858",
+     "2416815",
+     "2082355"
+    ],
+    "ratio": 1.0
+   },
+   "tokens_out": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 20542,
+    "samples": [
+     "4195288",
+     "3625222",
+     "3123533"
+    ],
+    "ratio": 1.0
+   },
+   "cache_hit_rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 281,
+    "samples": [
+     "0.431",
+     "0.45",
+     "0.416"
+    ],
+    "ratio": 1.0
+   },
+   "error_count": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 1345,
+    "samples": [
+     "32",
+     "28",
+     "24"
+    ],
+    "ratio": 1.0
+   },
+   "p50_latency_ms": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 644,
+    "samples": [
+     "631",
+     "725",
+     "639"
+    ],
+    "ratio": 1.0
+   },
+   "p95_latency_ms": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 1824,
+    "samples": [
+     "2051",
+     "2057",
+     "1704"
+    ],
+    "ratio": 1.0
+   },
+   "billing_mode": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "包量",
+     "包量",
+     "包量"
+    ]
+   },
+   "billed_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 10940,
+    "samples": [
+     "821.92",
+     "821.92",
+     "821.92"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "date",
+   "tenant_id",
+   "model_name"
+  ],
+  "pk_source": "inferred"
+ },
+ "api_billing_month": {
+  "file": "L1_大模型API平台/API月账单.csv",
+  "rows": 675,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-01",
+     "2025-01"
+    ],
+    "ratio": 1.0
+   },
+   "tenant_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "TN-0014",
+     "TN-0014",
+     "TN-0017"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "api_tenant.tenant_id",
+     "coverage": 1.0,
+     "n": 45
+    },
+    "fk_declared": "api_tenant.tenant_id"
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "哔哩哔哩·大模型API（TN-0014）",
+     "哔哩哔哩·大模型API（TN-0014）",
+     "字节跳动·大模型API（TN-0017）"
+    ]
+   },
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "DeepMind-Lite",
+     "Vision-Multimodal",
+     "DeepMind Pro"
+    ]
+   },
+   "base_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 568,
+    "samples": [
+     "3173.42",
+     "25908.95",
+     "21369.92"
+    ],
+    "ratio": 1.0
+   },
+   "overage_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "0.0",
+     "0.0",
+     "0.0"
+    ],
+    "ratio": 1.0
+   },
+   "discount_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 490,
+    "samples": [
+     "158.69",
+     "1295.43",
+     "0.0"
+    ],
+    "ratio": 1.0
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 567,
+    "samples": [
+     "3014.73",
+     "24613.52",
+     "21369.92"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已出账",
+     "已出账",
+     "已出账"
+    ]
+   }
+  },
+  "pk": [
+   "tenant_id",
+   "month",
+   "model_name"
+  ],
+  "pk_source": "inferred"
+ },
+ "api_incident": {
+  "file": "L1_大模型API平台/API事件.csv",
+  "rows": 55,
+  "columns": {
+   "incident_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "INC-016",
+     "INC-019",
+     "INC-047"
+    ],
+    "ratio": 1.0
+   },
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 47,
+    "samples": [
+     "2025-02-11",
+     "2025-02-11",
+     "2025-02-14"
+    ],
+    "ratio": 1.0
+   },
+   "tenant_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 30,
+    "samples": [
+     "TN-0005",
+     "TN-0009",
+     "TN-0023"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "api_tenant.tenant_id",
+     "coverage": 1.0,
+     "n": 30
+    },
+    "fk_declared": "api_tenant.tenant_id"
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 30,
+    "samples": [
+     "中国移动·大模型API（TN-0005）",
+     "京东·大模型API（TN-0009）",
+     "快手·大模型API（TN-0023）"
+    ]
+   },
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "DeepMind-Lite",
+     "DeepMind-Lite",
+     "DeepMind Pro"
+    ]
+   },
+   "type": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "超时5xx",
+     "限流429",
+     "限流429"
+    ]
+   },
+   "duration_min": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 48,
+    "samples": [
+     "56",
+     "169",
+     "30"
+    ],
+    "ratio": 1.0
+   },
+   "affected_requests": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "78190",
+     "98213",
+     "61447"
+    ],
+    "ratio": 1.0
+   },
+   "compensation": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "5000",
+     "0",
+     "0"
+    ],
+    "ratio": 1.0
+   },
+   "root_cause": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "下游推理节点抖动",
+     "大促流量超配额，触发租户级限流",
+     "大促流量超配额，触发租户级限流"
+    ]
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已闭环",
+     "已闭环",
+     "已闭环"
+    ]
+   }
+  },
+  "pk": [
+   "incident_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "model_perf_month": {
+  "file": "L1_大模型API平台/模型月性能.csv",
+  "rows": 74,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 24,
+    "samples": [
+     "2025-01",
+     "2025-02",
+     "2025-03"
+    ],
+    "ratio": 1.0
+   },
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "DeepMind Pro",
+     "DeepMind Pro",
+     "DeepMind Pro"
+    ]
+   },
+   "avg_p95_latency": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 73,
+    "samples": [
+     "1837",
+     "1752",
+     "2016"
+    ],
+    "ratio": 1.0
+   },
+   "error_rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "0.0035",
+     "0.0035",
+     "0.0035"
+    ],
+    "ratio": 1.0
+   },
+   "eval_score": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 74,
+    "samples": [
+     "82.25118520154702",
+     "81.7922542735305",
+     "81.80907772938573"
+    ],
+    "ratio": 1.0
+   },
+   "uptime": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 68,
+    "samples": [
+     "0.99796",
+     "0.99972",
+     "0.99669"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已发布",
+     "已发布",
+     "已发布"
+    ]
+   }
+  },
+  "pk": [
+   "month",
+   "model_name"
+  ],
+  "pk_source": "inferred"
+ },
+ "customer_health": {
+  "file": "L1_大模型API平台/客户健康度.csv",
+  "rows": 620,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 24,
+    "samples": [
+     "2025-05",
+     "2025-06",
+     "2025-07"
+    ],
+    "ratio": 1.0
+   },
+   "tenant_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 34,
+    "samples": [
+     "TN-0001",
+     "TN-0001",
+     "TN-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "api_tenant.tenant_id",
+     "coverage": 1.0,
+     "n": 34
+    }
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 34,
+    "samples": [
+     "三一重工·大模型API（TN-0001）",
+     "三一重工·大模型API（TN-0001）",
+     "三一重工·大模型API（TN-0001）"
+    ]
+   },
+   "active_days": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 13,
+    "samples": [
+     "30",
+     "20",
+     "18"
+    ],
+    "ratio": 1.0
+   },
+   "tokens_trend": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "上升",
+     "下滑",
+     "上升"
+    ]
+   },
+   "risk": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "低",
+     "中",
+     "低"
+    ]
+   },
+   "risk_reason": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "用量稳定增长",
+     "活跃天数下降或用量波动",
+     "用量稳定增长"
+    ]
+   }
+  },
+  "pk": [
+   "tenant_id",
+   "month"
+  ],
+  "pk_source": "inferred"
+ },
+ "gpu_cluster": {
+  "file": "L2_GPU算力/GPU集群.csv",
+  "rows": 5,
+  "columns": {
+   "cluster_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-02",
+     "GPU-CL-03"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "华北-张北·A800集群（GPU-CL-01）",
+     "华北-庆阳·H100集群（GPU-CL-02）",
+     "华东-杭州·A800集群（GPU-CL-03）"
+    ]
+   },
+   "region": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "华北-张北",
+     "华北-庆阳",
+     "华东-杭州"
+    ]
+   },
+   "gpu_model": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "A800",
+     "H100",
+     "A800"
+    ]
+   },
+   "total_cards": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "560",
+     "240",
+     "320"
+    ],
+    "ratio": 1.0
+   },
+   "unit_price_per_card_hour": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "6.8",
+     "15.0",
+     "6.8"
+    ],
+    "ratio": 1.0
+   },
+   "online_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "2024-06-01",
+     "2026-08-01",
+     "2025-04-01"
+    ],
+    "ratio": 1.0
+   },
+   "power_kw_per_card": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "0.55",
+     "0.8",
+     "0.55"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "在线",
+     "在线",
+     "在线"
+    ]
+   }
+  },
+  "pk": [
+   "cluster_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "gpu_order": {
+  "file": "L2_GPU算力/GPU订单.csv",
+  "rows": 63,
+  "columns": {
+   "order_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "GORD-0001",
+     "GORD-0021",
+     "GORD-0018"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "字节跳动·华北-张北GPU租用·260卡（GORD-0001）",
+     "网易云音乐·华北-张北GPU租用·5卡（GORD-0021）",
+     "美的集团·华北-张北GPU租用·5卡（GORD-0018）"
+    ]
+   },
+   "cluster_id": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-01",
+     "GPU-CL-01"
+    ],
+    "fk_candidate": {
+     "to": "gpu_cluster.cluster_id",
+     "coverage": 1.0,
+     "n": 5
+    },
+    "fk_declared": "gpu_cluster.cluster_id"
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 46,
+    "samples": [
+     "字节跳动",
+     "网易云音乐",
+     "美的集团"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 46
+    },
+    "fk_declared": "customer.name"
+   },
+   "service_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "大模型训练托管",
+     "GPU 算力租用",
+     "GPU 算力租用"
+    ]
+   },
+   "gpu_model": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "A800",
+     "A800",
+     "A800"
+    ]
+   },
+   "cards": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "260",
+     "5",
+     "5"
+    ],
+    "ratio": 1.0
+   },
+   "unit_price_per_card_hour": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 14,
+    "samples": [
+     "6.12",
+     "6.8",
+     "6.8"
+    ],
+    "ratio": 1.0
+   },
+   "billing_mode": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "包年",
+     "按月",
+     "按月"
+    ]
+   },
+   "start_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 37,
+    "samples": [
+     "2024-07-01",
+     "2024-07-01",
+     "2024-08-01"
+    ],
+    "ratio": 1.0
+   },
+   "end_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 21,
+    "samples": [
+     "2026-12-13",
+     "2026-12-13",
+     "2026-12-13"
+    ],
+    "ratio": 1.0
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "34140787.2",
+     "729504.0",
+     "705024.0"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "执行中",
+     "执行中",
+     "执行中"
+    ]
+   }
+  },
+  "pk": [
+   "order_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "gpu_usage_daily": {
+  "file": "L2_GPU算力/GPU日用量.csv",
+  "rows": 16352,
+  "columns": {
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 712,
+    "samples": [
+     "2025-01-01",
+     "2025-01-01",
+     "2025-01-01"
+    ],
+    "ratio": 1.0
+   },
+   "order_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 62,
+    "samples": [
+     "GORD-0001",
+     "GORD-0021",
+     "GORD-0018"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "gpu_order.order_id",
+     "coverage": 1.0,
+     "n": 62
+    },
+    "fk_declared": "gpu_order.order_id"
+   },
+   "cluster_id": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-01",
+     "GPU-CL-01"
+    ],
+    "fk_candidate": {
+     "to": "gpu_cluster.cluster_id",
+     "coverage": 1.0,
+     "n": 5
+    }
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 45,
+    "samples": [
+     "字节跳动",
+     "网易云音乐",
+     "美的集团"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 45
+    }
+   },
+   "gpu_model": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "A800",
+     "A800",
+     "A800"
+    ]
+   },
+   "cards": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 17,
+    "samples": [
+     "260",
+     "5",
+     "5"
+    ],
+    "ratio": 1.0
+   },
+   "card_hours": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 17,
+    "samples": [
+     "6240",
+     "120",
+     "120"
+    ],
+    "ratio": 1.0
+   },
+   "utilized_hours": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 232,
+    "samples": [
+     "4448.286",
+     "85.544",
+     "85.544"
+    ],
+    "ratio": 1.0
+   },
+   "idle_hours": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 232,
+    "samples": [
+     "1791.714",
+     "34.456",
+     "34.456"
+    ],
+    "ratio": 1.0
+   },
+   "utilization_rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "0.7129",
+     "0.7129",
+     "0.7129"
+    ],
+    "ratio": 1.0
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 286,
+    "samples": [
+     "27223.51",
+     "581.7",
+     "581.7"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "date",
+   "order_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "gpu_revenue_month": {
+  "file": "L2_GPU算力/GPU月收入.csv",
+  "rows": 63,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-02",
+     "2025-03"
+    ],
+    "ratio": 1.0
+   },
+   "cluster_id": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-01",
+     "GPU-CL-01"
+    ],
+    "fk_candidate": {
+     "to": "gpu_cluster.cluster_id",
+     "coverage": 1.0,
+     "n": 5
+    },
+    "fk_declared": "gpu_cluster.cluster_id"
+   },
+   "display": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "华北-张北·A800集群（GPU-CL-01）",
+     "华北-张北·A800集群（GPU-CL-01）",
+     "华北-张北·A800集群（GPU-CL-01）"
+    ]
+   },
+   "orders_count": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 11,
+    "samples": [
+     "7",
+     "8",
+     "9"
+    ],
+    "ratio": 1.0
+   },
+   "card_hours": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 53,
+    "samples": [
+     "338520.0",
+     "306192.0",
+     "383904.0"
+    ],
+    "ratio": 1.0
+   },
+   "utilized_hours": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "241319.53",
+     "267774.61",
+     "271622.77"
+    ],
+    "ratio": 1.0
+   },
+   "utilization_rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "0.5792",
+     "0.7116",
+     "0.6519"
+    ],
+    "ratio": 1.0
+   },
+   "revenue": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "1516547.59",
+     "1683124.76",
+     "1723719.97"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "month",
+   "cluster_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "gpu_cost_month": {
+  "file": "L2_GPU算力/GPU月成本.csv",
+  "rows": 63,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-02",
+     "2025-03"
+    ],
+    "ratio": 1.0
+   },
+   "cluster_id": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-01",
+     "GPU-CL-01"
+    ],
+    "fk_candidate": {
+     "to": "gpu_cluster.cluster_id",
+     "coverage": 1.0,
+     "n": 5
+    },
+    "fk_declared": "gpu_cluster.cluster_id"
+   },
+   "display": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "华北-张北·A800集群（GPU-CL-01）",
+     "华北-张北·A800集群（GPU-CL-01）",
+     "华北-张北·A800集群（GPU-CL-01）"
+    ]
+   },
+   "utilized_hours": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "241319.53",
+     "267774.61",
+     "271622.77"
+    ],
+    "ratio": 1.0
+   },
+   "electricity_cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "71671.9",
+     "79529.06",
+     "80671.96"
+    ],
+    "ratio": 1.0
+   },
+   "maintenance_cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 13,
+    "samples": [
+     "86800.0",
+     "78400.0",
+     "86800.0"
+    ],
+    "ratio": 1.0
+   },
+   "rack_cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 13,
+    "samples": [
+     "115733.33",
+     "104533.33",
+     "115733.33"
+    ],
+    "ratio": 1.0
+   },
+   "depreciation_cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 13,
+    "samples": [
+     "868000.0",
+     "784000.0",
+     "868000.0"
+    ],
+    "ratio": 1.0
+   },
+   "total_cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "1142205.23",
+     "1046462.39",
+     "1151205.29"
+    ],
+    "ratio": 1.0
+   },
+   "revenue": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "1516547.59",
+     "1683124.76",
+     "1723719.97"
+    ],
+    "ratio": 1.0
+   },
+   "gross_margin": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 63,
+    "samples": [
+     "0.2468",
+     "0.3783",
+     "0.3321"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "month",
+   "cluster_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "hardware_failure": {
+  "file": "L2_GPU算力/硬件故障.csv",
+  "rows": 62,
+  "columns": {
+   "failure_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 62,
+    "samples": [
+     "HF-054",
+     "HF-045",
+     "HF-041"
+    ],
+    "ratio": 1.0
+   },
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 56,
+    "samples": [
+     "2025-02-11",
+     "2025-04-18",
+     "2025-06-30"
+    ],
+    "ratio": 1.0
+   },
+   "cluster_id": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-01",
+     "GPU-CL-03"
+    ],
+    "fk_candidate": {
+     "to": "gpu_cluster.cluster_id",
+     "coverage": 1.0,
+     "n": 5
+    },
+    "fk_declared": "gpu_cluster.cluster_id"
+   },
+   "display": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "华北-张北·A800集群（GPU-CL-01）",
+     "华北-张北·A800集群（GPU-CL-01）",
+     "华东-杭州·A800集群（GPU-CL-03）"
+    ]
+   },
+   "gpu_model": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "A800",
+     "A800",
+     "A800"
+    ]
+   },
+   "affected_cards": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "3",
+     "7",
+     "5"
+    ],
+    "ratio": 1.0
+   },
+   "downtime_hours": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "11",
+     "19",
+     "15"
+    ],
+    "ratio": 1.0
+   },
+   "type": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "GPU掉卡",
+     "网卡链路抖动",
+     "显存ECC错误"
+    ]
+   },
+   "root_cause": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "驱动异常导致 GPU 掉卡，节点重启恢复",
+     "IB 链路误码率升高，切换备用链路",
+     "单卡显存 ECC 校验失败，隔离下线"
+    ]
+   },
+   "action": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "固件升级后观察",
+     "固件升级后观察",
+     "隔离节点，调度迁移"
+    ]
+   },
+   "affected_orders": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "2",
+     "3",
+     "4"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "已恢复",
+     "已恢复",
+     "已恢复"
+    ]
+   }
+  },
+  "pk": [
+   "failure_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "training_job": {
+  "file": "L2_GPU算力/训练任务.csv",
+  "rows": 60,
+  "columns": {
+   "job_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "TJ-041",
+     "TJ-060",
+     "TJ-009"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "同泰医疗集团·训练任务·A800×64（TJ-041）",
+     "青云航空制造·训练任务·A800×16（TJ-060）",
+     "度小满·训练任务·A800×64（TJ-009）"
+    ]
+   },
+   "customer_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "同泰医疗集团",
+     "青云航空制造",
+     "度小满"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 10
+    },
+    "fk_declared": "customer.name"
+   },
+   "cluster_id": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "GPU-CL-01",
+     "GPU-CL-01",
+     "GPU-CL-03"
+    ],
+    "fk_candidate": {
+     "to": "gpu_cluster.cluster_id",
+     "coverage": 1.0,
+     "n": 4
+    },
+    "fk_declared": "gpu_cluster.cluster_id"
+   },
+   "gpu_model": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "A800",
+     "A800",
+     "A800"
+    ]
+   },
+   "cards": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "64",
+     "16",
+     "64"
+    ],
+    "ratio": 1.0
+   },
+   "started": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "2025-02-03",
+     "2025-05-02",
+     "2025-05-07"
+    ],
+    "ratio": 1.0
+   },
+   "finished": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 51,
+    "samples": [
+     "2025-02-04",
+     "2025-05-02",
+     "2025-05-13"
+    ],
+    "ratio": 1.0
+   },
+   "duration_hours": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 50,
+    "samples": [
+     "34",
+     "3",
+     "162"
+    ],
+    "ratio": 0.917
+   },
+   "tokens_trained_b": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 51,
+    "samples": [
+     "28.3",
+     "0.6",
+     "134.8"
+    ],
+    "ratio": 1.0
+   },
+   "cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "12577.28",
+     "277.44",
+     "59927.04"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "成功",
+     "失败",
+     "失败"
+    ]
+   },
+   "note": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "指标达标，模型已入库",
+     "loss 不收敛，人工中止",
+     "数据管道异常退出"
+    ]
+   }
+  },
+  "pk": [
+   "job_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "agent_template": {
+  "file": "L3_Agent平台/Agent模板.csv",
+  "rows": 18,
+  "columns": {
+   "template_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "TPL-01",
+     "TPL-02",
+     "TPL-03"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "智能客服助手（TPL-01）",
+     "合同审查 Agent（TPL-02）",
+     "工单分诊 Agent（TPL-03）"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "智能客服助手",
+     "合同审查 Agent",
+     "工单分诊 Agent"
+    ]
+   },
+   "category": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 15,
+    "samples": [
+     "客服",
+     "法务",
+     "运维"
+    ]
+   },
+   "llm_model": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "DeepMind-Lite",
+     "DeepMind Pro",
+     "DeepMind-Lite"
+    ]
+   },
+   "avg_tokens_per_run": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "1400",
+     "2600",
+     "900"
+    ],
+    "ratio": 1.0
+   },
+   "publish_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "2025-01-01",
+     "2025-01-22",
+     "2025-02-12"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已发布",
+     "已发布",
+     "已发布"
+    ]
+   }
+  },
+  "pk": [
+   "template_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "subscription": {
+  "file": "L3_Agent平台/订阅.csv",
+  "rows": 55,
+  "columns": {
+   "subscription_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "SUB-0001",
+     "SUB-0002",
+     "SUB-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "字节跳动·AgentBuilder专业版（SUB-0001）",
+     "江州市大数据局·AgentBuilder基础版（SUB-0002）",
+     "伟立机器人·AgentBuilder基础版（SUB-0003）"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "字节跳动",
+     "江州市大数据局",
+     "伟立机器人"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 52
+    },
+    "fk_declared": "customer.name"
+   },
+   "plan": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "专业版",
+     "基础版",
+     "基础版"
+    ]
+   },
+   "seats": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "265",
+     "40",
+     "45"
+    ],
+    "ratio": 1.0
+   },
+   "seat_unit_price": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "2000",
+     "2000",
+     "2000"
+    ],
+    "ratio": 1.0
+   },
+   "annual_fee": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "350000",
+     "60000",
+     "60000"
+    ],
+    "ratio": 1.0
+   },
+   "start_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "2025-01-06",
+     "2025-02-10",
+     "2025-03-10"
+    ],
+    "ratio": 1.0
+   },
+   "end_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "2026-01-06",
+     "2026-02-10",
+     "2026-03-10"
+    ],
+    "ratio": 1.0
+   },
+   "included_runs_month": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "100000",
+     "20000",
+     "20000"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "到期",
+     "到期",
+     "到期"
+    ]
+   }
+  },
+  "pk": [
+   "subscription_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "agent_app": {
+  "file": "L3_Agent平台/Agent应用.csv",
+  "rows": 85,
+  "columns": {
+   "app_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 85,
+    "samples": [
+     "APP-0001",
+     "APP-0002",
+     "APP-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 85,
+    "samples": [
+     "字节跳动·报表分析（APP-0001）",
+     "字节跳动·质检复核（APP-0002）",
+     "字节跳动·舆情监测（APP-0003）"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 52
+    }
+   },
+   "template_id": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "TPL-02",
+     "TPL-12",
+     "TPL-12"
+    ],
+    "fk_candidate": {
+     "to": "agent_template.template_id",
+     "coverage": 1.0,
+     "n": 18
+    },
+    "fk_declared": "agent_template.template_id"
+   },
+   "template_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "合同审查 Agent",
+     "质检复核 Agent",
+     "质检复核 Agent"
+    ],
+    "fk_candidate": {
+     "to": "agent_template.name",
+     "coverage": 1.0,
+     "n": 18
+    }
+   },
+   "subscription_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "SUB-0001",
+     "SUB-0001",
+     "SUB-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "subscription.subscription_id",
+     "coverage": 1.0,
+     "n": 52
+    },
+    "fk_declared": "subscription.subscription_id"
+   },
+   "model_source": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "客户自有租户",
+     "平台统一服务",
+     "平台统一服务"
+    ]
+   },
+   "version": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 32,
+    "samples": [
+     "v3.4",
+     "v3.9",
+     "v2.5"
+    ]
+   },
+   "created": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 64,
+    "samples": [
+     "2025-01-08",
+     "2025-01-08",
+     "2025-01-06"
+    ],
+    "ratio": 1.0
+   },
+   "published": {
+    "type": "date",
+    "null_rate": 0.306,
+    "distinct": 54,
+    "samples": [
+     "2025-02-02",
+     "2025-02-12",
+     "2025-01-24"
+    ],
+    "ratio": 1.0
+   },
+   "offline": {
+    "type": "date",
+    "null_rate": 0.941,
+    "distinct": 5,
+    "samples": [
+     "2026-07-21",
+     "2026-10-26",
+     "2026-11-02"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "已发布",
+     "已发布",
+     "已发布"
+    ]
+   },
+   "seats_used": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 43,
+    "samples": [
+     "59",
+     "6",
+     "50"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "app_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "seat_usage_month": {
+  "file": "L3_Agent平台/席位月用量.csv",
+  "rows": 368,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 24,
+    "samples": [
+     "2025-01",
+     "2025-02",
+     "2025-03"
+    ],
+    "ratio": 1.0
+   },
+   "subscription_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "SUB-0001",
+     "SUB-0001",
+     "SUB-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "subscription.subscription_id",
+     "coverage": 1.0,
+     "n": 55
+    },
+    "fk_declared": "subscription.subscription_id"
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "字节跳动·AgentBuilder专业版（SUB-0001）",
+     "字节跳动·AgentBuilder专业版（SUB-0001）",
+     "字节跳动·AgentBuilder专业版（SUB-0001）"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 52,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 52
+    }
+   },
+   "seats_total": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "265",
+     "265",
+     "265"
+    ],
+    "ratio": 1.0
+   },
+   "seats_active": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 78,
+    "samples": [
+     "248",
+     "251",
+     "225"
+    ],
+    "ratio": 1.0
+   },
+   "active_rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 332,
+    "samples": [
+     "0.939",
+     "0.9491",
+     "0.8498"
+    ],
+    "ratio": 1.0
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "44166.67",
+     "44166.67",
+     "44166.67"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "subscription_id",
+   "month"
+  ],
+  "pk_source": "inferred"
+ },
+ "app_usage_daily": {
+  "file": "L3_Agent平台/应用日用量.csv",
+  "rows": 11948,
+  "columns": {
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 700,
+    "samples": [
+     "2025-01-13",
+     "2025-01-14",
+     "2025-01-15"
+    ],
+    "ratio": 1.0
+   },
+   "app_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "APP-0004",
+     "APP-0004",
+     "APP-0004"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "agent_app.app_id",
+     "coverage": 1.0,
+     "n": 59
+    },
+    "fk_declared": "agent_app.app_id"
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 47,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 47
+    }
+   },
+   "runs": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 2065,
+    "samples": [
+     "43927",
+     "43927",
+     "43927"
+    ],
+    "ratio": 1.0
+   },
+   "llm_tokens": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 11944,
+    "samples": [
+     "59955056",
+     "66226739",
+     "64433289"
+    ],
+    "ratio": 1.0
+   },
+   "success_runs": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 7218,
+    "samples": [
+     "43119",
+     "43498",
+     "43457"
+    ],
+    "ratio": 1.0
+   },
+   "error_runs": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 552,
+    "samples": [
+     "808",
+     "429",
+     "470"
+    ],
+    "ratio": 1.0
+   },
+   "success_rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 410,
+    "samples": [
+     "0.9816",
+     "0.9902",
+     "0.9893"
+    ],
+    "ratio": 1.0
+   },
+   "avg_latency_ms": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 3424,
+    "samples": [
+     "2857",
+     "1120",
+     "2661"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "date",
+   "app_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "agentops_monitor": {
+  "file": "L3_Agent平台/AgentOps监控.csv",
+  "rows": 57,
+  "columns": {
+   "monitor_id": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 57,
+    "samples": [
+     "AOPS-01-202503",
+     "AOPS-01-202504",
+     "AOPS-01-202505"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 57,
+    "samples": [
+     "字节跳动·AgentOps 监控（2025-03）",
+     "字节跳动·AgentOps 监控（2025-04）",
+     "字节跳动·AgentOps 监控（2025-05）"
+    ]
+   },
+   "customer_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 5
+    },
+    "fk_declared": "customer.name"
+   },
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 21,
+    "samples": [
+     "2025-03",
+     "2025-04",
+     "2025-05"
+    ],
+    "ratio": 1.0
+   },
+   "apps_monitored": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "3",
+     "3",
+     "3"
+    ],
+    "ratio": 1.0
+   },
+   "alerts": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 15,
+    "samples": [
+     "3",
+     "8",
+     "0"
+    ],
+    "ratio": 1.0
+   },
+   "mttr_min": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 43,
+    "samples": [
+     "24",
+     "54",
+     "47"
+    ],
+    "ratio": 1.0
+   },
+   "sla_uptime": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 56,
+    "samples": [
+     "0.99541",
+     "0.99698",
+     "0.99811"
+    ],
+    "ratio": 1.0
+   },
+   "fee_month": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "6666.67",
+     "6666.67",
+     "6666.67"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已结算",
+     "已结算",
+     "已结算"
+    ]
+   }
+  },
+  "pk": [
+   "monitor_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "agent_billing_month": {
+  "file": "L3_Agent平台/Agent月账单.csv",
+  "rows": 336,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-02",
+     "2025-02"
+    ],
+    "ratio": 1.0
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 48,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "江州市大数据局"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 48
+    },
+    "fk_declared": "customer.name"
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 336,
+    "samples": [
+     "字节跳动·AgentBuilder 月账单（2025-01）",
+     "字节跳动·AgentBuilder 月账单（2025-02）",
+     "江州市大数据局·AgentBuilder 月账单（2025-02）"
+    ]
+   },
+   "subscription_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "29166.67",
+     "29166.67",
+     "5000.0"
+    ],
+    "ratio": 1.0
+   },
+   "seat_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 11,
+    "samples": [
+     "44166.67",
+     "44166.67",
+     "6666.67"
+    ],
+    "ratio": 1.0
+   },
+   "overage_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 217,
+    "samples": [
+     "400581.3",
+     "438851.1",
+     "2106.0"
+    ],
+    "ratio": 1.0
+   },
+   "ops_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "0.0",
+     "0.0",
+     "0.0"
+    ],
+    "ratio": 1.0
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 228,
+    "samples": [
+     "473914.63",
+     "512184.43",
+     "13772.67"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "已出账",
+     "已出账",
+     "已出账"
+    ]
+   }
+  },
+  "pk": [
+   "display"
+  ],
+  "pk_source": "inferred"
+ },
+ "project": {
+  "file": "L4_行业解决方案/项目.csv",
+  "rows": 41,
+  "columns": {
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0002",
+     "PRJ-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "字节跳动·ContractReview 合同审查·一期（PRJ-0001）",
+     "字节跳动·ContractReview 合同审查·二期（PRJ-0002）",
+     "中国移动·智能客服 MediBot·智能客服升级（PRJ-0003）"
+    ]
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 38,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "中国移动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 38
+    },
+    "fk_declared": "customer.name"
+   },
+   "product_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "ContractReview 合同审查",
+     "ContractReview 合同审查",
+     "智能客服 MediBot"
+    ]
+   },
+   "contract_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "HT-0003",
+     "HT-0004",
+     "HT-0010"
+    ],
+    "ratio": 1.0,
+    "fk_declared": "contract.contract_id"
+   },
+   "start": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 19,
+    "samples": [
+     "2025-07-07",
+     "2026-03-05",
+     "2025-10-06"
+    ],
+    "ratio": 1.0
+   },
+   "planned_end": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 21,
+    "samples": [
+     "2025-12-31",
+     "2026-11-30",
+     "2026-05-31"
+    ],
+    "ratio": 1.0
+   },
+   "actual_end": {
+    "type": "date",
+    "null_rate": 0.268,
+    "distinct": 30,
+    "samples": [
+     "2026-01-09",
+     "2026-06-11",
+     "2025-12-19"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "已验收",
+     "交付中",
+     "已验收"
+    ]
+   },
+   "pm_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "田瀚",
+     "田瀚",
+     "武涛"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "budget": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 40,
+    "samples": [
+     "3800000.0",
+     "4200000.0",
+     "2600000.0"
+    ],
+    "ratio": 1.0
+   },
+   "recognized_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 39,
+    "samples": [
+     "3800000.0",
+     "4200000.0",
+     "2600000.0"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "project_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "milestone": {
+  "file": "L4_行业解决方案/里程碑.csv",
+  "rows": 164,
+  "columns": {
+   "milestone_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 164,
+    "samples": [
+     "MS-0001",
+     "MS-0002",
+     "MS-0003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 41
+    },
+    "fk_declared": "project.project_id"
+   },
+   "name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "方案评审",
+     "POC 通过",
+     "上线试运行"
+    ]
+   },
+   "plan_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 115,
+    "samples": [
+     "2025-08-02",
+     "2025-09-24",
+     "2025-11-16"
+    ],
+    "ratio": 1.0
+   },
+   "actual_date": {
+    "type": "date",
+    "null_rate": 0.122,
+    "distinct": 105,
+    "samples": [
+     "2025-08-02",
+     "2025-09-24",
+     "2025-12-12"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "已完成",
+     "已完成",
+     "已延期"
+    ]
+   },
+   "delay_days": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 14,
+    "samples": [
+     "0",
+     "0",
+     "26"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "milestone_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "sprint": {
+  "file": "L4_行业解决方案/迭代.csv",
+  "rows": 343,
+  "columns": {
+   "sprint_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 343,
+    "samples": [
+     "SPR-0001",
+     "SPR-0002",
+     "SPR-0003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 41
+    },
+    "fk_declared": "project.project_id"
+   },
+   "sprint_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 24,
+    "samples": [
+     "2025-07 迭代",
+     "2025-08 迭代",
+     "2025-09 迭代"
+    ]
+   },
+   "start": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 148,
+    "samples": [
+     "2025-07-07",
+     "2025-08-04",
+     "2025-09-01"
+    ],
+    "ratio": 1.0
+   },
+   "end": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 150,
+    "samples": [
+     "2025-08-03",
+     "2025-08-31",
+     "2025-09-28"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "已完成",
+     "已完成",
+     "已完成"
+    ]
+   }
+  },
+  "pk": [
+   "sprint_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "task": {
+  "file": "L4_行业解决方案/任务.csv",
+  "rows": 9020,
+  "columns": {
+   "task_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 9020,
+    "samples": [
+     "TASK-00001",
+     "TASK-00002",
+     "TASK-00003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 41
+    }
+   },
+   "sprint_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 343,
+    "samples": [
+     "SPR-0001",
+     "SPR-0002",
+     "SPR-0003"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "sprint.sprint_id",
+     "coverage": 1.0,
+     "n": 343
+    },
+    "fk_declared": "sprint.sprint_id"
+   },
+   "title": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "灰度发布方案",
+     "规则配置化改造",
+     "灰度发布方案"
+    ]
+   },
+   "assignee": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 87,
+    "samples": [
+     "于涛",
+     "冯珍",
+     "罗轩"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "已完成",
+     "已完成",
+     "已完成"
+    ]
+   },
+   "hours": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 101,
+    "samples": [
+     "5.4",
+     "10.3",
+     "2.9"
+    ],
+    "ratio": 1.0
+   },
+   "priority": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "P2",
+     "P2",
+     "P3"
+    ]
+   },
+   "created": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 509,
+    "samples": [
+     "2025-07-11",
+     "2025-08-06",
+     "2025-09-03"
+    ],
+    "ratio": 1.0
+   },
+   "finished": {
+    "type": "date",
+    "null_rate": 0.068,
+    "distinct": 579,
+    "samples": [
+     "2025-07-14",
+     "2025-08-12",
+     "2025-09-08"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "task_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "bug": {
+  "file": "L4_行业解决方案/缺陷.csv",
+  "rows": 2378,
+  "columns": {
+   "bug_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 2378,
+    "samples": [
+     "BUG-00001",
+     "BUG-00002",
+     "BUG-00003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 41
+    },
+    "fk_declared": "project.project_id"
+   },
+   "title": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "规则命中优先级错误",
+     "批量任务进度不更新",
+     "字段映射遗漏"
+    ]
+   },
+   "severity": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "P2",
+     "P1",
+     "P3"
+    ]
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "Closed",
+     "Closed",
+     "Closed"
+    ]
+   },
+   "found_stage": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "系统测试",
+     "验收测试",
+     "系统测试"
+    ]
+   },
+   "assignee": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 88,
+    "samples": [
+     "胡磊",
+     "田博",
+     "邵刚"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "found_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 658,
+    "samples": [
+     "2025-11-13",
+     "2025-09-01",
+     "2025-12-08"
+    ],
+    "ratio": 1.0
+   },
+   "closed_date": {
+    "type": "date",
+    "null_rate": 0.269,
+    "distinct": 602,
+    "samples": [
+     "2025-11-23",
+     "2025-09-06",
+     "2025-12-10"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "bug_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "test_case": {
+  "file": "L4_行业解决方案/测试用例.csv",
+  "rows": 3485,
+  "columns": {
+   "case_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 3485,
+    "samples": [
+     "TC-00001",
+     "TC-00002",
+     "TC-00003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 41
+    },
+    "fk_declared": "project.project_id"
+   },
+   "module": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "接口层",
+     "规则引擎",
+     "权限中心"
+    ]
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 84,
+    "samples": [
+     "接口层-校验点1",
+     "权限中心-校验点2",
+     "合同解析-校验点3"
+    ]
+   },
+   "priority": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "P2",
+     "P1",
+     "P1"
+    ]
+   },
+   "created": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 611,
+    "samples": [
+     "2025-08-16",
+     "2025-08-07",
+     "2025-10-20"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "case_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "test_run": {
+  "file": "L4_行业解决方案/测试执行.csv",
+  "rows": 8752,
+  "columns": {
+   "run_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 8752,
+    "samples": [
+     "TR-00001",
+     "TR-00002",
+     "TR-00003"
+    ],
+    "ratio": 1.0
+   },
+   "case_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 3485,
+    "samples": [
+     "TC-00001",
+     "TC-00001",
+     "TC-00001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "test_case.case_id",
+     "coverage": 1.0,
+     "n": 3485
+    },
+    "fk_declared": "test_case.case_id"
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 41
+    }
+   },
+   "result": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "通过",
+     "通过",
+     "通过"
+    ]
+   },
+   "duration_sec": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 1751,
+    "samples": [
+     "80.2",
+     "148.6",
+     "74.0"
+    ],
+    "ratio": 1.0
+   },
+   "run_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 653,
+    "samples": [
+     "2025-08-27",
+     "2025-08-24",
+     "2025-08-22"
+    ],
+    "ratio": 1.0
+   },
+   "executor": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 90,
+    "samples": [
+     "汤辉",
+     "马明",
+     "董欣"
+    ]
+   }
+  },
+  "pk": [
+   "run_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "deploy_record": {
+  "file": "L4_行业解决方案/发布记录.csv",
+  "rows": 205,
+  "columns": {
+   "deploy_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 205,
+    "samples": [
+     "DEP-0001",
+     "DEP-0002",
+     "DEP-0003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 41,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 41
+    },
+    "fk_declared": "project.project_id"
+   },
+   "env": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "测试",
+     "预发",
+     "生产"
+    ]
+   },
+   "version": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "v1.0.0",
+     "v1.1.0",
+     "v2.0.0"
+    ]
+   },
+   "deployed": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 139,
+    "samples": [
+     "2025-08-20",
+     "2025-09-15",
+     "2025-10-12"
+    ],
+    "ratio": 1.0
+   },
+   "result": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "成功",
+     "成功",
+     "成功"
+    ]
+   },
+   "rollback": {
+    "type": "bool",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "否",
+     "否",
+     "否"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "deploy_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "acceptance": {
+  "file": "L4_行业解决方案/验收单.csv",
+  "rows": 30,
+  "columns": {
+   "acceptance_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 30,
+    "samples": [
+     "ACC-001",
+     "ACC-002",
+     "ACC-003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 30,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0003",
+     "PRJ-0004"
+    ],
+    "ratio": 1.0,
+    "fk_declared": "project.project_id"
+   },
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 30,
+    "samples": [
+     "2026-01-09",
+     "2026-06-11",
+     "2025-12-19"
+    ],
+    "ratio": 1.0
+   },
+   "result": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "通过",
+     "通过",
+     "有保留通过"
+    ]
+   },
+   "issues": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "无",
+     "无",
+     "遗留 2 项非阻塞问题，30 天内闭环"
+    ]
+   },
+   "report_file": {
+    "type": "text",
+    "null_rate": 0.833,
+    "distinct": 5,
+    "samples": [
+     "验收报告_中国移动_PRJ-0003.docx",
+     "验收报告_京东数科_PRJ-0025.docx",
+     "验收报告_叮咚买菜_PRJ-0026.docx"
+    ],
+    "fk_declared": "L4_行业解决方案/验收报告_*.docx"
+   }
+  },
+  "pk": [
+   "acceptance_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "sla_record": {
+  "file": "L4_行业解决方案/SLA月报.csv",
+  "rows": 90,
+  "columns": {
+   "sla_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 90,
+    "samples": [
+     "SLA-001",
+     "SLA-002",
+     "SLA-003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 13,
+    "samples": [
+     "PRJ-0001",
+     "PRJ-0001",
+     "PRJ-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 13
+    },
+    "fk_declared": "project.project_id"
+   },
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-07",
+     "2025-08",
+     "2025-09"
+    ],
+    "ratio": 1.0
+   },
+   "availability": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 47,
+    "samples": [
+     "99.51",
+     "99.49",
+     "99.33"
+    ],
+    "ratio": 1.0
+   },
+   "response_min": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 35,
+    "samples": [
+     "18",
+     "27",
+     "29"
+    ],
+    "ratio": 1.0
+   },
+   "breach_count": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "1",
+     "2",
+     "1"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "轻微违约",
+     "轻微违约",
+     "轻微违约"
+    ]
+   }
+  },
+  "pk": [
+   "sla_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "change_order": {
+  "file": "L4_行业解决方案/变更单.csv",
+  "rows": 18,
+  "columns": {
+   "change_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "CO-001",
+     "CO-002",
+     "CO-003"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "PRJ-0023",
+     "PRJ-0003",
+     "PRJ-0007"
+    ],
+    "ratio": 1.0,
+    "fk_declared": "project.project_id"
+   },
+   "reason": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "部署环境由公有云改为信创私有云",
+     "验收标准细化",
+     "需求范围扩大（二期功能提前）"
+    ]
+   },
+   "fee_delta": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "163926.24",
+     "-35360.77",
+     "-45682.26"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "已驳回",
+     "审批中",
+     "已生效"
+    ]
+   },
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 17,
+    "samples": [
+     "2026-01-05",
+     "2026-01-26",
+     "2026-07-23"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "change_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "model_version": {
+  "file": "R0_研发层/模型版本.csv",
+  "rows": 18,
+  "columns": {
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "DeepMind-Lite",
+     "DeepMind-Lite",
+     "DeepMind-Lite"
+    ]
+   },
+   "version": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "v0.9",
+     "v1.0",
+     "v1.5"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "DeepMind-Lite v0.9（MV-001）",
+     "DeepMind-Lite v1.0（MV-002）",
+     "DeepMind-Lite v1.5（MV-003）"
+    ]
+   },
+   "release_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 17,
+    "samples": [
+     "2025-01-02",
+     "2025-01-06",
+     "2025-09-01"
+    ],
+    "ratio": 1.0
+   },
+   "context_window": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "32768",
+     "32768",
+     "32768"
+    ],
+    "ratio": 1.0
+   },
+   "eval_score": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "71.5",
+     "74.2",
+     "79.4"
+    ],
+    "ratio": 1.0
+   },
+   "train_cost_wan": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "118",
+     "146",
+     "132"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 3,
+    "samples": [
+     "已下线",
+     "已发布",
+     "已发布"
+    ]
+   },
+   "note": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 18,
+    "samples": [
+     "内测版本，2025-08 停用",
+     "首个商用版本",
+     "降价 25%，与目录价 v1.5 对齐"
+    ]
+   }
+  },
+  "pk": [
+   "display"
+  ],
+  "pk_source": "inferred"
+ },
+ "experiment": {
+  "file": "R0_研发层/实验.csv",
+  "rows": 60,
+  "columns": {
+   "exp_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "EXP-001",
+     "EXP-002",
+     "EXP-003"
+    ],
+    "ratio": 1.0
+   },
+   "model_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "DeepMind-Lite",
+     "DeepMind-Lite",
+     "DeepMind-Lite"
+    ]
+   },
+   "target_version": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "v0.9",
+     "v1.0",
+     "v1.5"
+    ]
+   },
+   "dataset_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "DS-通用对话-中文",
+     "DS-通用对话-多轮",
+     "DS-代码补全-多语言"
+    ],
+    "fk_declared": "dataset.dataset_name"
+   },
+   "method": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "SFT",
+     "RLHF",
+     "DPO"
+    ]
+   },
+   "metric_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "eval_score",
+     "eval_score",
+     "eval_score"
+    ]
+   },
+   "baseline": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 49,
+    "samples": [
+     "68.8",
+     "72.0",
+     "71.1"
+    ],
+    "ratio": 1.0
+   },
+   "result": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 55,
+    "samples": [
+     "69.5",
+     "73.9",
+     "73.5"
+    ],
+    "ratio": 1.0
+   },
+   "conclusion": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "不采纳（收益不足）",
+     "采纳",
+     "采纳"
+    ]
+   },
+   "started": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "2025-02-01",
+     "2025-02-12",
+     "2025-02-23"
+    ],
+    "ratio": 1.0
+   },
+   "finished": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 56,
+    "samples": [
+     "2025-03-17",
+     "2025-02-24",
+     "2025-03-12"
+    ],
+    "ratio": 1.0
+   },
+   "engineer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 60,
+    "samples": [
+     "潘丽",
+     "魏磊",
+     "龚浩"
+    ],
+    "fk_declared": "employee.name"
+   }
+  },
+  "pk": [
+   "exp_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "dataset": {
+  "file": "R0_研发层/数据集.csv",
+  "rows": 25,
+  "columns": {
+   "dataset_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "DS-001",
+     "DS-002",
+     "DS-003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "DS-通用对话-中文（DS-001）",
+     "DS-通用对话-多轮（DS-002）",
+     "DS-代码补全-多语言（DS-003）"
+    ]
+   },
+   "dataset_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "DS-通用对话-中文",
+     "DS-通用对话-多轮",
+     "DS-代码补全-多语言"
+    ]
+   },
+   "domain": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 11,
+    "samples": [
+     "通用对话",
+     "通用对话",
+     "代码"
+    ]
+   },
+   "size_gb": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "1860",
+     "940",
+     "620"
+    ],
+    "ratio": 1.0
+   },
+   "version": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 15,
+    "samples": [
+     "v3.2",
+     "v2.0",
+     "v1.4"
+    ]
+   },
+   "created": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 25,
+    "samples": [
+     "2025-01-10",
+     "2025-03-18",
+     "2025-02-06"
+    ],
+    "ratio": 1.0
+   },
+   "license": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 14,
+    "samples": [
+     "自有采集+授权语料",
+     "自有采集",
+     "开源许可（Apache-2.0）"
+    ]
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "可用",
+     "可用",
+     "可用"
+    ]
+   }
+  },
+  "pk": [
+   "dataset_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "revenue_monthly": {
+  "file": "C0_公司层/月营收.csv",
+  "rows": 138,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-01",
+     "2025-01"
+    ],
+    "ratio": 1.0
+   },
+   "business_line": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "大模型API",
+     "GPU算力",
+     "Agent平台"
+    ]
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 138,
+    "samples": [
+     "大模型API·2025-01（REV-0001）",
+     "GPU算力·2025-01（REV-0002）",
+     "Agent平台·2025-01（REV-0003）"
+    ]
+   },
+   "revenue": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 138,
+    "samples": [
+     "710881.7",
+     "1516547.59",
+     "473914.63"
+    ],
+    "ratio": 1.0
+   },
+   "direct_cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 138,
+    "samples": [
+     "211738.81",
+     "1142205.23",
+     "197750.9"
+    ],
+    "ratio": 1.0
+   },
+   "gross_profit": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 138,
+    "samples": [
+     "499142.89",
+     "374342.36",
+     "276163.73"
+    ],
+    "ratio": 1.0
+   },
+   "gross_margin": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 138,
+    "samples": [
+     "0.7021",
+     "0.2468",
+     "0.5827"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "display"
+  ],
+  "pk_source": "inferred"
+ },
+ "revenue_detail": {
+  "file": "C0_公司层/营收明细.csv",
+  "rows": 1957,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-01",
+     "2025-01"
+    ],
+    "ratio": 1.0
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "哔哩哔哩",
+     "字节跳动",
+     "快手"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 59
+    },
+    "fk_declared": "customer.name"
+   },
+   "business_line": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 5,
+    "samples": [
+     "大模型API",
+     "大模型API",
+     "大模型API"
+    ]
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 1437,
+    "samples": [
+     "27628.25",
+     "21369.92",
+     "103007.51"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "customer_name",
+   "month",
+   "business_line"
+  ],
+  "pk_source": "inferred"
+ },
+ "cost_record": {
+  "file": "C0_公司层/成本记录.csv",
+  "rows": 230,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-01",
+     "2025-01"
+    ],
+    "ratio": 1.0
+   },
+   "cost_center": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "人力成本",
+     "GPU机房成本",
+     "研发投入"
+    ]
+   },
+   "display": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "人力成本（CC-01）",
+     "GPU机房成本（CC-02）",
+     "研发投入（CC-03）"
+    ]
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 206,
+    "samples": [
+     "3460955.16",
+     "1142205.23",
+     "331744.75"
+    ],
+    "ratio": 1.0
+   },
+   "note": {
+    "type": "enum",
+    "null_rate": 0.8,
+    "distinct": 2,
+    "samples": [
+     "人力=Σsalary_record",
+     "=Σgpu_cost_month",
+     "人力=Σsalary_record"
+    ]
+   }
+  },
+  "pk": [
+   "month",
+   "display"
+  ],
+  "pk_source": "inferred"
+ },
+ "project_cost": {
+  "file": "C0_公司层/项目成本分摊.csv",
+  "rows": 327,
+  "columns": {
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-01",
+     "2025-01"
+    ],
+    "ratio": 1.0
+   },
+   "project_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 39,
+    "samples": [
+     "PRJ-0006",
+     "PRJ-0007",
+     "PRJ-0008"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "project.project_id",
+     "coverage": 1.0,
+     "n": 39
+    },
+    "fk_declared": "project.project_id"
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 327,
+    "samples": [
+     "枫桥律师事务所·PRJ-0006（2025-01）",
+     "青云航空制造·PRJ-0007（2025-01）",
+     "蚂蚁集团·PRJ-0008（2025-01）"
+    ]
+   },
+   "cost_type": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "交付直接成本",
+     "交付直接成本",
+     "交付直接成本"
+    ]
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 327,
+    "samples": [
+     "115924.2",
+     "107092.48",
+     "86574.38"
+    ],
+    "ratio": 1.0
+   },
+   "note": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "= 解决方案分线 direct_cost × 项目预算权重",
+     "= 解决方案分线 direct_cost × 项目预算权重",
+     "= 解决方案分线 direct_cost × 项目预算权重"
+    ]
+   }
+  },
+  "pk": [
+   "display"
+  ],
+  "pk_source": "inferred"
+ },
+ "budget": {
+  "file": "C0_公司层/预算.csv",
+  "rows": 96,
+  "columns": {
+   "quarter": {
+    "type": "quarter",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "2025Q1",
+     "2025Q1",
+     "2025Q1"
+    ],
+    "ratio": 1.0
+   },
+   "department": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "总经办",
+     "产品部",
+     "平台研发部"
+    ]
+   },
+   "budget_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 96,
+    "samples": [
+     "729247.36",
+     "1548826.72",
+     "3946344.01"
+    ],
+    "ratio": 1.0
+   },
+   "actual_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 96,
+    "samples": [
+     "717811.58",
+     "1403983.06",
+     "3195323.57"
+    ],
+    "ratio": 1.0
+   },
+   "usage_rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 94,
+    "samples": [
+     "0.9843",
+     "0.9065",
+     "0.8097"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "正常",
+     "正常",
+     "正常"
+    ]
+   }
+  },
+  "pk": [
+   "quarter",
+   "department"
+  ],
+  "pk_source": "inferred"
+ },
+ "salary_record": {
+  "file": "C0_公司层/薪酬记录.csv",
+  "rows": 2745,
+  "columns": {
+   "employee_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 146,
+    "samples": [
+     "EMP-0001",
+     "EMP-0001",
+     "EMP-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "employee.employee_id",
+     "coverage": 1.0,
+     "n": 146
+    },
+    "fk_declared": "employee.employee_id"
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 146,
+    "samples": [
+     "孟霖",
+     "孟霖",
+     "孟霖"
+    ]
+   },
+   "department": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "总经办",
+     "总经办",
+     "总经办"
+    ]
+   },
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-02",
+     "2025-03"
+    ],
+    "ratio": 1.0
+   },
+   "base_salary": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 2743,
+    "samples": [
+     "108146.28",
+     "110041.91",
+     "111355.29"
+    ],
+    "ratio": 1.0
+   },
+   "performance_bonus": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 2740,
+    "samples": [
+     "28066.2",
+     "28558.23",
+     "28899.08"
+    ],
+    "ratio": 1.0
+   },
+   "social_insurance": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 2741,
+    "samples": [
+     "32443.88",
+     "33012.57",
+     "33406.59"
+    ],
+    "ratio": 1.0
+   },
+   "total_cost": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 2744,
+    "samples": [
+     "168656.36",
+     "171612.71",
+     "173660.95"
+    ],
+    "ratio": 1.0
+   },
+   "sensitive": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "1",
+     "1",
+     "1"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "employee_id",
+   "month"
+  ],
+  "pk_source": "inferred"
+ },
+ "attendance_monthly": {
+  "file": "C0_公司层/考勤月报.csv",
+  "rows": 2745,
+  "columns": {
+   "employee_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 146,
+    "samples": [
+     "EMP-0001",
+     "EMP-0001",
+     "EMP-0001"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "employee.employee_id",
+     "coverage": 1.0,
+     "n": 146
+    },
+    "fk_declared": "employee.employee_id"
+   },
+   "name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 146,
+    "samples": [
+     "孟霖",
+     "孟霖",
+     "孟霖"
+    ]
+   },
+   "month": {
+    "type": "month",
+    "null_rate": 0.0,
+    "distinct": 23,
+    "samples": [
+     "2025-01",
+     "2025-02",
+     "2025-03"
+    ],
+    "ratio": 1.0
+   },
+   "work_days": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "18",
+     "18",
+     "21"
+    ],
+    "ratio": 1.0
+   },
+   "late_count": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "1",
+     "2",
+     "0"
+    ],
+    "ratio": 1.0
+   },
+   "leave_days": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "0",
+     "0",
+     "0"
+    ],
+    "ratio": 1.0
+   },
+   "overtime_hours": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 300,
+    "samples": [
+     "6.4",
+     "7.5",
+     "24.1"
+    ],
+    "ratio": 1.0
+   },
+   "absent_days": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "0",
+     "0",
+     "0"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "employee_id",
+   "month"
+  ],
+  "pk_source": "inferred"
+ },
+ "customer_satisfaction": {
+  "file": "C0_公司层/客户满意度.csv",
+  "rows": 80,
+  "columns": {
+   "survey_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 80,
+    "samples": [
+     "CS-001",
+     "CS-002",
+     "CS-003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 80,
+    "samples": [
+     "字节跳动·NPS_2025Q1（CS-001）",
+     "字节跳动·NPS_2025Q2（CS-002）",
+     "字节跳动·NPS_2025Q3（CS-003）"
+    ]
+   },
+   "customer_name": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 10
+    },
+    "fk_declared": "customer.name"
+   },
+   "quarter": {
+    "type": "quarter",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "2025Q1",
+     "2025Q2",
+     "2025Q3"
+    ],
+    "ratio": 1.0
+   },
+   "nps": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 39,
+    "samples": [
+     "52",
+     "45",
+     "55"
+    ],
+    "ratio": 1.0
+   },
+   "feedback": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "交付周期略长，但质量达标",
+     "限流事件影响了业务峰值，希望扩容",
+     "价格有压力，对比竞品后仍在评估"
+    ]
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "有效",
+     "有效",
+     "有效"
+    ]
+   }
+  },
+  "pk": [
+   "survey_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "sales_commission": {
+  "file": "S0_主数据/销售佣金.csv",
+  "rows": 438,
+  "columns": {
+   "commission_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 438,
+    "samples": [
+     "COM-0001",
+     "COM-0002",
+     "COM-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 438,
+    "samples": [
+     "字节跳动·销售佣金（COM-0001）",
+     "字节跳动·销售佣金（COM-0002）",
+     "字节跳动·销售佣金（COM-0003）"
+    ]
+   },
+   "order_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 438,
+    "samples": [
+     "ORD-0001",
+     "ORD-0002",
+     "ORD-0003"
+    ],
+    "ratio": 1.0,
+    "fk_declared": "order.order_id"
+   },
+   "customer_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 59,
+    "samples": [
+     "字节跳动",
+     "字节跳动",
+     "字节跳动"
+    ],
+    "fk_candidate": {
+     "to": "customer.name",
+     "coverage": 1.0,
+     "n": 59
+    },
+    "fk_declared": "customer.name"
+   },
+   "sales": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 26,
+    "samples": [
+     "胡琳",
+     "胡琳",
+     "胡琳"
+    ]
+   },
+   "base_amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 435,
+    "samples": [
+     "375074.0",
+     "658805.0",
+     "966121.0"
+    ],
+    "ratio": 1.0
+   },
+   "rate": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "0.02",
+     "0.02",
+     "0.02"
+    ],
+    "ratio": 1.0
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 435,
+    "samples": [
+     "7501.48",
+     "13176.1",
+     "19322.42"
+    ],
+    "ratio": 1.0
+   },
+   "settled_month": {
+    "type": "month",
+    "null_rate": 0.08,
+    "distinct": 24,
+    "samples": [
+     "2025-03",
+     "2025-03",
+     "2025-03"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "已结算",
+     "已结算",
+     "已结算"
+    ]
+   }
+  },
+  "pk": [
+   "commission_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "purchase_request": {
+  "file": "S0_主数据/采购申请.csv",
+  "rows": 120,
+  "columns": {
+   "request_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 120,
+    "samples": [
+     "PR-0001",
+     "PR-0002",
+     "PR-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 120,
+    "samples": [
+     "GPU 服务器 A800 整机（PR-0001）",
+     "GPU 服务器 A800 整机（PR-0002）",
+     "显示器（PR-0003）"
+    ]
+   },
+   "applicant": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 81,
+    "samples": [
+     "罗轩",
+     "潘丽",
+     "雷强"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "department": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "平台研发部",
+     "平台研发部",
+     "总经办"
+    ],
+    "fk_declared": "department.name"
+   },
+   "item": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 10,
+    "samples": [
+     "GPU 服务器 A800 整机",
+     "GPU 服务器 A800 整机",
+     "显示器"
+    ]
+   },
+   "category": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "固定资产",
+     "固定资产",
+     "低值易耗"
+    ]
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 120,
+    "samples": [
+     "1177284.86",
+     "1009770.82",
+     "1996.16"
+    ],
+    "ratio": 1.0
+   },
+   "submit_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 103,
+    "samples": [
+     "2026-02-06",
+     "2026-06-10",
+     "2025-09-17"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "已通过",
+     "审批中",
+     "已到货"
+    ]
+   },
+   "approver": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "潘丽",
+     "钟琳",
+     "江琳"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "approved_date": {
+    "type": "date",
+    "null_rate": 0.383,
+    "distinct": 67,
+    "samples": [
+     "2026-02-13",
+     "2025-09-29",
+     "2026-09-02"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "request_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "training_record": {
+  "file": "S0_主数据/培训记录.csv",
+  "rows": 300,
+  "columns": {
+   "record_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 300,
+    "samples": [
+     "TRN-0001",
+     "TRN-0002",
+     "TRN-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 300,
+    "samples": [
+     "陈强·大模型微调实战（TRN-0001）",
+     "宋娜·GPU 运维与故障排查（TRN-0002）",
+     "傅颖·项目管理实战（TRN-0003）"
+    ]
+   },
+   "employee_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 128,
+    "samples": [
+     "EMP-0044",
+     "EMP-0092",
+     "EMP-0107"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "employee.employee_id",
+     "coverage": 1.0,
+     "n": 128
+    },
+    "fk_declared": "employee.employee_id"
+   },
+   "employee_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 128,
+    "samples": [
+     "陈强",
+     "宋娜",
+     "傅颖"
+    ],
+    "fk_candidate": {
+     "to": "employee.name",
+     "coverage": 1.0,
+     "n": 128
+    }
+   },
+   "course": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "大模型微调实战",
+     "GPU 运维与故障排查",
+     "项目管理实战"
+    ]
+   },
+   "category": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "技术",
+     "技术",
+     "管理"
+    ]
+   },
+   "hours": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "16",
+     "10",
+     "12"
+    ],
+    "ratio": 1.0
+   },
+   "score": {
+    "type": "int",
+    "null_rate": 0.113,
+    "distinct": 39,
+    "samples": [
+     "93",
+     "83",
+     "75"
+    ],
+    "ratio": 1.0
+   },
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 255,
+    "samples": [
+     "2026-04-09",
+     "2025-03-30",
+     "2026-01-11"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "已完成",
+     "已完成",
+     "已完成"
+    ]
+   }
+  },
+  "pk": [
+   "record_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "expense_claim": {
+  "file": "S0_主数据/报销单.csv",
+  "rows": 420,
+  "columns": {
+   "claim_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 420,
+    "samples": [
+     "EXP-0001",
+     "EXP-0002",
+     "EXP-0003"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 420,
+    "samples": [
+     "姚峰·培训费（EXP-0001）",
+     "郑颖·市内交通费（EXP-0002）",
+     "尹霖·培训费（EXP-0003）"
+    ]
+   },
+   "applicant": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 125,
+    "samples": [
+     "姚峰",
+     "郑颖",
+     "尹霖"
+    ],
+    "fk_declared": "employee.name"
+   },
+   "department": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 12,
+    "samples": [
+     "算法研究部",
+     "算法研究部",
+     "平台研发部"
+    ]
+   },
+   "type": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "培训费",
+     "市内交通费",
+     "培训费"
+    ]
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 419,
+    "samples": [
+     "3225.34",
+     "1040.54",
+     "7494.31"
+    ],
+    "ratio": 1.0
+   },
+   "invoice_count": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "2",
+     "3",
+     "2"
+    ],
+    "ratio": 1.0
+   },
+   "submit_date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 259,
+    "samples": [
+     "2026-02-11",
+     "2025-09-18",
+     "2026-04-06"
+    ],
+    "ratio": 1.0
+   },
+   "approved_date": {
+    "type": "date",
+    "null_rate": 0.1,
+    "distinct": 240,
+    "samples": [
+     "2026-02-16",
+     "2025-09-22",
+     "2026-04-08"
+    ],
+    "ratio": 1.0
+   },
+   "paid_date": {
+    "type": "date",
+    "null_rate": 0.25,
+    "distinct": 204,
+    "samples": [
+     "2026-02-19",
+     "2026-04-20",
+     "2026-06-04"
+    ],
+    "ratio": 1.0
+   },
+   "status": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "已打款",
+     "已通过",
+     "已打款"
+    ]
+   },
+   "approver": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "万辉",
+     "黄莉",
+     "万辉"
+    ]
+   }
+  },
+  "pk": [
+   "claim_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "cash_flow": {
+  "file": "C0_公司层/资金流水.csv",
+  "rows": 251,
+  "columns": {
+   "txn_id": {
+    "type": "code",
+    "null_rate": 0.0,
+    "distinct": 251,
+    "samples": [
+     "CF-0001",
+     "CF-0002",
+     "CF-0003"
+    ],
+    "ratio": 1.0
+   },
+   "date": {
+    "type": "date",
+    "null_rate": 0.0,
+    "distinct": 71,
+    "samples": [
+     "2025-01-20",
+     "2025-01-28",
+     "2025-01-31"
+    ],
+    "ratio": 1.0
+   },
+   "display": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 251,
+    "samples": [
+     "采购付款·GPU 服务器 A800 整机（CF-0001）",
+     "报销打款·员工垫付报销（CF-0002）",
+     "供应商付款·交付外包供应商（CF-0003）"
+    ]
+   },
+   "account": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 1,
+    "samples": [
+     "基本户（招商银行 6225****8891）",
+     "基本户（招商银行 6225****8891）",
+     "基本户（招商银行 6225****8891）"
+    ]
+   },
+   "direction": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 2,
+    "samples": [
+     "支出",
+     "支出",
+     "支出"
+    ]
+   },
+   "category": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 11,
+    "samples": [
+     "采购付款",
+     "报销打款",
+     "供应商付款"
+    ]
+   },
+   "counterparty": {
+    "type": "enum",
+    "null_rate": 0.0,
+    "distinct": 20,
+    "samples": [
+     "GPU 服务器 A800 整机",
+     "员工垫付报销",
+     "交付外包供应商"
+    ]
+   },
+   "amount": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 230,
+    "samples": [
+     "1086816.93",
+     "3732.39",
+     "189568.43"
+    ],
+    "ratio": 0.9
+   },
+   "balance": {
+    "type": "float",
+    "null_rate": 0.0,
+    "distinct": 251,
+    "samples": [
+     "13913183.07",
+     "13909450.68",
+     "13719882.25"
+    ],
+    "ratio": 1.0
+   },
+   "ref_id": {
+    "type": "code",
+    "null_rate": 0.884,
+    "distinct": 29,
+    "samples": [
+     "PR-0020",
+     "PR-0063",
+     "PR-0043"
+    ],
+    "ratio": 1.0,
+    "fk_candidate": {
+     "to": "purchase_request.request_id",
+     "coverage": 1.0,
+     "n": 29
+    },
+    "fk_declared": "purchase_request.request_id"
+   },
+   "note": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 223,
+    "samples": [
+     "采购到货付款",
+     "2025-01 报销打款合计",
+     "2025-01 交付外包"
+    ]
+   }
+  },
+  "pk": [
+   "txn_id"
+  ],
+  "pk_source": "inferred"
+ },
+ "business_line_mapping": {
+  "file": "S0_主数据/业务线映射.csv",
+  "rows": 8,
+  "columns": {
+   "product_line": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "大模型 API 平台",
+     "AI Agent 开发平台",
+     "AI 基础设施服务"
+    ],
+    "fk_declared": "product_line.name"
+   },
+   "business_line": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 4,
+    "samples": [
+     "大模型API",
+     "Agent平台",
+     "GPU算力"
+    ]
+   },
+   "owner_department": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 6,
+    "samples": [
+     "平台研发部/算法研究部",
+     "平台研发部",
+     "平台研发部/平台运维组"
+    ]
+   },
+   "note": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 8,
+    "samples": [
+     "按 token 计费，MaaS 主航道",
+     "低代码编排 + 席位订阅",
+     "GPU 集群租用与 MLOps"
+    ]
+   }
+  },
+  "pk": [
+   "product_line"
+  ],
+  "pk_source": "inferred"
+ },
+ "job_level_system": {
+  "file": "S0_主数据/职级体系.csv",
+  "rows": 9,
+  "columns": {
+   "level": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "M1",
+     "M2",
+     "M3"
+    ]
+   },
+   "level_name": {
+    "type": "text",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "初级",
+     "中级",
+     "高级"
+    ]
+   },
+   "cost_min": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "16000",
+     "25500",
+     "35000"
+    ],
+    "ratio": 1.0
+   },
+   "cost_max": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 9,
+    "samples": [
+     "24500",
+     "34000",
+     "47000"
+    ],
+    "ratio": 1.0
+   },
+   "headcount": {
+    "type": "int",
+    "null_rate": 0.0,
+    "distinct": 7,
+    "samples": [
+     "49",
+     "37",
+     "33"
+    ],
+    "ratio": 1.0
+   }
+  },
+  "pk": [
+   "level"
+  ],
+  "pk_source": "inferred"
+ }
+}

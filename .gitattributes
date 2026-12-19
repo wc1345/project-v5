@@ -1,0 +1,2 @@
+# Kùzu 图文件 245MB，超过 GitHub 单文件 100MB 上限，走 Git LFS（clone 需要装 git-lfs）
+v5_export/kuzu/v5.kuzu filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,6 @@
+﻿cluster_id,display,region,gpu_model,total_cards,unit_price_per_card_hour,online_date,power_kw_per_card,status
+GPU-CL-01,华北-张北·A800集群（GPU-CL-01）,华北-张北,A800,560,6.8,2024-06-01,0.55,在线
+GPU-CL-02,华北-庆阳·H100集群（GPU-CL-02）,华北-庆阳,H100,240,15.0,2026-08-01,0.8,在线
+GPU-CL-03,华东-杭州·A800集群（GPU-CL-03）,华东-杭州,A800,320,6.8,2025-04-01,0.55,在线
+GPU-CL-04,华南-广州·A100集群（GPU-CL-04）,华南-广州,A100,280,9.5,2025-10-01,0.5,在线
+GPU-CL-05,华中-襄阳·4090集群（GPU-CL-05）,华中-襄阳,4090,170,2.5,2026-10-01,0.35,在线

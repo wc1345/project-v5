@@ -1,0 +1,61 @@
+﻿exp_id,model_name,target_version,dataset_name,method,metric_name,baseline,result,conclusion,started,finished,engineer_name
+EXP-001,DeepMind-Lite,v0.9,DS-通用对话-中文,SFT,eval_score,68.8,69.5,不采纳（收益不足）,2025-02-01,2025-03-17,潘丽
+EXP-002,DeepMind-Lite,v1.0,DS-通用对话-多轮,RLHF,eval_score,72.0,73.9,采纳,2025-02-12,2025-02-24,魏磊
+EXP-003,DeepMind-Lite,v1.5,DS-代码补全-多语言,DPO,eval_score,71.1,73.5,采纳,2025-02-23,2025-03-12,龚浩
+EXP-004,DeepMind-Lite,v1.6,DS-代码理解-仓库级,继续预训练,eval_score,79.0,82.1,采纳,2025-03-06,2025-03-28,胡辉
+EXP-005,DeepMind-Lite,v1.7,DS-中文长文本-合同,SFT,eval_score,82.9,86.9,采纳,2025-03-17,2025-03-24,石明
+EXP-006,DeepMind Pro,v0.9,DS-中文长文本-财报,SFT,eval_score,82.1,83.5,采纳,2025-03-28,2025-05-11,程飞
+EXP-007,DeepMind Pro,v1.0,DS-法律条文与判例,RLHF,eval_score,86.8,87.4,不采纳（收益不足）,2025-04-08,2025-05-16,姜超
+EXP-008,DeepMind Pro,v1.5,DS-金融风控对话,DPO,eval_score,87.1,90.6,采纳,2025-04-19,2025-05-16,李辉
+EXP-009,DeepMind Pro,v1.6,DS-医疗问答-脱敏,继续预训练,eval_score,84.4,87.4,采纳,2025-04-30,2025-06-06,吴丽
+EXP-010,DeepMind Pro,v2.0,DS-电网巡检图文,SFT,eval_score,73.6,77.8,采纳,2025-05-11,2025-05-23,叶杰
+EXP-011,DeepMind Pro,v2.1,DS-仓储货架图像,SFT,eval_score,70.4,74.4,采纳,2025-05-22,2025-06-17,林军
+EXP-012,DeepMind Pro,v2.2,DS-证件与活体,RLHF,eval_score,72.3,76.1,采纳,2025-06-02,2025-07-16,邵刚
+EXP-013,Vision-Multimodal,v0.8,DS-合同审查指令集,DPO,eval_score,75.4,76.2,不采纳（收益不足）,2025-06-13,2025-07-06,尹霖
+EXP-014,Vision-Multimodal,v1.0,DS-客服多轮指令集,继续预训练,eval_score,79.6,81.9,采纳,2025-06-24,2025-08-01,姜国
+EXP-015,Vision-Multimodal,v1.2,DS-合规偏好对（RLHF）,SFT,eval_score,81.6,86.0,采纳,2025-07-05,2025-08-12,黄轩
+EXP-016,Vision-Multimodal,v1.3,DS-代码偏好对（DPO）,SFT,eval_score,75.2,79.6,采纳,2025-07-16,2025-08-22,叶珍
+EXP-017,DeepMind Voice,v1.0,DS-多语言翻译平行语料,RLHF,eval_score,69.4,70.7,采纳,2025-07-27,2025-08-11,钟峰
+EXP-018,DeepMind Voice,v1.1,DS-语音转写-客服,DPO,eval_score,68.2,72.3,采纳,2025-08-07,2025-08-31,谭瀚
+EXP-019,DeepMind-Lite,v0.9,DS-工艺质检缺陷库,继续预训练,eval_score,76.0,79.1,采纳,2025-08-18,2025-10-01,罗轩
+EXP-020,DeepMind-Lite,v1.0,DS-政务问答知识库,SFT,eval_score,76.3,76.9,不采纳（收益不足）,2025-08-29,2025-09-04,梁玲
+EXP-021,DeepMind-Lite,v1.5,DS-安全对齐红队集,SFT,eval_score,80.2,80.7,不采纳（收益不足）,2025-09-09,2025-09-24,许华
+EXP-022,DeepMind-Lite,v1.6,DS-长上下文评测集,RLHF,eval_score,76.0,80.1,采纳,2025-09-20,2025-10-17,乔萱
+EXP-023,DeepMind-Lite,v1.7,DS-合同审查评测集,DPO,eval_score,87.6,88.4,不采纳（收益不足）,2025-10-01,2025-10-17,杜琳
+EXP-024,DeepMind Pro,v0.9,DS-多模态评测集,继续预训练,eval_score,87.2,91.4,采纳,2025-10-12,2025-11-16,冯珍
+EXP-025,DeepMind Pro,v1.0,DS-行业术语词典,SFT,eval_score,82.3,83.2,不采纳（收益不足）,2025-10-23,2025-11-07,徐军
+EXP-026,DeepMind Pro,v1.5,DS-通用对话-中文,SFT,eval_score,75.7,78.6,采纳,2025-11-03,2025-12-16,孙瀚
+EXP-027,DeepMind Pro,v1.6,DS-通用对话-多轮,RLHF,eval_score,73.2,76.2,采纳,2025-11-14,2025-12-22,唐宇
+EXP-028,DeepMind Pro,v2.0,DS-代码补全-多语言,DPO,eval_score,80.6,81.8,采纳,2025-11-25,2025-12-07,林萱
+EXP-029,DeepMind Pro,v2.1,DS-代码理解-仓库级,继续预训练,eval_score,69.9,72.8,采纳,2025-12-06,2025-12-16,胡磊
+EXP-030,DeepMind Pro,v2.2,DS-中文长文本-合同,SFT,eval_score,73.2,74.7,采纳,2025-12-17,2026-01-05,孙静
+EXP-031,Vision-Multimodal,v0.8,DS-中文长文本-财报,SFT,eval_score,79.5,81.2,采纳,2025-12-28,2026-01-21,马明
+EXP-032,Vision-Multimodal,v1.0,DS-法律条文与判例,RLHF,eval_score,79.8,81.7,采纳,2026-01-08,2026-02-21,蔡轩
+EXP-033,Vision-Multimodal,v1.2,DS-金融风控对话,DPO,eval_score,71.3,72.2,不采纳（收益不足）,2026-01-19,2026-01-25,王国
+EXP-034,Vision-Multimodal,v1.3,DS-医疗问答-脱敏,继续预训练,eval_score,68.0,71.1,采纳,2026-01-30,2026-02-07,马峰
+EXP-035,DeepMind Voice,v1.0,DS-电网巡检图文,SFT,eval_score,86.9,89.3,采纳,2026-02-10,2026-03-22,陈强
+EXP-036,DeepMind Voice,v1.1,DS-仓储货架图像,SFT,eval_score,71.4,75.3,采纳,2026-02-21,2026-03-01,田博
+EXP-037,DeepMind-Lite,v0.9,DS-证件与活体,RLHF,eval_score,68.8,69.3,不采纳（收益不足）,2026-03-04,2026-03-15,苏涛
+EXP-038,DeepMind-Lite,v1.0,DS-合同审查指令集,DPO,eval_score,81.3,85.3,采纳,2026-03-15,2026-04-19,吴萱
+EXP-039,DeepMind-Lite,v1.5,DS-客服多轮指令集,继续预训练,eval_score,69.4,69.9,不采纳（收益不足）,2026-03-26,2026-05-01,熊明
+EXP-040,DeepMind-Lite,v1.6,DS-合规偏好对（RLHF）,SFT,eval_score,68.5,71.5,采纳,2026-04-06,2026-05-12,金雪
+EXP-041,DeepMind-Lite,v1.7,DS-代码偏好对（DPO）,SFT,eval_score,72.5,73.2,不采纳（收益不足）,2026-04-17,2026-05-20,于辉
+EXP-042,DeepMind Pro,v0.9,DS-多语言翻译平行语料,RLHF,eval_score,68.4,69.7,采纳,2026-04-28,2026-06-07,黎云
+EXP-043,DeepMind Pro,v1.0,DS-语音转写-客服,DPO,eval_score,87.4,88.5,采纳,2026-05-09,2026-06-12,邵霖
+EXP-044,DeepMind Pro,v1.5,DS-工艺质检缺陷库,继续预训练,eval_score,81.5,82.8,采纳,2026-05-20,2026-06-12,王辉
+EXP-045,DeepMind Pro,v1.6,DS-政务问答知识库,SFT,eval_score,81.3,85.5,采纳,2026-05-31,2026-06-19,曹颖
+EXP-046,DeepMind Pro,v2.0,DS-安全对齐红队集,SFT,eval_score,81.5,83.6,采纳,2026-06-11,2026-07-23,秦华
+EXP-047,DeepMind Pro,v2.1,DS-长上下文评测集,RLHF,eval_score,72.5,74.6,采纳,2026-06-22,2026-07-31,郑颖
+EXP-048,DeepMind Pro,v2.2,DS-合同审查评测集,DPO,eval_score,72.2,74.5,采纳,2026-07-03,2026-08-12,常芳
+EXP-049,Vision-Multimodal,v0.8,DS-多模态评测集,继续预训练,eval_score,86.8,89.6,采纳,2026-07-14,2026-08-18,郑琳
+EXP-050,Vision-Multimodal,v1.0,DS-行业术语词典,SFT,eval_score,76.4,79.2,采纳,2026-07-25,2026-08-26,汤辉
+EXP-051,Vision-Multimodal,v1.2,DS-通用对话-中文,SFT,eval_score,76.6,79.6,采纳,2026-08-05,2026-08-16,钱强
+EXP-052,Vision-Multimodal,v1.3,DS-通用对话-多轮,RLHF,eval_score,73.4,77.9,采纳,2026-08-16,2026-09-23,吕敏
+EXP-053,DeepMind Voice,v1.0,DS-代码补全-多语言,DPO,eval_score,87.9,92.3,采纳,2026-08-27,2026-09-29,邹勇
+EXP-054,DeepMind Voice,v1.1,DS-代码理解-仓库级,继续预训练,eval_score,87.7,88.4,不采纳（收益不足）,2026-09-07,2026-10-03,苏敏
+EXP-055,DeepMind-Lite,v0.9,DS-中文长文本-合同,SFT,eval_score,69.9,73.0,采纳,2026-09-18,2026-10-20,陆燕
+EXP-056,DeepMind-Lite,v1.0,DS-中文长文本-财报,SFT,eval_score,72.0,76.0,采纳,2026-09-29,2026-11-03,周磊
+EXP-057,DeepMind-Lite,v1.5,DS-法律条文与判例,RLHF,eval_score,69.6,71.4,采纳,2026-10-10,2026-11-17,汤国
+EXP-058,DeepMind-Lite,v1.6,DS-金融风控对话,DPO,eval_score,76.6,77.9,采纳,2026-10-21,2026-11-14,蒋玲
+EXP-059,DeepMind-Lite,v1.7,DS-医疗问答-脱敏,继续预训练,eval_score,74.0,78.2,采纳,2026-11-01,2026-12-13,李怡
+EXP-060,DeepMind Pro,v0.9,DS-电网巡检图文,SFT,eval_score,74.2,78.5,采纳,2025-02-10,2025-03-10,罗瑶

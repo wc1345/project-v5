@@ -1,0 +1,48 @@
+﻿plan_id,tenant_id,model_name,billing_mode,monthly_token_quota,annual_fee,overage_unit_price,discount
+QP-01,TN-0001,DeepMind-Lite,按量,7200000,0,0,0.95
+QP-02,TN-0002,DeepMind-Lite,按量,68040000,0,0,0.9
+QP-03,TN-0003,DeepMind-Lite,按量,7200000,0,0,0.95
+QP-04,TN-0004,DeepMind-Lite,按量,6480000,0,0,0.95
+QP-05,TN-0005,DeepMind-Lite,包量,2604160000,250000,0,0.65
+QP-06,TN-0006,DeepMind-Lite,按量,3960000,0,0,0.95
+QP-07,TN-0007,DeepMind-Lite,按量,126000000,0,0,0.9
+QP-08,TN-0008,DeepMind-Lite,按量,2880000,0,0,0.95
+QP-09,TN-0009,DeepMind-Lite,包量,1562500000,150000,0,0.65
+QP-10,TN-0010,DeepMind-Lite,按量,9000000,0,0,0.95
+QP-11,TN-0011,DeepMind-Lite,按量,10800000,0,0,0.95
+QP-12,TN-0012,DeepMind-Lite,按量,5760000,0,0,0.95
+QP-13,TN-0013,DeepMind-Lite,按量,95040000,0,0,0.9
+QP-14,TN-0014,Vision-Multimodal,按量,504000000,0,0,0.95
+QP-15,TN-0014,DeepMind-Lite,按量,504000000,0,0,0.95
+QP-16,TN-0015,DeepMind-Lite,按量,5400000,0,0,0.95
+QP-17,TN-0016,DeepMind-Lite,按量,2880000,0,0,0.95
+QP-18,TN-0017,DeepMind Pro,包量,3125000000,300000,0,0.65
+QP-19,TN-0018,DeepMind-Lite,按量,7560000,0,0,0.95
+QP-20,TN-0019,DeepMind-Lite,按量,10440000,0,0,0.95
+QP-21,TN-0020,DeepMind-Lite,包量,1875000000,180000,0,0.65
+QP-22,TN-0021,DeepMind-Lite,按量,3960000,0,0,0.95
+QP-23,TN-0022,DeepMind-Lite,按量,3240000,0,0,0.95
+QP-24,TN-0023,DeepMind Pro,按量,864000000,0,0,0.95
+QP-25,TN-0024,DeepMind Pro,包量,1250000000,120000,0,0.65
+QP-26,TN-0025,DeepMind-Lite,按量,468000000,0,0,0.9
+QP-27,TN-0026,DeepMind-Lite,按量,144000000,0,0,0.95
+QP-28,TN-0027,DeepMind-Lite,按量,108000000,0,0,0.95
+QP-29,TN-0030,Vision-Multimodal,按量,93600000,0,0,0.9
+QP-30,TN-0030,DeepMind-Lite,按量,93600000,0,0,0.9
+QP-31,TN-0032,Vision-Multimodal,按量,252000000,0,0,0.95
+QP-32,TN-0034,Vision-Multimodal,按量,180000000,0,0,0.95
+QP-33,TN-0035,DeepMind-Lite,按量,216000000,0,0,0.95
+QP-34,TN-0036,Vision-Multimodal,按量,3960000000,0,0,0.9
+QP-35,TN-0040,DeepMind Pro,按量,288000000,0,0,0.9
+QP-36,TN-0042,Vision-Multimodal,包量,2083330000,200000,0,0.65
+QP-37,TN-0043,DeepMind-Lite,按量,5760000,0,0,1.0
+QP-38,TN-0044,DeepMind-Lite,按量,3600000,0,0,1.0
+QP-39,TN-0045,DeepMind-Lite,按量,1080000,0,0,1.0
+QP-40,TN-0046,DeepMind-Lite,按量,2880000,0,0,1.0
+QP-41,TN-0047,DeepMind-Lite,按量,9000000,0,0,1.0
+QP-42,TN-0048,DeepMind-Lite,按量,7200000,0,0,1.0
+QP-43,TN-0049,DeepMind-Lite,按量,5400000,0,0,1.0
+QP-44,TN-0050,DeepMind-Lite,按量,9720000,0,0,1.0
+QP-45,TN-0051,DeepMind-Lite,按量,4320000,0,0,1.0
+QP-46,TN-0052,DeepMind-Lite,按量,10080000,0,0,1.0
+QP-47,TN-0053,DeepMind-Lite,按量,3960000,0,0,1.0

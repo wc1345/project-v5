@@ -180,7 +180,7 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 
 - **派生文件不入库**（见 `.gitignore`）：schema.json、chunks、向量、图文件都在本地，脚本重跑就能出来
 - 配置看 `.env.example`，真值放本地 `.env`；脚本通过 `tools/common.py` 读取 `.env`（不覆盖已有进程环境变量）
-- 数据源：`V5_DATA_DIR` 优先，否则项目内 `新数据/`（只读，不改）
+- 数据源：`V5_DATA_DIR` 优先，否则项目内 `新数据/`（只读，不改）。**源数据、派生文本产物、PG dump 和图（LFS）都已入库，一次 clone 即可还原，见 `docs/数据与恢复说明.md`**
 
 ## 状态
 

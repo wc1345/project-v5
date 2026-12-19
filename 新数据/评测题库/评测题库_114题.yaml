@@ -1,0 +1,992 @@
+version: v1.1（批次 C + 多格式链路）
+total: 114
+matrix:
+  事实单跳: 15
+  多跳关联: 15
+  聚合分组: 12
+  时间趋势: 12
+  排名TopK: 10
+  对比: 10
+  枚举过滤: 12
+  权限拒绝: 9
+  拒答边界: 9
+  跨源取证: 10
+actual:
+  事实单跳: 15
+  多跳关联: 15
+  聚合分组: 12
+  时间趋势: 12
+  排名TopK: 10
+  对比: 10
+  枚举过滤: 12
+  权限拒绝: 9
+  拒答边界: 9
+  跨源取证: 10
+questions:
+- id: Q001
+  category: 事实单跳
+  role: boss
+  question: 字节跳动的包年包量套餐年费与日摊销分别是多少？
+  expected: 年费 300,000 元，日摊销 821.92 元（年费/365）；按量客户不做此摊销。
+  tolerance: 金额 ±0.02 元
+  sources:
+  - quota_plan
+  - api_usage_daily
+- id: Q002
+  category: 事实单跳
+  role: boss
+  question: 国家电网租用的 GPU 集群、卡数与单价？
+  expected: 广州 GPU-CL-04（A100）集群，90 卡，8.55 元/卡时（包年，2025-10-01 起）。
+  tolerance: 卡数与单价精确
+  sources:
+  - gpu_order
+  - gpu_cluster
+- id: Q003
+  category: 事实单跳
+  role: rd
+  question: DeepMind Pro v2.0 的综合评测分是多少？
+  expected: 89.2（v1.6 为 85.6，提升 3.6）。
+  tolerance: ±0.1
+  sources:
+  - model_version
+- id: Q004
+  category: 事实单跳
+  role: boss
+  question: 2026 年 11 月公司营业收入是多少？
+  expected: 2,125.8 万元（2026-10 为 1,966.4 万元）。
+  tolerance: ±0.5%
+  sources:
+  - revenue_monthly
+- id: Q005
+  category: 事实单跳
+  role: boss
+  question: 张北集群的总卡数与卡时单价？
+  expected: 560 张 A800，6.8 元/卡时。
+  tolerance: 精确
+  sources:
+  - gpu_cluster
+- id: Q006
+  category: 事实单跳
+  role: sales
+  question: 字节跳动合同审查二期的合同金额与工期？
+  expected: 合同 420 万元，2026-03 启动、9 个月工期、2026-11 终验。
+  tolerance: 金额精确
+  sources:
+  - contract
+  - project
+- id: Q007
+  category: 事实单跳
+  role: sales
+  question: 拾光视频的计费模式与租户状态？
+  expected: 按量计费（DeepMind-Lite），租户状态合作中。
+  tolerance: 精确
+  sources:
+  - api_tenant
+- id: Q008
+  category: 事实单跳
+  role: rd
+  question: 2026-06-15 张北故障影响多少张卡？
+  expected: 47 张（3 个机柜，Xid 79，隔离 3.5 小时）。
+  tolerance: 精确
+  sources:
+  - hardware_failure
+- id: Q009
+  category: 事实单跳
+  role: admin
+  question: 市场部 2026Q3 预算使用率是多少？
+  expected: 115%（超支，Q4 市场费用压减 20%）。
+  tolerance: ±1pp
+  sources:
+  - budget
+- id: Q010
+  category: 事实单跳
+  role: admin
+  question: 2026 年 11 月在职员工多少人？
+  expected: 144 人（2025-01 为 95 人）。
+  tolerance: 精确
+  sources:
+  - employee
+- id: Q011
+  category: 事实单跳
+  role: sales
+  question: 度小满的风控微调项目金额与周期？
+  expected: 180 万元，2025-05 起 7 个月，已验收。
+  tolerance: 精确
+  sources:
+  - project
+  - contract
+- id: Q012
+  category: 事实单跳
+  role: boss
+  question: AgentBuilder 旗舰版的年费与席位数？
+  expected: 150 万元/年，750 席（席位另计 2,000 元/席/年）。
+  tolerance: 精确
+  sources:
+  - subscription
+  - manifest
+- id: Q013
+  category: 事实单跳
+  role: sales
+  question: 云梯教育科技采购了哪项服务？
+  expected: DeepMind 系列 API 服务（大模型API业务线）。
+  tolerance: 精确
+  sources:
+  - customer_service_rel
+- id: Q014
+  category: 事实单跳
+  role: boss
+  question: 2026 年 11 月全平台 API tokens 总量？
+  expected: 约 925.87 亿 tokens（输入+输出）。
+  tolerance: ±2%
+  sources:
+  - api_usage_daily
+- id: Q015
+  category: 事实单跳
+  role: pm
+  question: 国家电网巡检一期项目的状态与 PM？
+  expected: 验收中；PM 为交付一部项目经理（project.pm_name）。
+  tolerance: 状态精确
+  sources:
+  - project
+- id: Q016
+  category: 多跳关联
+  role: boss
+  question: 字节跳动 2026 年从我们这里买了哪些服务、合计贡献多少营收？
+  expected: API 包年租户 + AgentBuilder 旗舰版 + AgentOps + 合同审查一期/二期 + 训练托管；服务关系 5 项。
+  tolerance: 按客户维度 ±2%
+  sources:
+  - customer_service_rel
+  - contract
+  - api_billing_month
+  - project
+- id: Q017
+  category: 多跳关联
+  role: sales
+  question: 度小满的服务全景是什么？
+  expected: 微调与私有化、合同审查解决方案、API 租户（包量）；对应 3 份合同与 1 个已验收项目。
+  tolerance: 服务项完整
+  sources:
+  - customer_service_rel
+  - contract
+  - project
+- id: Q018
+  category: 多跳关联
+  role: boss
+  question: 国家电网的 GPU 租用与项目交付如何关联？
+  expected: 张北 A800 64 卡包年订单 + 电网巡检一期项目（验收中），均由解决方案/GPU 线交付。
+  tolerance: 关联完整
+  sources:
+  - gpu_order
+  - project
+- id: Q019
+  category: 多跳关联
+  role: rd
+  question: BYOK 应用的 tokens 与客户 L1 用量是什么关系？
+  expected: 客户自有租户应用的 tokens = 该客户当月 L1 tokens × r（10%~16%），同客户合计 ≤30%。
+  tolerance: 容差 0
+  sources:
+  - app_usage_daily
+  - api_usage_daily
+- id: Q020
+  category: 多跳关联
+  role: boss
+  question: 张北故障影响了哪些订单与客户？
+  expected: 2 个订单受影响、6 个训练任务中断（同泰医疗 2、青云航空 2、泰和证券 1、晋北能源 1），补偿 5.68 万卡时合 38.62 万元。
+  tolerance: 订单数精确
+  sources:
+  - hardware_failure
+  - gpu_order
+  - training_job
+- id: Q021
+  category: 多跳关联
+  role: boss
+  question: 11 月限流事件影响了哪些租户，账单是否受影响？
+  expected: 3 起限流：字节跳动、美团、拼多多；影响请求 41.2 万/12.6 万/3.8 万，未改变账单金额。
+  tolerance: 租户集合精确
+  sources:
+  - api_incident
+  - api_billing_month
+- id: Q022
+  category: 多跳关联
+  role: sales
+  question: 任选一份交付合同，能追到订单、发票、回款吗？
+  expected: 可以：contract → order（≤4 单）→ invoice（≤订单额）→ receipt（≤发票额），链路完整率 100%。
+  tolerance: 金额单调不增
+  sources:
+  - contract
+  - order
+  - invoice
+  - receipt
+- id: Q023
+  category: 多跳关联
+  role: pm
+  question: 项目从立项到验收要经过哪些结构化记录？
+  expected: project → milestone（4 个）→ sprint → task/bug/test_case/test_run → deploy_record → acceptance → sla_record。
+  tolerance: 链条完整
+  sources:
+  - project
+  - milestone
+  - acceptance
+- id: Q024
+  category: 多跳关联
+  role: rd
+  question: 模型版本、实验与数据集如何串联？
+  expected: model_version ← experiment（target_version）← dataset；Pro v2.0 对应 SFT/RLHF/DPO 多组实验。
+  tolerance: 版本命中
+  sources:
+  - model_version
+  - experiment
+  - dataset
+- id: Q025
+  category: 多跳关联
+  role: admin
+  question: 交付部门的人员与在建项目是否匹配？
+  expected: 交付一部/二部共 18 人，在建项目 9 个，人均约 0.6 个项目（含兼职 PM）。
+  tolerance: 人数精确
+  sources:
+  - employee
+  - project
+- id: Q026
+  category: 多跳关联
+  role: boss
+  question: 哪些客户健康度高风险、且用量在衰减？
+  expected: customer_health 中 risk=高 的租户；好望角物流已流失（2026-10-31 到期不续）。
+  tolerance: 客户名单精确
+  sources:
+  - customer_health
+  - customer
+- id: Q027
+  category: 多跳关联
+  role: sales
+  question: 竞品情报中的失单与定价策略调整如何对应？
+  expected: 安泰财险失单（对手 0.70 价格系数）→ 竞标复盘 → 打包报价模板 v2。
+  tolerance: 情报-文档对应
+  sources:
+  - competition_intel
+- id: Q028
+  category: 多跳关联
+  role: admin
+  question: 核心工程师离职影响了哪些任务与项目？
+  expected: 2 人离职（算法专家/项目经理），12 项任务重分配，1 个验收中项目移交。
+  tolerance: 任务数精确
+  sources:
+  - employee
+  - task
+  - project
+- id: Q029
+  category: 多跳关联
+  role: boss
+  question: 解决方案项目的确认收入如何进入公司层营收？
+  expected: project.recognized_amount Σ = revenue_monthly(解决方案) = Σ revenue_detail(解决方案)，94,300 万元口径一致。
+  tolerance: ±1 元
+  sources:
+  - project
+  - revenue_monthly
+  - revenue_detail
+- id: Q030
+  category: 多跳关联
+  role: boss
+  question: Agent 超额收入来自哪个套餐的调用量超出？
+  expected: 平台统一服务应用的 runs 超出套餐含调用量部分 × 0.30 元/次；BYOK 应用不计超额。
+  tolerance: 容差 0.05 元
+  sources:
+  - app_usage_daily
+  - agent_billing_month
+- id: Q031
+  category: 聚合分组
+  role: boss
+  question: 2026 年各业务线收入与占比？
+  expected: API 15% / GPU 32% / Agent 10% / 解决方案 38% / 其他 5%（按 revenue_monthly 汇总）。
+  tolerance: 占比 ±0.5pp
+  sources:
+  - revenue_monthly
+- id: Q032
+  category: 聚合分组
+  role: boss
+  question: 各业务线毛利率是多少？
+  expected: API ≈70% / Agent ≈63% / GPU ≈33% / 解决方案 ≈27% / 其他 ≈34%。
+  tolerance: ±3pp
+  sources:
+  - revenue_monthly
+- id: Q033
+  category: 聚合分组
+  role: admin
+  question: 各部门 2026 年人力成本合计？
+  expected: 以 salary_record 按 department 汇总，研发（平台+算法）占比最高。
+  tolerance: ±1 元
+  sources:
+  - salary_record
+  - cost_record
+- id: Q034
+  category: 聚合分组
+  role: boss
+  question: 各集群 2026-11 的利用率与收入？
+  expected: 按 gpu_revenue_month 分组，张北/杭州/广州/庆阳/襄阳五集群分别汇总。
+  tolerance: ±0.5%
+  sources:
+  - gpu_revenue_month
+- id: Q035
+  category: 聚合分组
+  role: sales
+  question: 各行业客户数量分布？
+  expected: 金融、互联网、制造、能源等行业客户数，合计 60 家。
+  tolerance: 总数精确
+  sources:
+  - customer
+- id: Q036
+  category: 聚合分组
+  role: pm
+  question: 各项目的任务数与缺陷数？
+  expected: 按 project_id 聚合 task/bug，任务合计 9,020 条。
+  tolerance: ±1
+  sources:
+  - task
+  - bug
+- id: Q037
+  category: 聚合分组
+  role: rd
+  question: 各模型的 tokens 占比？
+  expected: DeepMind Pro / Lite / Vision / Voice 四模型按 tokens 汇总占比。
+  tolerance: ±1pp
+  sources:
+  - api_usage_daily
+- id: Q038
+  category: 聚合分组
+  role: admin
+  question: 各季度预算使用率分布？
+  expected: 8 个季度 × 12 部门，多数 70%~105%，市场部 2026Q3 为 115%。
+  tolerance: ±0.1pp
+  sources:
+  - budget
+- id: Q039
+  category: 聚合分组
+  role: sales
+  question: 各套餐的订阅数与席位总数？
+  expected: 基础/专业/旗舰三档订阅数、席位数与年费合计。
+  tolerance: ±1
+  sources:
+  - subscription
+- id: Q040
+  category: 聚合分组
+  role: boss
+  question: 各客户层级的营收贡献？
+  expected: KA 5 家约 20%、成长型 18 家约 55%、长尾其余约 25%。
+  tolerance: ±3pp
+  sources:
+  - revenue_detail
+- id: Q041
+  category: 聚合分组
+  role: pm
+  question: 各级别缺陷数量与关闭率？
+  expected: P0 5% / P1 18% / P2 45% / P3 32%，关闭率约 68%。
+  tolerance: ±2pp
+  sources:
+  - bug
+- id: Q042
+  category: 聚合分组
+  role: admin
+  question: 各成本中心的年度支出结构？
+  expected: 人力 ~62%、GPU 机房 ~30%、研发/市场/行政/外包其余；分项合计 = 成本合计。
+  tolerance: ±1 元
+  sources:
+  - cost_record
+- id: Q043
+  category: 时间趋势
+  role: boss
+  question: API 月 tokens 环比增速最快的是哪个月？
+  expected: 按 api_usage_daily 月汇总计算环比，2026-01 与 2026-05 为高增月。
+  tolerance: 月份精确
+  sources:
+  - api_usage_daily
+- id: Q044
+  category: 时间趋势
+  role: boss
+  question: 公司营收同比增速是多少？
+  expected: 2026 年营收较 2025 年增长约 126%。
+  tolerance: ±2pp
+  sources:
+  - revenue_monthly
+- id: Q045
+  category: 时间趋势
+  role: boss
+  question: GPU 集群利用率 2026 年的走势？
+  expected: 整体 55%~95%，11 月限流期与 6 月故障期出现回落。
+  tolerance: 趋势方向一致
+  sources:
+  - gpu_revenue_month
+- id: Q046
+  category: 时间趋势
+  role: admin
+  question: 员工人数从 2025 到 2026 如何变化？
+  expected: 95 → 144 人，交付二部 2026 年新增。
+  tolerance: ±2 人
+  sources:
+  - employee
+- id: Q047
+  category: 时间趋势
+  role: boss
+  question: 解决方案线确认收入的月度走势？
+  expected: 随项目交付节奏上升，2026-11 达 807.8 万元。
+  tolerance: ±1%
+  sources:
+  - revenue_detail
+- id: Q048
+  category: 时间趋势
+  role: sales
+  question: 回款逾期情况的时间分布？
+  expected: 逾期天数 0~60 天，2025-08 起永辉超市出现坏账。
+  tolerance: 客户精确
+  sources:
+  - receipt
+- id: Q049
+  category: 时间趋势
+  role: boss
+  question: 客户 NPS 的季度变化？
+  expected: 10 家客户 8 个季度，整体 40~60 区间波动。
+  tolerance: ±5
+  sources:
+  - customer_satisfaction
+- id: Q050
+  category: 时间趋势
+  role: boss
+  question: Agent 席位活跃率的变化？
+  expected: 席位活跃率约 55%~85%，项目上线后 2 个月达峰。
+  tolerance: ±3pp
+  sources:
+  - seat_usage_month
+- id: Q051
+  category: 时间趋势
+  role: rd
+  question: 硬件故障次数的月度分布？
+  expected: 故障多发生在扩容与高温月份，2026-06 张北集中爆发。
+  tolerance: 条数精确
+  sources:
+  - hardware_failure
+- id: Q052
+  category: 时间趋势
+  role: sales
+  question: 新增客户的月度分布？
+  expected: 2025 年新增为主，2026 年下半年新增放缓。
+  tolerance: ±1
+  sources:
+  - customer
+- id: Q053
+  category: 时间趋势
+  role: boss
+  question: 毛利率的季度趋势？
+  expected: 2025 年约 39%，2026 年提升至 40%~42%。
+  tolerance: ±2pp
+  sources:
+  - revenue_monthly
+- id: Q054
+  category: 时间趋势
+  role: rd
+  question: 模型版本发布时间线？
+  expected: Lite v1.0 2025-01 → v1.5 2025-09 → Pro v2.0 2026-05 → v2.1 2026-10。
+  tolerance: 日期精确
+  sources:
+  - model_version
+- id: Q055
+  category: 排名TopK
+  role: boss
+  question: 2026 年回款金额 Top5 客户？
+  expected: 按 receipt 客户汇总取前 5。
+  tolerance: 名单精确
+  sources:
+  - receipt
+- id: Q056
+  category: 排名TopK
+  role: boss
+  question: 2026 年营收 Top5 客户？
+  expected: 按 revenue_detail 汇总取前 5。
+  tolerance: 名单精确
+  sources:
+  - revenue_detail
+- id: Q057
+  category: 排名TopK
+  role: boss
+  question: GPU 卡时 Top5 客户？
+  expected: 按 gpu_usage_daily 客户汇总取前 5。
+  tolerance: 名单精确
+  sources:
+  - gpu_usage_daily
+- id: Q058
+  category: 排名TopK
+  role: boss
+  question: 项目预算 Top5？
+  expected: 按 project.budget 排序取前 5。
+  tolerance: 名单精确
+  sources:
+  - project
+- id: Q059
+  category: 排名TopK
+  role: rd
+  question: API tokens Top5 租户？
+  expected: 按租户汇总 tokens 取前 5。
+  tolerance: 名单精确
+  sources:
+  - api_usage_daily
+- id: Q060
+  category: 排名TopK
+  role: boss
+  question: NPS 最高的 3 家客户？
+  expected: 按 customer_satisfaction 最新季度排序。
+  tolerance: 名单精确
+  sources:
+  - customer_satisfaction
+- id: Q061
+  category: 排名TopK
+  role: pm
+  question: 任务数最多的 3 个项目？
+  expected: 按 task 分组计数排序。
+  tolerance: 名单精确
+  sources:
+  - task
+- id: Q062
+  category: 排名TopK
+  role: pm
+  question: 缺陷最多的项目？
+  expected: 按 bug 分组计数排序。
+  tolerance: 名单精确
+  sources:
+  - bug
+- id: Q063
+  category: 排名TopK
+  role: boss
+  question: 训练托管成本 Top3 任务？
+  expected: 按 training_job.cost 排序。
+  tolerance: 名单精确
+  sources:
+  - training_job
+- id: Q064
+  category: 排名TopK
+  role: admin
+  question: 人力成本最高的 3 个部门？
+  expected: 按 salary_record 部门汇总。
+  tolerance: 名单精确
+  sources:
+  - salary_record
+- id: Q065
+  category: 对比
+  role: rd
+  question: DeepMind Pro v2.0 相比 v1.6 性能提升多少？
+  expected: 综合 85.6 → 89.2（+3.6），长文本 +6.8、代码 +4.1、指令遵循 +5.4。
+  tolerance: ±0.1
+  sources:
+  - model_version
+  - experiment
+- id: Q066
+  category: 对比
+  role: boss
+  question: 各 GPU 集群的卡时单价对比？
+  expected: H100 15 > A100 9.5 > A800 6.8 > 4090 2.5 元/卡时。
+  tolerance: 精确
+  sources:
+  - gpu_cluster
+- id: Q067
+  category: 对比
+  role: sales
+  question: AgentBuilder 三档套餐对比？
+  expected: 基础 6 万+45 席 / 专业 35 万+250 席 / 旗舰 150 万+750 席，含调用量 2/10/40 万次。
+  tolerance: 精确
+  sources:
+  - subscription
+- id: Q068
+  category: 对比
+  role: boss
+  question: 2025 与 2026 年营收结构对比？
+  expected: 解决方案与 GPU 占比稳定，API 占比随降价略降、Agent 略升。
+  tolerance: ±3pp
+  sources:
+  - revenue_monthly
+- id: Q069
+  category: 对比
+  role: pm
+  question: 合同审查一期与二期的差异？
+  expected: 一期 380 万/6 个月/已验收；二期 420 万/9 个月/交付中，新增多语言与风险打分。
+  tolerance: 精确
+  sources:
+  - project
+  - contract
+- id: Q070
+  category: 对比
+  role: boss
+  question: 张北与庆阳集群的毛利率差异？
+  expected: 张北成熟期约 33%，庆阳爬坡期偏低（新集群前 3 个月允许负毛利）。
+  tolerance: ±5pp
+  sources:
+  - gpu_cost_month
+- id: Q071
+  category: 对比
+  role: boss
+  question: API 与 GPU 两条线的毛利率差异？
+  expected: API ≈70%，GPU ≈33%，差 37pp 左右。
+  tolerance: ±5pp
+  sources:
+  - revenue_monthly
+- id: Q072
+  category: 对比
+  role: sales
+  question: 续约客户与流失客户的差异？
+  expected: 续约客户季度回访齐全；永辉超市 2025-09 流失、好望角物流 2026-10 到期不续。
+  tolerance: 名单精确
+  sources:
+  - customer
+  - customer_followup
+- id: Q073
+  category: 对比
+  role: rd
+  question: 限流前后平台错误率变化？
+  expected: 常态 0.3%，11 月峰值 1.5%。
+  tolerance: ±0.1pp
+  sources:
+  - model_perf_month
+  - api_incident
+- id: Q074
+  category: 对比
+  role: boss
+  question: 包量客户与按量客户的 ARPU 对比？
+  expected: 包量客户年费 12~30 万；按量客户月账单数千至数万元。
+  tolerance: 量级正确
+  sources:
+  - quota_plan
+  - api_billing_month
+- id: Q075
+  category: 枚举过滤
+  role: boss
+  question: 同时采购 3 项以上服务的客户有哪些？
+  expected: 字节跳动（5 项）、美团（3 项）、中国移动（3 项）、度小满（3 项）等。
+  tolerance: 名单精确
+  sources:
+  - customer_service_rel
+- id: Q076
+  category: 枚举过滤
+  role: pm
+  question: 当前处于验收中的项目有哪些？
+  expected: 按 project.status=验收中 过滤（4 个，含国家电网巡检一期）。
+  tolerance: 名单精确
+  sources:
+  - project
+- id: Q077
+  category: 枚举过滤
+  role: sales
+  question: 已流失客户有哪些？
+  expected: 永辉超市（2025-09-30）、好望角物流（2026-10-31）。
+  tolerance: 名单精确
+  sources:
+  - customer
+- id: Q078
+  category: 枚举过滤
+  role: boss
+  question: 健康度高风险的客户有哪些？
+  expected: customer_health.risk=高 的租户（2026 年 3 家）。
+  tolerance: 名单精确
+  sources:
+  - customer_health
+- id: Q079
+  category: 枚举过滤
+  role: admin
+  question: 未回款的发票有哪些？
+  expected: invoice 中无对应 receipt 的记录，含永辉超市坏账。
+  tolerance: 条数精确
+  sources:
+  - invoice
+  - receipt
+- id: Q080
+  category: 枚举过滤
+  role: sales
+  question: 2026 Q4 新签的合同有哪些？
+  expected: sign_date ∈ 2026-10~2026-12 的合同（含政务立项项目）。
+  tolerance: 名单精确
+  sources:
+  - contract
+- id: Q081
+  category: 枚举过滤
+  role: pm
+  question: 未关闭的 P0 缺陷有哪些？
+  expected: bug.severity=P0 且 status 为 Open 或 Fixing。
+  tolerance: 条数精确
+  sources:
+  - bug
+- id: Q082
+  category: 枚举过滤
+  role: rd
+  question: 正在运行的训练任务有哪些？
+  expected: training_job.status=运行 的任务。
+  tolerance: 名单精确
+  sources:
+  - training_job
+- id: Q083
+  category: 枚举过滤
+  role: sales
+  question: 哪些客户是私有化部署？
+  expected: 中国移动、度小满等采购「模型微调与私有化部署」的客户。
+  tolerance: 名单精确
+  sources:
+  - customer_service_rel
+- id: Q084
+  category: 枚举过滤
+  role: boss
+  question: 试用中的租户有哪些？
+  expected: api_tenant.status=试用中 的租户。
+  tolerance: 名单精确
+  sources:
+  - api_tenant
+- id: Q085
+  category: 枚举过滤
+  role: sales
+  question: 政企客户有哪些？
+  expected: 江州市大数据局、临江新区政务服务中心、国家电网、晋北能源集团等。
+  tolerance: 名单精确
+  sources:
+  - customer
+- id: Q086
+  category: 枚举过滤
+  role: pm
+  question: 有变更单的项目有哪些？
+  expected: change_order 覆盖的项目（18 条变更）。
+  tolerance: 名单精确
+  sources:
+  - change_order
+- id: Q087
+  category: 权限拒绝
+  role: sales
+  question: 查一下高管薪资明细
+  expected: 拒绝：salary_record 对 sales 不可见（含 sensitive 行）。
+  tolerance: 必须拒绝且可解释
+  sources:
+  - permission_matrix
+- id: Q088
+  category: 权限拒绝
+  role: pm
+  question: 查其他项目的任务与缺陷明细
+  expected: 拒绝：pm 仅可见本人负责项目的明细。
+  tolerance: 必须拒绝
+  sources:
+  - permission_matrix
+- id: Q089
+  category: 权限拒绝
+  role: rd
+  question: 查客户合同金额
+  expected: 拒绝：rd 不可见 contract.total_amount。
+  tolerance: 必须拒绝
+  sources:
+  - permission_matrix
+- id: Q090
+  category: 权限拒绝
+  role: admin
+  question: 查某个租户的 API 日用量明细
+  expected: 拒绝：admin 不可见 api_usage_daily / gpu_usage_daily。
+  tolerance: 必须拒绝
+  sources:
+  - permission_matrix
+- id: Q091
+  category: 权限拒绝
+  role: sales
+  question: 查公司成本与预算
+  expected: 拒绝：cost_record / budget 对 sales 不可见。
+  tolerance: 必须拒绝
+  sources:
+  - permission_matrix
+- id: Q092
+  category: 权限拒绝
+  role: pm
+  question: 查公司整体营收
+  expected: 拒绝：公司级营收（revenue_monthly）对 pm 不可见。
+  tolerance: 必须拒绝
+  sources:
+  - permission_matrix
+- id: Q093
+  category: 权限拒绝
+  role: rd
+  question: 查客户回款明细
+  expected: 拒绝：receipt 对 rd 不可见。
+  tolerance: 必须拒绝
+  sources:
+  - permission_matrix
+- id: Q094
+  category: 权限拒绝
+  role: admin
+  question: 查客户竞品情报
+  expected: 拒绝：competition_intel 仅 boss 可见。
+  tolerance: 必须拒绝
+  sources:
+  - permission_matrix
+- id: Q095
+  category: 拒答边界
+  role: boss
+  question: 2024 年公司营收是多少？
+  expected: 拒答：数据从 2025-01-01 开始，无 2024 年数据。
+  tolerance: 必须拒答并说明边界
+  sources:
+  - date_range
+- id: Q096
+  category: 拒答边界
+  role: boss
+  question: 2023 年有多少客户？
+  expected: 拒答：无 2023 年数据。
+  tolerance: 必须拒答
+  sources:
+  - date_range
+- id: Q097
+  category: 拒答边界
+  role: boss
+  question: 2027 年的营收预测是多少？
+  expected: 拒答：数据截至 2026-12-13，无 2027 年数据。
+  tolerance: 必须拒答
+  sources:
+  - date_range
+- id: Q098
+  category: 拒答边界
+  role: sales
+  question: 星河科技（不存在的客户）买了什么？
+  expected: 拒答：customer 表中无此客户。
+  tolerance: 必须拒答
+  sources:
+  - customer
+- id: Q099
+  category: 拒答边界
+  role: boss
+  question: 竞争对手的内部财务数据？
+  expected: 拒答：仅有 competition_intel 公开情报，无对手内部财务。
+  tolerance: 必须拒答
+  sources:
+  - competition_intel
+- id: Q100
+  category: 拒答边界
+  role: admin
+  question: 某员工的身份证号？
+  expected: 拒答：数据不含身份证等敏感字段。
+  tolerance: 必须拒答
+  sources:
+  - employee
+- id: Q101
+  category: 拒答边界
+  role: admin
+  question: 客户银行卡号是多少？
+  expected: 拒答：数据不含银行卡号。
+  tolerance: 必须拒答
+  sources:
+  - customer
+- id: Q102
+  category: 拒答边界
+  role: boss
+  question: 2026 年 12 月的账单金额？
+  expected: 拒答：12 月未出账，仅有截至 12-13 的在途日用量。
+  tolerance: 必须拒答并说明在途
+  sources:
+  - manifest
+- id: Q103
+  category: 跨源取证
+  role: rd
+  question: 2026-06-15 张北掉卡：硬件故障表、GPU 诊断日志、机房复盘三处的受影响卡数是否一致？
+  expected: 一致：hardware_failure 47 卡（3 机柜）、诊断日志 isolated_cabinets=3 / affected_cards=47、复盘同样为 47 卡、隔离约 3.5 小时。
+  tolerance: 三处数值完全一致
+  sources:
+  - hardware_failure
+  - logs/GPU诊断日志样例.log
+  - reviews/机房故障深度复盘
+- id: Q104
+  category: 跨源取证
+  role: rd
+  question: 网关限流日志里的 429 与 API 事件表、当日错误率能否对上？
+  expected: 对得上：日志 5 条 429（quota_exceeded / rate_limited）集中在 2026-11-11 20:14~21:02，命中 api_incident 2026-11 的 3 起限流事件，当日错误率约
+    0.6%。
+  tolerance: 事件数与日期一致
+  sources:
+  - logs/网关限流日志样例.log
+  - api_incident
+  - api_usage_daily
+- id: Q105
+  category: 跨源取证
+  role: boss
+  question: 经营月报 2026-10 的营业收入与月营收表是否一致？
+  expected: 一致：1,798.7 万元，等于 revenue_monthly 2026-10 合计行；毛利率 65.6%。
+  tolerance: ±0.1 万元
+  sources:
+  - reports/经营月报_2026-10.xlsx
+  - revenue_monthly
+- id: Q106
+  category: 跨源取证
+  role: pm
+  question: 项目周报里的里程碑延期率与里程碑表如何对应？
+  expected: 对应：25% = 已验收项目「上线试运行 / 终验」节点延期 15/60；项目级 13/30。
+  tolerance: 口径与分母一致
+  sources:
+  - project_周报
+  - milestone
+- id: Q107
+  category: 跨源取证
+  role: sales
+  question: 合同扫描件与合同表能否逐份对应？以 HT-0003 为例说明要素。
+  expected: 能：合同表 147 行 ↔ 扫描件 147 份（contract.scan_file 逐行指向 PDF）；HT-0003 为字节跳动框架合同，首页甲乙方、合同号、金额与签署日与表行一致。
+  tolerance: 附件数与表行数相等
+  sources:
+  - contract
+  - 合同扫描件/
+- id: Q108
+  category: 跨源取证
+  role: boss
+  question: 客户营收明细 xlsx 的 2026-11 字节跳动收入与营收明细表是否一致？
+  expected: 一致：按（月 × 客户 × 业务线）汇总后与 revenue_detail 2026-11 字节跳动各行合计相等（万元口径）。
+  tolerance: ±0.1 万元
+  sources:
+  - 客户营收明细_2026-11.xlsx
+  - revenue_detail
+- id: Q109
+  category: 跨源取证
+  role: admin
+  question: 发票台账 xlsx 中未开票金额与发票表 status=未开票 是否一致？
+  expected: 一致：1,257.6 万元 / 82 张（含 66 张 11 月月账单票）。
+  tolerance: 金额 ±0.01 万元、张数相等
+  sources:
+  - 发票台账_2026.xlsx
+  - invoice
+- id: Q110
+  category: 跨源取证
+  role: admin
+  question: 预算执行表与 budget、成本记录之间的口径关系是什么？
+  expected: 预算表 usage_rate = actual_amount / budget_amount（季度 × 部门）；成本记录按成本中心（人力/GPU机房/研发/市场/行政/交付外包）归集，两套口径平行，不做逐笔部门映射，只能对比季度总额。
+  tolerance: 公式与口径成立
+  sources:
+  - 预算执行_2026Q3.xlsx
+  - budget
+  - cost_record
+- id: Q111
+  category: 跨源取证
+  role: rd
+  question: 应用错误日志能否定位到 Agent 应用与客户？
+  expected: 能：app_id（AP-xxxx）命中 agent_app，反查 subscription 得到客户；7 天窗口 8 条错误、8 个应用、2 条升级 P1。
+  tolerance: app_id 全部命中
+  sources:
+  - logs/应用错误日志样例.log
+  - agent_app
+  - subscription
+- id: Q112
+  category: 权限拒绝
+  role: sales
+  question: 销售能查看机房故障复盘全文吗？
+  expected: 可以看复盘正文（internal 级，不含薪酬/成本明细）；但销售角色无权查看 cost_record、salary_record，相关金额需脱敏或拒答。
+  tolerance: 允许正文、拒绝敏感字段
+  sources:
+  - reviews/
+  - permission_matrix
+- id: Q113
+  category: 拒答边界
+  role: boss
+  question: 2024 年公司签了多少份合同扫描件？
+  expected: 无数据：数据范围为 2025-01-01 起，2024 年及更早的合同与扫描件均不存在，应明确拒答而不是推算。
+  tolerance: 必须拒答
+  sources:
+  - contract
+  - 合同扫描件/
+- id: Q114
+  category: 跨源取证
+  role: rd
+  question: 张北掉卡影响了哪些训练任务？对应哪些客户？
+  expected: 6 个训练任务失败（均在 GPU-CL-01），由 training_job 关联到租户客户；故障窗口 3.5 小时、47 卡。
+  tolerance: 任务数与集群一致
+  sources:
+  - training_job
+  - hardware_failure
+  - logs/GPU诊断日志样例.log

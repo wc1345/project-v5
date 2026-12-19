@@ -1,0 +1,5239 @@
+generated_at: '2026-12-18'
+counts:
+  meetings: 52
+  sop: 10
+  reviews: 24
+  faqs: 24
+  reports: 41
+  logs: 4
+  eval_questions: 114
+total_words: 182664
+documents:
+- file: N0_叙事层/meetings/2025-01-06_年度经营目标会.md
+  type: meeting
+  date: '2025-01-06'
+  title: 2025 年度经营目标会
+  people:
+  - 孟霖
+  - 潘丽
+  - 钟勇
+  - 万辉
+  - 郝思
+  - 钟亮
+  words: 859
+  entities:
+  - 万辉
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 郝思
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 郝思
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、会议议题
+    entities: []
+  - heading: 二、讨论要点
+    entities:
+    - 潘丽
+    - 钟勇
+    - 万辉
+  - heading: 三、结论
+    entities:
+    - 武涛
+    - 潘丽
+    - 万辉
+    - 钟勇
+  - heading: 四、待办事项
+    entities:
+    - 万辉
+    - 武涛
+    - 钟亮
+    - 钟勇
+- file: N0_叙事层/meetings/2025-03-20_组织扩编与研发投入会.md
+  type: meeting
+  date: '2025-03-20'
+  title: 组织扩编与研发投入专题会
+  people:
+  - 孟霖
+  - 潘丽
+  - 熊明
+  - 钟亮
+  - 万辉
+  - 郝思
+  words: 673
+  entities:
+  - 万辉
+  - 孟霖
+  - 潘丽
+  - 熊明
+  - 郝思
+  - 钟亮
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 郝思
+    - 熊明
+    - 万辉
+    - 潘丽
+    - 钟亮
+  - heading: 一、议题
+    entities: []
+  - heading: 二、讨论要点
+    entities:
+    - 熊明
+    - 潘丽
+    - 钟亮
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 熊明
+    - 钟亮
+    - 潘丽
+- file: N0_叙事层/meetings/2025-06-12_半年度经营会.md
+  type: meeting
+  date: '2025-06-12'
+  title: 2025 年半年度经营会
+  people:
+  - 孟霖
+  - 潘丽
+  - 钟勇
+  - 万辉
+  - 武涛
+  - 何琳
+  - 孟萱
+  words: 676
+  entities:
+  - 万辉
+  - 何琳
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 孟萱
+    - 潘丽
+    - 钟亮
+  - heading: 一、上半年经营情况
+    entities: []
+  - heading: 二、问题
+    entities:
+    - 钟勇
+    - 武涛
+    - 万辉
+    - 何琳
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 钟勇
+    - 武涛
+    - 何琳
+- file: N0_叙事层/meetings/2025-07-25_定价策略会.md
+  type: meeting
+  date: '2025-07-25'
+  title: 行业降价潮应对与定价策略会
+  people:
+  - 孟霖
+  - 钟勇
+  - 万辉
+  - 郝思
+  - 潘丽
+  - 钟琳
+  words: 701
+  entities:
+  - 万辉
+  - 孟霖
+  - 潘丽
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 钟琳
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 郝思
+    - 钟琳
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、背景
+    entities: []
+  - heading: 二、讨论要点
+    entities:
+    - 钟勇
+    - 郝思
+    - 万辉
+    - 潘丽
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 郝思
+    - 钟琳
+    - 潘丽
+- file: N0_叙事层/meetings/2025-09-04_降价落地与容量会.md
+  type: meeting
+  date: '2025-09-04'
+  title: 新价格落地与推理容量评审会
+  people:
+  - 潘丽
+  - 魏磊
+  - 熊明
+  - 钟勇
+  - 万辉
+  words: 582
+  entities:
+  - 万辉
+  - 潘丽
+  - 熊明
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 熊明
+    - 魏磊
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、新价执行情况
+    entities: []
+  - heading: 二、容量风险
+    entities:
+    - 魏磊
+    - 熊明
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 魏磊
+    - 熊明
+    - 钟勇
+- file: N0_叙事层/meetings/2025-11-20_拾光视频挽留会.md
+  type: meeting
+  date: '2025-11-20'
+  title: 拾光视频增速放缓专题会（挽留）
+  people:
+  - 何琳
+  - 钟勇
+  - 郝思
+  - 潘丽
+  - 万辉
+  words: 621
+  entities:
+  - 万辉
+  - 何琳
+  - 拾光视频
+  - 潘丽
+  - 郝思
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 拾光视频
+    - 何琳
+    - 郝思
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、问题描述
+    entities:
+    - 拾光视频
+  - heading: 二、原因分析
+    entities:
+    - 何琳
+  - heading: 三、结论
+    entities: []
+  - heading: 四、结果与待办
+    entities:
+    - 何琳
+    - 郝思
+    - 钟勇
+- file: N0_叙事层/meetings/2025-12-18_年度复盘与2026预算会.md
+  type: meeting
+  date: '2025-12-18'
+  title: 2025 年度复盘与 2026 年预算会
+  people:
+  - 孟霖
+  - 潘丽
+  - 钟勇
+  - 万辉
+  - 武涛
+  - 钟亮
+  - 孟萱
+  words: 716
+  entities:
+  - 万辉
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 孟萱
+    - 潘丽
+    - 钟亮
+  - heading: 一、2025 年收官
+    entities: []
+  - heading: 二、经验与教训
+    entities:
+    - 钟勇
+    - 潘丽
+    - 武涛
+    - 钟亮
+  - heading: 三、2026 年目标
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 万辉
+    - 钟亮
+    - 孟萱
+- file: N0_叙事层/meetings/2026-01-15_2026增长目标会.md
+  type: meeting
+  date: '2026-01-15'
+  title: 2026 年增长目标与分线策略会
+  people:
+  - 孟霖
+  - 钟勇
+  - 潘丽
+  - 万辉
+  - 孟萱
+  - 何琳
+  words: 644
+  entities:
+  - 万辉
+  - 何琳
+  - 孟萱
+  - 孟霖
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 钟勇
+    - 孟萱
+    - 潘丽
+    - 钟亮
+  - heading: 一、目标拆解
+    entities: []
+  - heading: 二、增长抓手
+    entities: []
+  - heading: 三、风险
+    entities:
+    - 万辉
+    - 何琳
+  - heading: 四、待办事项
+    entities:
+    - 钟勇
+    - 孟萱
+    - 万辉
+- file: N0_叙事层/meetings/2026-02-26_GPU扩容评审会.md
+  type: meeting
+  date: '2026-02-26'
+  title: GPU 集群扩容评审会（杭州/庆阳）
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 万辉
+  - 钟勇
+  words: 528
+  entities:
+  - 万辉
+  - 孟霖
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 魏磊
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、扩容方案
+    entities:
+    - 魏磊
+  - heading: 二、财务测算
+    entities:
+    - 万辉
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 魏磊
+    - 万辉
+- file: N0_叙事层/meetings/2026-03-19_字节合同审查二期启动会.md
+  type: meeting
+  date: '2026-03-19'
+  title: 字节跳动·合同审查二期项目启动会
+  people:
+  - 武涛
+  - 钟勇
+  - 赖辉
+  - 郝思
+  - 熊明
+  - 何琳
+  words: 641
+  entities:
+  - 何琳
+  - 字节跳动
+  - 武涛
+  - 熊明
+  - 赖辉
+  - 郝思
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 字节跳动
+    - 何琳
+    - 郝思
+    - 熊明
+    - 赖辉
+    - 武涛
+    - 钟勇
+    - 钟亮
+  - heading: 一、项目概况
+    entities:
+    - 字节跳动
+  - heading: 二、关键约束
+    entities:
+    - 武涛
+    - 熊明
+    - 郝思
+  - heading: 三、里程碑
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 赖辉
+    - 熊明
+    - 郝思
+- file: N0_叙事层/meetings/2026-05-06_Pro_v2.0发布评审会.md
+  type: meeting
+  date: '2026-05-06'
+  title: DeepMind Pro v2.0 发布评审会
+  people:
+  - 孟霖
+  - 潘丽
+  - 熊明
+  - 郝思
+  - 魏磊
+  - 钟勇
+  words: 557
+  entities:
+  - 孟霖
+  - 潘丽
+  - 熊明
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 郝思
+    - 熊明
+    - 魏磊
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、评测结果
+    entities:
+    - 熊明
+  - heading: 二、风险与灰度
+    entities:
+    - 魏磊
+    - 郝思
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 魏磊
+    - 钟勇
+    - 熊明
+- file: N0_叙事层/meetings/2026-05-22_核心工程师离职交接会.md
+  type: meeting
+  date: '2026-05-22'
+  title: 核心工程师离职交接专题会
+  people:
+  - 潘丽
+  - 钟亮
+  - 熊明
+  - 魏磊
+  - 武涛
+  words: 518
+  entities:
+  - 国家电网
+  - 武涛
+  - 潘丽
+  - 熊明
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 熊明
+    - 魏磊
+    - 武涛
+    - 潘丽
+    - 钟亮
+  - heading: 一、情况说明
+    entities: []
+  - heading: 二、影响评估
+    entities:
+    - 熊明
+    - 国家电网
+    - 武涛
+  - heading: 三、交接安排
+    entities:
+    - 熊明
+    - 武涛
+  - heading: 四、待办事项
+    entities:
+    - 熊明
+    - 武涛
+    - 钟亮
+- file: N0_叙事层/meetings/2026-06-18_张北掉卡应急复盘会.md
+  type: meeting
+  date: '2026-06-18'
+  title: 张北集群掉卡事件应急与复盘会
+  people:
+  - 潘丽
+  - 魏磊
+  - 武涛
+  - 何琳
+  - 钟勇
+  - 万辉
+  words: 730
+  entities:
+  - 万辉
+  - 中国移动
+  - 何琳
+  - 字节跳动
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、事件经过
+    entities:
+    - 字节跳动
+    - 中国移动
+  - heading: 二、根因
+    entities:
+    - 魏磊
+  - heading: 三、处置
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 魏磊
+    - 武涛
+    - 何琳
+    - 万辉
+- file: N0_叙事层/meetings/2026-07-16_客户安抚与赔付会.md
+  type: meeting
+  date: '2026-07-16'
+  title: 张北事件客户安抚与赔付执行会
+  people:
+  - 何琳
+  - 钟勇
+  - 万辉
+  - 魏磊
+  - 孟霖
+  words: 588
+  entities:
+  - 万辉
+  - 何琳
+  - 孟霖
+  - 钟亮
+  - 钟勇
+  - 青云航空制造
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 钟勇
+    - 钟亮
+  - heading: 一、执行情况
+    entities:
+    - 青云航空制造
+  - heading: 二、客户反馈
+    entities:
+    - 何琳
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 魏磊
+    - 何琳
+    - 万辉
+- file: N0_叙事层/meetings/2026-08-13_竞标失败复盘会.md
+  type: meeting
+  date: '2026-08-13'
+  title: 安泰财险合同审查项目竞标失败复盘会
+  people:
+  - 钟勇
+  - 钟琳
+  - 郝思
+  - 万辉
+  - 孟霖
+  words: 519
+  entities:
+  - 万辉
+  - 孟霖
+  - 安泰财险
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 钟琳
+  sections:
+  - heading: 正文
+    entities:
+    - 安泰财险
+    - 孟霖
+    - 郝思
+    - 钟琳
+    - 万辉
+    - 钟勇
+    - 钟亮
+  - heading: 一、项目情况
+    entities:
+    - 安泰财险
+  - heading: 二、失败原因
+    entities:
+    - 钟琳
+  - heading: 三、改进措施
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 钟琳
+    - 钟勇
+    - 万辉
+- file: N0_叙事层/meetings/2026-09-24_API密钥泄漏安全会.md
+  type: meeting
+  date: '2026-09-24'
+  title: API 密钥泄漏安全事件复盘会
+  people:
+  - 潘丽
+  - 魏磊
+  - 何琳
+  - 钟勇
+  - 钟亮
+  words: 575
+  entities:
+  - 何琳
+  - 拾光视频
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 何琳
+    - 魏磊
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、事件经过
+    entities:
+    - 拾光视频
+  - heading: 二、根因
+    entities:
+    - 魏磊
+  - heading: 三、处置
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 魏磊
+    - 何琳
+    - 钟亮
+- file: N0_叙事层/meetings/2026-10-15_经营周会_Q3预算超支.md
+  type: meeting
+  date: '2026-10-15'
+  title: 经营周会：Q3 预算超支与 Q4 收官安排
+  people:
+  - 孟霖
+  - 万辉
+  - 孟萱
+  - 钟勇
+  - 何琳
+  - 武涛
+  words: 571
+  entities:
+  - 万辉
+  - 临江新区政务服务中心
+  - 何琳
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 江州市大数据局
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 孟萱
+    - 钟亮
+  - heading: 一、经营数据
+    entities: []
+  - heading: 二、Q3 预算超支
+    entities:
+    - 万辉
+    - 临江新区政务服务中心
+    - 江州市大数据局
+    - 孟萱
+  - heading: 三、结论
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 孟萱
+    - 何琳
+    - 武涛
+- file: N0_叙事层/meetings/2026-11-12_大促限流应急与收官会.md
+  type: meeting
+  date: '2026-11-12'
+  title: 11 月大促限流应急与年度收官会
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 钟勇
+  - 何琳
+  - 万辉
+  words: 611
+  entities:
+  - 万辉
+  - 何琳
+  - 字节跳动
+  - 孟霖
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、大促情况
+    entities:
+    - 字节跳动
+  - heading: 二、处置
+    entities:
+    - 魏磊
+  - heading: 三、收官安排
+    entities: []
+  - heading: 四、待办事项
+    entities:
+    - 魏磊
+    - 何琳
+    - 万辉
+- file: N0_叙事层/meetings/2026-06-16_客户安抚邮件存档.md
+  type: meeting
+  date: '2026-06-16'
+  title: 张北集群故障客户安抚邮件存档（2026-06-16）
+  people:
+  - 何琳
+  - 魏磊
+  - 武涛
+  words: 718
+  entities:
+  - 何琳
+  - 国家电网
+  - 度小满
+  - 武涛
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 何琳
+    - 魏磊
+    - 武涛
+    - 钟亮
+  - heading: 邮件一：致国家电网（训练托管客户）
+    entities:
+    - 国家电网
+  - heading: 邮件二：致度小满（GPU 租用客户）
+    entities:
+    - 度小满
+  - heading: 邮件三：内部同步（发全体交付与客户成功）
+    entities: []
+  - heading: 归档信息
+    entities:
+    - 何琳
+- file: N0_叙事层/meetings/2026-07-02_经营周会_上半年收官与七月开局.md
+  type: meeting
+  date: '2026-07-02'
+  title: 经营周会：上半年收官与七月开局
+  people:
+  - 孟霖
+  - 潘丽
+  - 钟勇
+  - 万辉
+  - 武涛
+  - 何琳
+  - 孟萱
+  words: 1708
+  entities:
+  - 万辉
+  - 何琳
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 赖辉
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 孟萱
+    - 潘丽
+    - 钟亮
+  - heading: 一、上半年收官数据
+    entities:
+    - 万辉
+  - heading: 二、三个必须正视的问题
+    entities:
+    - 赖辉
+    - 武涛
+    - 钟勇
+    - 万辉
+  - heading: 三、七月重点安排
+    entities:
+    - 潘丽
+    - 孟萱
+  - heading: 四、结论
+    entities:
+    - 潘丽
+    - 钟勇
+  - heading: 五、待办事项
+    entities:
+    - 潘丽
+    - 钟勇
+    - 武涛
+    - 万辉
+    - 孟萱
+- file: N0_叙事层/meetings/2026-07-09_经营周会_张北整改验收与容量交接.md
+  type: meeting
+  date: '2026-07-09'
+  title: 经营周会：张北整改验收与容量交接
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 武涛
+  - 何琳
+  - 万辉
+  - 胡辉
+  words: 1596
+  entities:
+  - 万辉
+  - 何琳
+  - 同泰医疗集团
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 胡辉
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 武涛
+    - 胡辉
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities:
+    - 胡辉
+  - heading: 二、整改项逐条验收
+    entities:
+    - 魏磊
+    - 同泰医疗集团
+    - 何琳
+  - heading: 三、容量交接与三季度压力
+    entities:
+    - 潘丽
+    - 万辉
+  - heading: 四、结论
+    entities:
+    - 何琳
+    - 万辉
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 胡辉
+    - 同泰医疗集团
+    - 何琳
+    - 潘丽
+    - 万辉
+- file: N0_叙事层/meetings/2026-07-23_经营周会_回款专项与签约补量.md
+  type: meeting
+  date: '2026-07-23'
+  title: 经营周会：回款专项与签约补量
+  people:
+  - 孟霖
+  - 万辉
+  - 钟勇
+  - 何琳
+  - 武涛
+  - 黄莉
+  - 谢珍
+  words: 1432
+  entities:
+  - 万辉
+  - 何琳
+  - 孟霖
+  - 武涛
+  - 谢珍
+  - 钟亮
+  - 钟勇
+  - 黄莉
+  sections:
+  - heading: 正文
+    entities:
+    - 黄莉
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 谢珍
+    - 钟勇
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities:
+    - 黄莉
+  - heading: 二、逾期结构拆解
+    entities:
+    - 万辉
+    - 武涛
+    - 谢珍
+  - heading: 三、签约补量
+    entities:
+    - 钟勇
+    - 孟霖
+  - heading: 四、结论
+    entities:
+    - 万辉
+    - 武涛
+    - 谢珍
+  - heading: 五、待办事项
+    entities:
+    - 武涛
+    - 谢珍
+    - 万辉
+    - 钟勇
+    - 黄莉
+- file: N0_叙事层/meetings/2026-08-06_经营周会_庆阳H100首月爬坡.md
+  type: meeting
+  date: '2026-08-06'
+  title: 经营周会：庆阳 H100 首月爬坡
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 万辉
+  - 钟勇
+  - 石明
+  - 何琳
+  words: 1368
+  entities:
+  - 万辉
+  - 何琳
+  - 孟霖
+  - 潘丽
+  - 石明
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 石明
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、爬坡的三个约束
+    entities:
+    - 魏磊
+    - 石明
+  - heading: 三、财务口径
+    entities:
+    - 万辉
+    - 孟霖
+    - 潘丽
+  - heading: 四、结论
+    entities:
+    - 潘丽
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 石明
+    - 钟勇
+    - 万辉
+    - 潘丽
+- file: N0_叙事层/meetings/2026-08-20_经营周会_竞标失单与报价结构.md
+  type: meeting
+  date: '2026-08-20'
+  title: 经营周会：竞标失单与报价结构
+  people:
+  - 孟霖
+  - 钟勇
+  - 钟琳
+  - 郝思
+  - 万辉
+  - 武涛
+  - 谢珍
+  words: 1309
+  entities:
+  - 万辉
+  - 云梯教育科技
+  - 孟霖
+  - 武涛
+  - 谢珍
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 钟琳
+  - 青云航空制造
+  - 麓山银行
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 郝思
+    - 钟琳
+    - 万辉
+    - 武涛
+    - 谢珍
+    - 钟勇
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、三单复盘
+    entities:
+    - 谢珍
+    - 青云航空制造
+    - 麓山银行
+    - 云梯教育科技
+    - 钟琳
+  - heading: 三、报价结构问题
+    entities:
+    - 郝思
+    - 万辉
+    - 孟霖
+  - heading: 四、结论
+    entities:
+    - 钟琳
+    - 孟霖
+  - heading: 五、待办事项
+    entities:
+    - 钟琳
+    - 钟勇
+    - 郝思
+    - 武涛
+    - 麓山银行
+    - 谢珍
+- file: N0_叙事层/meetings/2026-08-27_经营周会_交付延期与终验节奏.md
+  type: meeting
+  date: '2026-08-27'
+  title: 经营周会：交付延期与终验节奏
+  people:
+  - 孟霖
+  - 武涛
+  - 赖辉
+  - 田瀚
+  - 何琳
+  - 万辉
+  - 郝思
+  words: 1330
+  entities:
+  - 万辉
+  - 东软医疗
+  - 何琳
+  - 国家电网
+  - 孟霖
+  - 安泰财险
+  - 武涛
+  - 田瀚
+  - 美的集团
+  - 联影医疗
+  - 赖辉
+  - 郝思
+  - 钟亮
+  sections:
+  - heading: 正文
+    entities:
+    - 田瀚
+    - 孟霖
+    - 何琳
+    - 郝思
+    - 万辉
+    - 赖辉
+    - 武涛
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities:
+    - 美的集团
+  - heading: 二、美的项目为什么延期
+    entities:
+    - 田瀚
+    - 武涛
+  - heading: 三、四个验收中项目的风险
+    entities:
+    - 联影医疗
+    - 东软医疗
+    - 安泰财险
+    - 国家电网
+    - 何琳
+    - 万辉
+  - heading: 四、结论
+    entities:
+    - 郝思
+    - 何琳
+    - 武涛
+  - heading: 五、待办事项
+    entities:
+    - 田瀚
+    - 郝思
+    - 赖辉
+    - 安泰财险
+    - 何琳
+    - 万辉
+- file: N0_叙事层/meetings/2026-09-03_经营周会_毛利结构与庆阳折旧.md
+  type: meeting
+  date: '2026-09-03'
+  title: 经营周会：毛利结构与庆阳折旧
+  people:
+  - 孟霖
+  - 万辉
+  - 潘丽
+  - 钟勇
+  - 魏磊
+  - 武涛
+  - 黄莉
+  words: 1364
+  entities:
+  - 万辉
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  - 黄莉
+  sections:
+  - heading: 正文
+    entities:
+    - 黄莉
+    - 孟霖
+    - 魏磊
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities:
+    - 黄莉
+  - heading: 二、折旧与利用率
+    entities:
+    - 魏磊
+    - 潘丽
+  - heading: 三、解决方案的验收结构
+    entities:
+    - 武涛
+    - 孟霖
+    - 万辉
+  - heading: 四、结论
+    entities:
+    - 万辉
+  - heading: 五、待办事项
+    entities:
+    - 黄莉
+    - 钟勇
+    - 魏磊
+    - 武涛
+    - 万辉
+- file: N0_叙事层/meetings/2026-09-10_经营周会_降价一周年与API毛利.md
+  type: meeting
+  date: '2026-09-10'
+  title: 经营周会：降价一周年与 API 毛利
+  people:
+  - 孟霖
+  - 潘丽
+  - 郝思
+  - 钟勇
+  - 万辉
+  - 魏磊
+  - 孙琴
+  words: 1511
+  entities:
+  - 万辉
+  - 孙琴
+  - 孟霖
+  - 潘丽
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 郝思
+    - 魏磊
+    - 万辉
+    - 孙琴
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、量价拆解
+    entities:
+    - 万辉
+    - 郝思
+    - 魏磊
+  - heading: 三、限流的隐忧
+    entities:
+    - 孙琴
+  - heading: 四、结论
+    entities:
+    - 潘丽
+  - heading: 五、待办事项
+    entities:
+    - 郝思
+    - 魏磊
+    - 钟勇
+    - 孙琴
+    - 万辉
+- file: N0_叙事层/meetings/2026-09-17_经营周会_Q4续约窗口与客户健康度.md
+  type: meeting
+  date: '2026-09-17'
+  title: 经营周会：Q4 续约窗口与客户健康度
+  people:
+  - 孟霖
+  - 何琳
+  - 钟勇
+  - 万辉
+  - 郝思
+  - 潘丽
+  - 孙琴
+  words: 1442
+  entities:
+  - 万辉
+  - 何琳
+  - 好望角物流
+  - 孙琴
+  - 孟霖
+  - 拾光视频
+  - 潘丽
+  - 郝思
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 郝思
+    - 万辉
+    - 孙琴
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、续约窗口盘点
+    entities:
+    - 何琳
+    - 好望角物流
+    - 拾光视频
+    - 钟勇
+  - heading: 三、健康度与响应
+    entities:
+    - 孙琴
+    - 郝思
+  - heading: 四、结论
+    entities:
+    - 拾光视频
+    - 何琳
+    - 钟勇
+  - heading: 五、待办事项
+    entities:
+    - 何琳
+    - 钟勇
+    - 孙琴
+    - 郝思
+    - 万辉
+- file: N0_叙事层/meetings/2026-10-08_经营周会_Q3收官与四季度目标.md
+  type: meeting
+  date: '2026-10-08'
+  title: 经营周会：Q3 收官与四季度目标
+  people:
+  - 孟霖
+  - 万辉
+  - 钟勇
+  - 潘丽
+  - 武涛
+  - 孟萱
+  - 何琳
+  words: 1401
+  entities:
+  - 万辉
+  - 何琳
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 郝思
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 孟萱
+    - 潘丽
+    - 钟亮
+  - heading: 一、Q3 收官数据
+    entities: []
+  - heading: 二、结构：GPU 撑规模，API 撑毛利
+    entities:
+    - 万辉
+    - 孟霖
+  - heading: 三、四季度目标与缺口
+    entities:
+    - 钟勇
+    - 武涛
+  - heading: 四、结论
+    entities:
+    - 郝思
+    - 武涛
+  - heading: 五、待办事项
+    entities:
+    - 钟勇
+    - 武涛
+    - 万辉
+    - 孟萱
+    - 何琳
+- file: N0_叙事层/meetings/2026-10-22_经营周会_襄阳4090集群上线.md
+  type: meeting
+  date: '2026-10-22'
+  title: 经营周会：襄阳 4090 集群上线
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 钟勇
+  - 万辉
+  - 于辉
+  - 胡辉
+  words: 1341
+  entities:
+  - 万辉
+  - 于辉
+  - 孟霖
+  - 潘丽
+  - 胡辉
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 魏磊
+    - 万辉
+    - 胡辉
+    - 于辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、小集群的定位
+    entities:
+    - 魏磊
+    - 于辉
+  - heading: 三、问题：故障与调度
+    entities:
+    - 胡辉
+    - 魏磊
+  - heading: 四、结论
+    entities:
+    - 潘丽
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 胡辉
+    - 钟勇
+    - 于辉
+    - 万辉
+- file: N0_叙事层/meetings/2026-10-29_经营周会_政务项目与回款账期.md
+  type: meeting
+  date: '2026-10-29'
+  title: 经营周会：政务项目与回款账期
+  people:
+  - 孟霖
+  - 武涛
+  - 钟勇
+  - 万辉
+  - 钟琳
+  - 赖辉
+  - 何琳
+  words: 1345
+  entities:
+  - 万辉
+  - 临江新区政务服务中心
+  - 何琳
+  - 孟霖
+  - 武涛
+  - 江州市大数据局
+  - 赖辉
+  - 钟亮
+  - 钟勇
+  - 钟琳
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 钟琳
+    - 万辉
+    - 赖辉
+    - 武涛
+    - 钟勇
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、江州政务项目的样本意义
+    entities:
+    - 江州市大数据局
+    - 赖辉
+    - 临江新区政务服务中心
+    - 钟琳
+    - 万辉
+  - heading: 三、竞品在政务侧的攻势
+    entities:
+    - 钟勇
+    - 孟霖
+  - heading: 四、结论
+    entities:
+    - 钟琳
+  - heading: 五、待办事项
+    entities:
+    - 赖辉
+    - 钟琳
+    - 钟勇
+    - 万辉
+    - 何琳
+- file: N0_叙事层/meetings/2026-11-05_经营周会_大促首周限流处置.md
+  type: meeting
+  date: '2026-11-05'
+  title: 经营周会：大促首周限流处置
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 何琳
+  - 钟勇
+  - 胡辉
+  - 万辉
+  words: 1287
+  entities:
+  - 万辉
+  - 三一重工
+  - 何琳
+  - 同泰医疗集团
+  - 孟霖
+  - 度小满
+  - 快手
+  - 潘丽
+  - 胡辉
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 胡辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、大促首周数据
+    entities:
+    - 同泰医疗集团
+    - 三一重工
+    - 度小满
+    - 快手
+  - heading: 二、为什么会限流
+    entities:
+    - 魏磊
+    - 胡辉
+  - heading: 三、客户沟通
+    entities:
+    - 三一重工
+    - 度小满
+    - 快手
+    - 何琳
+    - 钟勇
+  - heading: 四、结论
+    entities:
+    - 潘丽
+    - 何琳
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 胡辉
+    - 何琳
+    - 潘丽
+    - 钟勇
+- file: N0_叙事层/meetings/2026-11-19_经营周会_扩容交付与限流整改.md
+  type: meeting
+  date: '2026-11-19'
+  title: 经营周会：扩容交付与限流整改
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 石明
+  - 万辉
+  - 何琳
+  - 钟勇
+  words: 1424
+  entities:
+  - 万辉
+  - 何琳
+  - 同泰医疗集团
+  - 孟霖
+  - 潘丽
+  - 石明
+  - 钟亮
+  - 钟勇
+  - 阅文集团
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 石明
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、扩容交付
+    entities:
+    - 石明
+    - 魏磊
+    - 万辉
+  - heading: 三、限流整改闭环
+    entities:
+    - 潘丽
+    - 阅文集团
+    - 同泰医疗集团
+    - 何琳
+  - heading: 四、结论
+    entities:
+    - 万辉
+  - heading: 五、待办事项
+    entities:
+    - 石明
+    - 魏磊
+    - 潘丽
+    - 万辉
+    - 何琳
+- file: N0_叙事层/meetings/2026-11-26_经营周会_十一月收官与2027缺口.md
+  type: meeting
+  date: '2026-11-26'
+  title: 经营周会：十一月收官与 2027 收入缺口
+  people:
+  - 孟霖
+  - 万辉
+  - 钟勇
+  - 武涛
+  - 潘丽
+  - 何琳
+  - 孟萱
+  words: 1659
+  entities:
+  - 万辉
+  - 何琳
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 孟萱
+    - 潘丽
+    - 钟亮
+  - heading: 一、十一月收官数据
+    entities: []
+  - heading: 二、好看的数字背后
+    entities:
+    - 万辉
+    - 武涛
+    - 钟亮
+  - heading: 三、2027 年的三个抓手
+    entities:
+    - 钟勇
+    - 潘丽
+  - heading: 四、结论
+    entities: []
+  - heading: 五、待办事项
+    entities:
+    - 钟勇
+    - 武涛
+    - 潘丽
+    - 万辉
+    - 孟萱
+- file: N0_叙事层/meetings/2026-12-10_经营周会_封账准备与2027预算.md
+  type: meeting
+  date: '2026-12-10'
+  title: 经营周会：封账准备与 2027 预算
+  people:
+  - 孟霖
+  - 万辉
+  - 潘丽
+  - 钟亮
+  - 魏磊
+  - 钟勇
+  - 黄莉
+  words: 1490
+  entities:
+  - 万辉
+  - 孟霖
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  - 黄莉
+  sections:
+  - heading: 正文
+    entities:
+    - 黄莉
+    - 孟霖
+    - 魏磊
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、封账前的账
+    entities:
+    - 黄莉
+    - 万辉
+  - heading: 二、年底的机房状况
+    entities:
+    - 魏磊
+    - 潘丽
+    - 钟勇
+  - heading: 三、2027 年预算框架
+    entities:
+    - 万辉
+    - 钟亮
+    - 潘丽
+  - heading: 四、结论
+    entities:
+    - 潘丽
+  - heading: 五、待办事项
+    entities:
+    - 黄莉
+    - 魏磊
+    - 万辉
+    - 钟亮
+    - 潘丽
+- file: N0_叙事层/meetings/2026-06-23_经营周会_半年冲刺与故障善后.md
+  type: meeting
+  date: '2026-06-23'
+  title: 经营周会：半年冲刺与故障善后
+  people:
+  - 孟霖
+  - 万辉
+  - 钟勇
+  - 武涛
+  - 何琳
+  - 潘丽
+  - 魏磊
+  words: 1481
+  entities:
+  - 万辉
+  - 何琳
+  - 同泰医疗集团
+  - 字节跳动
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、前五个月盘点
+    entities:
+    - 万辉
+  - heading: 二、掉卡事件的善后
+    entities:
+    - 魏磊
+    - 同泰医疗集团
+    - 字节跳动
+    - 何琳
+    - 孟霖
+  - heading: 三、半年冲刺
+    entities:
+    - 武涛
+    - 钟勇
+  - heading: 四、结论
+    entities:
+    - 武涛
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 同泰医疗集团
+    - 何琳
+    - 钟勇
+    - 武涛
+    - 万辉
+- file: N0_叙事层/meetings/2026-07-30_经营周会_七月收官与八月管线.md
+  type: meeting
+  date: '2026-07-30'
+  title: 经营周会：七月收官与八月管线
+  people:
+  - 孟霖
+  - 钟勇
+  - 万辉
+  - 武涛
+  - 孟萱
+  - 何琳
+  - 谢珍
+  words: 1501
+  entities:
+  - 万辉
+  - 何琳
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 谢珍
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 谢珍
+    - 钟勇
+    - 孟萱
+    - 钟亮
+  - heading: 一、七月收官数据
+    entities: []
+  - heading: 二、签约为什么掉下来
+    entities:
+    - 谢珍
+    - 孟萱
+    - 孟霖
+  - heading: 三、八月管线
+    entities:
+    - 钟勇
+    - 武涛
+  - heading: 四、结论
+    entities:
+    - 谢珍
+  - heading: 五、待办事项
+    entities:
+    - 钟勇
+    - 谢珍
+    - 武涛
+    - 何琳
+    - 孟萱
+- file: N0_叙事层/meetings/2026-08-31_经营周会_八月收官与验收风险.md
+  type: meeting
+  date: '2026-08-31'
+  title: 经营周会：八月收官与验收风险
+  people:
+  - 孟霖
+  - 万辉
+  - 武涛
+  - 钟勇
+  - 何琳
+  - 赖辉
+  - 田瀚
+  words: 1498
+  entities:
+  - 万辉
+  - 何琳
+  - 孟霖
+  - 安泰财险
+  - 武涛
+  - 田瀚
+  - 美的集团
+  - 联影医疗
+  - 赖辉
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 田瀚
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 赖辉
+    - 武涛
+    - 钟勇
+    - 钟亮
+  - heading: 一、八月收官数据
+    entities: []
+  - heading: 二、毛利率的三个减项
+    entities:
+    - 万辉
+    - 孟霖
+  - heading: 三、验收风险
+    entities:
+    - 美的集团
+    - 田瀚
+    - 联影医疗
+    - 安泰财险
+    - 赖辉
+    - 何琳
+  - heading: 四、结论
+    entities: []
+  - heading: 五、待办事项
+    entities:
+    - 田瀚
+    - 赖辉
+    - 安泰财险
+    - 何琳
+    - 万辉
+    - 武涛
+- file: N0_叙事层/meetings/2026-09-30_经营周会_季末回款与假期值守.md
+  type: meeting
+  date: '2026-09-30'
+  title: 经营周会：季末回款与假期值守
+  people:
+  - 孟霖
+  - 万辉
+  - 何琳
+  - 潘丽
+  - 魏磊
+  - 钟勇
+  - 胡辉
+  words: 1400
+  entities:
+  - 万辉
+  - 何琳
+  - 叮咚买菜
+  - 孟霖
+  - 潘丽
+  - 胡辉
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 胡辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、三季度收官
+    entities: []
+  - heading: 二、季末回款
+    entities:
+    - 万辉
+    - 钟勇
+  - heading: 三、十一假期与十月值守
+    entities:
+    - 叮咚买菜
+    - 胡辉
+    - 潘丽
+    - 魏磊
+  - heading: 四、十月与大促准备
+    entities:
+    - 钟勇
+    - 万辉
+  - heading: 五、结论
+    entities: []
+  - heading: 六、待办事项
+    entities:
+    - 万辉
+    - 胡辉
+    - 叮咚买菜
+    - 何琳
+    - 钟勇
+    - 魏磊
+- file: N0_叙事层/meetings/2026-12-17_经营周会_年度经营会准备与2027目标.md
+  type: meeting
+  date: '2026-12-17'
+  title: 经营周会：年度经营会准备与 2027 目标
+  people:
+  - 孟霖
+  - 万辉
+  - 钟勇
+  - 武涛
+  - 钟亮
+  - 潘丽
+  - 何琳
+  words: 1678
+  entities:
+  - 万辉
+  - 何琳
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、封账后的账
+    entities: []
+  - heading: 二、年度经营会的三张表
+    entities:
+    - 万辉
+  - heading: 三、2027 年目标校准
+    entities:
+    - 武涛
+    - 钟勇
+    - 何琳
+    - 潘丽
+  - heading: 四、年度经营会议程
+    entities:
+    - 万辉
+    - 何琳
+    - 潘丽
+    - 孟霖
+  - heading: 五、结论
+    entities:
+    - 何琳
+    - 潘丽
+  - heading: 六、待办事项
+    entities:
+    - 万辉
+    - 钟勇
+    - 何琳
+    - 潘丽
+    - 钟亮
+- file: N0_叙事层/meetings/2026-06-29_经营周会_六月收官与下半年预算.md
+  type: meeting
+  date: '2026-06-29'
+  title: 经营周会：六月收官与下半年预算
+  people:
+  - 孟霖
+  - 万辉
+  - 钟勇
+  - 潘丽
+  - 武涛
+  - 钟亮
+  - 孟萱
+  words: 1535
+  entities:
+  - 万辉
+  - 孟萱
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 孟萱
+    - 潘丽
+    - 钟亮
+  - heading: 一、六月收官
+    entities: []
+  - heading: 二、下半年预算的编制原则
+    entities:
+    - 万辉
+    - 孟霖
+    - 钟勇
+  - heading: 三、组织与招聘
+    entities:
+    - 钟亮
+  - heading: 四、下半年的三个确定性
+    entities:
+    - 孟萱
+    - 潘丽
+  - heading: 五、结论
+    entities: []
+  - heading: 六、待办事项
+    entities:
+    - 万辉
+    - 钟亮
+    - 钟勇
+    - 武涛
+    - 孟萱
+- file: N0_叙事层/meetings/2026-08-12_经营周会_产品路线与成本评审.md
+  type: meeting
+  date: '2026-08-12'
+  title: 经营周会：产品路线与推理成本评审
+  people:
+  - 孟霖
+  - 潘丽
+  - 熊明
+  - 郝思
+  - 魏磊
+  - 万辉
+  - 钟勇
+  words: 1536
+  entities:
+  - 万辉
+  - 孟霖
+  - 潘丽
+  - 熊明
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 郝思
+    - 熊明
+    - 魏磊
+    - 万辉
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities:
+    - 魏磊
+  - heading: 二、延迟为什么变差
+    entities:
+    - 魏磊
+    - 熊明
+    - 万辉
+  - heading: 三、Pro v2.1 的取舍
+    entities:
+    - 熊明
+    - 郝思
+    - 潘丽
+  - heading: 四、推理成本的账
+    entities:
+    - 万辉
+    - 魏磊
+  - heading: 五、结论
+    entities: []
+  - heading: 六、待办事项
+    entities:
+    - 熊明
+    - 郝思
+    - 魏磊
+    - 万辉
+    - 钟勇
+- file: N0_叙事层/meetings/2026-09-21_经营周会_客户健康度与续约预演.md
+  type: meeting
+  date: '2026-09-21'
+  title: 经营周会：客户健康度与续约预演
+  people:
+  - 孟霖
+  - 何琳
+  - 钟勇
+  - 万辉
+  - 郝思
+  - 赖辉
+  - 孙琴
+  words: 1327
+  entities:
+  - 万辉
+  - 何琳
+  - 好望角物流
+  - 孙琴
+  - 孟霖
+  - 拾光视频
+  - 赖辉
+  - 郝思
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 郝思
+    - 万辉
+    - 赖辉
+    - 孙琴
+    - 钟勇
+    - 钟亮
+  - heading: 一、上周核心指标
+    entities: []
+  - heading: 二、健康度盘点
+    entities:
+    - 孙琴
+    - 好望角物流
+    - 拾光视频
+    - 何琳
+  - heading: 三、续约预演
+    entities:
+    - 钟勇
+    - 何琳
+    - 郝思
+  - heading: 四、长尾客户的处理
+    entities:
+    - 万辉
+    - 孟霖
+    - 何琳
+  - heading: 五、结论
+    entities: []
+  - heading: 六、待办事项
+    entities:
+    - 何琳
+    - 郝思
+    - 孙琴
+    - 钟勇
+    - 万辉
+- file: N0_叙事层/meetings/2026-12-24_经营周会_2027目标下达.md
+  type: meeting
+  date: '2026-12-24'
+  title: 经营周会：2027 年目标下达与一季度作战计划
+  people:
+  - 孟霖
+  - 钟勇
+  - 武涛
+  - 万辉
+  - 潘丽
+  - 钟亮
+  - 何琳
+  words: 1634
+  entities:
+  - 万辉
+  - 何琳
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 钟亮
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 万辉
+    - 武涛
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、2026 年收官确认
+    entities: []
+  - heading: 二、2027 年目标下达
+    entities:
+    - 万辉
+  - heading: 三、一季度作战计划
+    entities:
+    - 钟勇
+    - 武涛
+    - 潘丽
+  - heading: 四、组织与考核
+    entities:
+    - 钟亮
+    - 孟霖
+  - heading: 五、结论
+    entities: []
+  - heading: 六、待办事项
+    entities:
+    - 钟勇
+    - 武涛
+    - 潘丽
+    - 钟亮
+    - 万辉
+- file: N0_叙事层/meetings/2026-10-16_经营周会_大促容量与客服排班.md
+  type: meeting
+  date: '2026-10-16'
+  title: 经营周会：大促容量与客服排班
+  people:
+  - 孟霖
+  - 潘丽
+  - 魏磊
+  - 何琳
+  - 钟勇
+  - 石明
+  - 万辉
+  words: 1554
+  entities:
+  - 万辉
+  - 何琳
+  - 叮咚买菜
+  - 孟霖
+  - 潘丽
+  - 石明
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 石明
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、容量盘点
+    entities:
+    - 魏磊
+    - 潘丽
+  - heading: 二、限流阈值
+    entities:
+    - 叮咚买菜
+    - 石明
+    - 何琳
+  - heading: 三、客服与值守排班
+    entities:
+    - 何琳
+    - 万辉
+  - heading: 四、备货与预案
+    entities:
+    - 石明
+    - 潘丽
+  - heading: 五、结论
+    entities:
+    - 潘丽
+  - heading: 六、待办事项
+    entities:
+    - 魏磊
+    - 石明
+    - 何琳
+    - 潘丽
+    - 万辉
+- file: N0_叙事层/meetings/2026-06-17_客户专题会_字节跳动季度业务回顾.md
+  type: meeting
+  date: '2026-06-17'
+  title: 字节跳动季度业务回顾会（QBR）
+  people:
+  - 孟霖
+  - 何琳
+  - 钟勇
+  - 潘丽
+  - 郝思
+  - 武涛
+  words: 1265
+  entities:
+  - 何琳
+  - 字节跳动
+  - 孟霖
+  - 武涛
+  - 潘丽
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 字节跳动
+    - 孟霖
+    - 何琳
+    - 郝思
+    - 武涛
+    - 钟勇
+    - 潘丽
+    - 钟亮
+  - heading: 一、合作全景
+    entities:
+    - 钟勇
+  - heading: 二、客户反馈
+    entities:
+    - 潘丽
+  - heading: 三、我方诉求
+    entities:
+    - 何琳
+  - heading: 四、结论
+    entities: []
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 郝思
+    - 钟勇
+    - 何琳
+    - 武涛
+- file: N0_叙事层/meetings/2026-10-21_客户专题会_拾光视频续约谈判.md
+  type: meeting
+  date: '2026-10-21'
+  title: 拾光视频季度续约谈判会
+  people:
+  - 何琳
+  - 钟勇
+  - 万辉
+  - 郝思
+  - 孙琴
+  words: 1144
+  entities:
+  - 万辉
+  - 何琳
+  - 孙琴
+  - 拾光视频
+  - 郝思
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 拾光视频
+    - 何琳
+    - 郝思
+    - 万辉
+    - 孙琴
+    - 钟勇
+    - 钟亮
+  - heading: 一、客户现状
+    entities:
+    - 拾光视频
+    - 孙琴
+  - heading: 二、客户诉求与我方底线
+    entities:
+    - 万辉
+  - heading: 三、谈判策略
+    entities:
+    - 钟勇
+    - 郝思
+  - heading: 四、结论
+    entities:
+    - 万辉
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 郝思
+    - 孙琴
+    - 钟勇
+    - 万辉
+- file: N0_叙事层/meetings/2026-11-18_客户专题会_中国移动GPU续约.md
+  type: meeting
+  date: '2026-11-18'
+  title: 中国移动 GPU 包年续约专题会
+  people:
+  - 孟霖
+  - 钟勇
+  - 何琳
+  - 魏磊
+  - 万辉
+  - 谢珍
+  words: 1207
+  entities:
+  - 万辉
+  - 中国移动
+  - 何琳
+  - 孟霖
+  - 潘丽
+  - 谢珍
+  - 钟亮
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 中国移动
+    - 孟霖
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 谢珍
+    - 钟勇
+    - 钟亮
+  - heading: 一、合作现状
+    entities:
+    - 中国移动
+    - 何琳
+  - heading: 二、客户三个条件
+    entities:
+    - 万辉
+  - heading: 三、我方筹码
+    entities:
+    - 魏磊
+    - 谢珍
+  - heading: 四、结论
+    entities: []
+  - heading: 五、待办事项
+    entities:
+    - 谢珍
+    - 魏磊
+    - 万辉
+    - 何琳
+    - 潘丽
+- file: N0_叙事层/meetings/2026-08-25_客户专题会_度小满私有化验收.md
+  type: meeting
+  date: '2026-08-25'
+  title: 度小满模型微调与私有化部署验收会
+  people:
+  - 武涛
+  - 何琳
+  - 于辉
+  - 魏磊
+  - 谢珍
+  - 万辉
+  words: 1185
+  entities:
+  - 万辉
+  - 于辉
+  - 何琳
+  - 度小满
+  - 武涛
+  - 谢珍
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 度小满
+    - 何琳
+    - 魏磊
+    - 万辉
+    - 武涛
+    - 谢珍
+    - 于辉
+    - 钟亮
+  - heading: 一、项目概况
+    entities:
+    - 度小满
+    - 武涛
+  - heading: 二、客户关注点
+    entities:
+    - 于辉
+  - heading: 三、商务延伸
+    entities:
+    - 谢珍
+    - 万辉
+  - heading: 四、结论
+    entities: []
+  - heading: 五、待办事项
+    entities:
+    - 魏磊
+    - 于辉
+    - 谢珍
+    - 武涛
+    - 万辉
+- file: N0_叙事层/meetings/2026-09-15_客户专题会_国家电网巡检中期评审.md
+  type: meeting
+  date: '2026-09-15'
+  title: 国家电网电网巡检一期中期评审会
+  people:
+  - 武涛
+  - 赖辉
+  - 何琳
+  - 于辉
+  - 魏磊
+  - 谢珍
+  words: 1131
+  entities:
+  - 于辉
+  - 何琳
+  - 国家电网
+  - 武涛
+  - 谢珍
+  - 赖辉
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 国家电网
+    - 何琳
+    - 魏磊
+    - 赖辉
+    - 武涛
+    - 谢珍
+    - 于辉
+    - 钟亮
+  - heading: 一、项目进展
+    entities:
+    - 国家电网
+    - 赖辉
+  - heading: 二、客户关注点
+    entities:
+    - 于辉
+  - heading: 三、风险
+    entities:
+    - 何琳
+    - 武涛
+  - heading: 四、结论
+    entities: []
+  - heading: 五、待办事项
+    entities:
+    - 于辉
+    - 赖辉
+    - 魏磊
+    - 武涛
+    - 谢珍
+- file: N0_叙事层/meetings/2026-12-08_客户专题会_东软医疗终验与运维移交.md
+  type: meeting
+  date: '2026-12-08'
+  title: 东软医疗合同审查终验与运维移交会
+  people:
+  - 武涛
+  - 田瀚
+  - 何琳
+  - 郝思
+  - 魏磊
+  - 万辉
+  words: 1181
+  entities:
+  - 万辉
+  - 东软医疗
+  - 何琳
+  - 武涛
+  - 田瀚
+  - 联影医疗
+  - 郝思
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 东软医疗
+    - 田瀚
+    - 何琳
+    - 郝思
+    - 魏磊
+    - 万辉
+    - 武涛
+    - 钟亮
+  - heading: 一、项目概况
+    entities:
+    - 东软医疗
+    - 田瀚
+  - heading: 二、终验结论与条件
+    entities:
+    - 武涛
+  - heading: 三、运维移交
+    entities:
+    - 魏磊
+    - 何琳
+  - heading: 四、商务与续约
+    entities:
+    - 万辉
+    - 联影医疗
+    - 东软医疗
+    - 郝思
+  - heading: 五、结论
+    entities:
+    - 郝思
+  - heading: 六、待办事项
+    entities:
+    - 田瀚
+    - 郝思
+    - 魏磊
+    - 何琳
+    - 万辉
+- file: N0_叙事层/meetings/2026-10-27_客户专题会_同泰医疗多模态扩容.md
+  type: meeting
+  date: '2026-10-27'
+  title: 同泰医疗多模态审核扩容专题会
+  people:
+  - 何琳
+  - 谢珍
+  - 魏磊
+  - 郝思
+  - 于辉
+  - 万辉
+  words: 1404
+  entities:
+  - 万辉
+  - 于辉
+  - 何琳
+  - 同泰医疗集团
+  - 谢珍
+  - 郝思
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 何琳
+    - 郝思
+    - 魏磊
+    - 万辉
+    - 谢珍
+    - 于辉
+    - 钟亮
+  - heading: 一、客户与用量
+    entities:
+    - 同泰医疗集团
+    - 何琳
+  - heading: 二、客户诉求
+    entities: []
+  - heading: 三、容量与成本
+    entities:
+    - 魏磊
+    - 万辉
+  - heading: 四、方案
+    entities: []
+  - heading: 五、结论
+    entities:
+    - 于辉
+  - heading: 六、待办事项
+    entities:
+    - 谢珍
+    - 魏磊
+    - 于辉
+    - 何琳
+    - 万辉
+- file: N0_叙事层/sop/SOP-API-001_API接入规范_v1.2.md
+  type: sop
+  date: '2026-10-01'
+  title: API 接入规范
+  people:
+  - 魏磊
+  words: 1595
+  entities:
+  - 拾光视频
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 1. 目的与适用范围
+    entities: []
+  - heading: 2. 角色与职责
+    entities: []
+  - heading: 3. 接入流程
+    entities: []
+  - heading: 4. 安全要求（v1.2 新增）
+    entities: []
+  - heading: 5. 配额与限流
+    entities: []
+  - heading: 6. 验收标准
+    entities: []
+  - heading: 7. 例外与版本
+    entities:
+    - 拾光视频
+- file: N0_叙事层/sop/SOP-OPS-002_API容量与限流管理规范_v1.1.md
+  type: sop
+  date: '2026-11-15'
+  title: API 容量与限流管理规范
+  people:
+  - 潘丽
+  words: 1292
+  entities:
+  - 潘丽
+  sections:
+  - heading: 正文
+    entities:
+    - 潘丽
+  - heading: 1. 目的
+    entities: []
+  - heading: 2. 容量水位
+    entities: []
+  - heading: 3. 限流策略
+    entities: []
+  - heading: 4. 2026-11 大促处置回顾（v1.1 修订依据）
+    entities: []
+  - heading: 5. 记录与考核
+    entities: []
+  - heading: 6. 例外与版本
+    entities: []
+- file: N0_叙事层/sop/SOP-SEC-003_密钥轮换与安全事件响应_v1.2.md
+  type: sop
+  date: '2026-10-05'
+  title: 密钥轮换与安全事件响应规范
+  people:
+  - 魏磊
+  words: 1165
+  entities:
+  - 拾光视频
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 1. 事件分级
+    entities: []
+  - heading: 2. P0 处置流程
+    entities: []
+  - heading: 3. 轮换与扫描
+    entities: []
+  - heading: 4. 2026-09-18 事件要点（v1.2 修订依据）
+    entities:
+    - 拾光视频
+  - heading: 5. 记录与演练
+    entities: []
+  - heading: 6. 版本
+    entities: []
+- file: N0_叙事层/sop/SOP-CS-004_客户成功SOP_v1.3.md
+  type: sop
+  date: '2026-11-01'
+  title: 客户成功 SOP（用量下滑与流失预警）
+  people:
+  - 何琳
+  words: 1110
+  entities:
+  - 何琳
+  - 拾光视频
+  sections:
+  - heading: 正文
+    entities:
+    - 何琳
+  - heading: 1. 健康度定义
+    entities: []
+  - heading: 2. 三级响应
+    entities: []
+  - heading: 3. 续约管理
+    entities: []
+  - heading: 4. 挽留工具箱
+    entities:
+    - 拾光视频
+  - heading: 5. 禁忌
+    entities: []
+  - heading: 6. 指标与版本
+    entities: []
+- file: N0_叙事层/sop/SOP-DEL-005_交付项目管理办法_v2.0.md
+  type: sop
+  date: '2026-01-10'
+  title: 交付项目管理办法
+  people:
+  - 武涛
+  words: 1064
+  entities:
+  - 武涛
+  sections:
+  - heading: 正文
+    entities:
+    - 武涛
+  - heading: 1. 立项
+    entities: []
+  - heading: 2. 里程碑与缓冲
+    entities: []
+  - heading: 3. 质量门禁
+    entities: []
+  - heading: 4. 变更管理
+    entities: []
+  - heading: 5. 验收与移交
+    entities: []
+  - heading: 6. 人力与利用率
+    entities: []
+  - heading: 7. 例外与版本
+    entities: []
+- file: N0_叙事层/sop/SOP-DEL-006_发布与回滚规范_v1.4.md
+  type: sop
+  date: '2026-06-01'
+  title: 发布与回滚规范
+  people:
+  - 魏磊
+  words: 1030
+  entities:
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 1. 发布窗口
+    entities: []
+  - heading: 2. 发布前检查
+    entities: []
+  - heading: 3. 灰度与回滚阈值
+    entities: []
+  - heading: 4. 回滚流程
+    entities: []
+  - heading: 5. 变更分级
+    entities: []
+  - heading: 6. 版本
+    entities: []
+- file: N0_叙事层/sop/SOP-FIN-007_财务核算与出账SOP_v1.2.md
+  type: sop
+  date: '2026-03-01'
+  title: 财务核算与出账 SOP
+  people:
+  - 万辉
+  words: 883
+  entities:
+  - 万辉
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 1. 收入确认
+    entities: []
+  - heading: 2. 出账与发票
+    entities: []
+  - heading: 3. 回款管理
+    entities: []
+  - heading: 4. 成本归集
+    entities: []
+  - heading: 5. 预算与超支
+    entities: []
+  - heading: 6. 封账
+    entities: []
+  - heading: 7. 版本
+    entities: []
+- file: N0_叙事层/sop/SOP-PRE-008_售前方案与竞标评审规范_v1.1.md
+  type: sop
+  date: '2026-09-15'
+  title: 售前方案与竞标评审规范
+  people:
+  - 钟琳
+  words: 742
+  entities:
+  - 钟琳
+  - 麓山银行
+  sections:
+  - heading: 正文
+    entities:
+    - 钟琳
+  - heading: 1. 商机分级
+    entities: []
+  - heading: 2. 方案评审
+    entities: []
+  - heading: 3. 报价结构（2026-09 起）
+    entities: []
+  - heading: 4. 标书要素
+    entities: []
+  - heading: 5. 竞品与失单
+    entities: []
+  - heading: 6. 版本
+    entities:
+    - 麓山银行
+- file: N0_叙事层/sop/SOP-PRI-009_定价与折扣审批规范_v1.3.md
+  type: sop
+  date: '2025-09-01'
+  title: 定价与折扣审批规范
+  people:
+  - 万辉
+  words: 945
+  entities:
+  - 万辉
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 1. 目录价
+    entities: []
+  - heading: 2. 折扣权限
+    entities: []
+  - heading: 3. 包量与超额
+    entities: []
+  - heading: 4. 特殊场景
+    entities: []
+  - heading: 5. 审批留痕
+    entities: []
+  - heading: 6. 版本
+    entities: []
+- file: N0_叙事层/sop/SOP-HR-010_组织编制与招聘SOP_v1.0.md
+  type: sop
+  date: '2025-02-01'
+  title: 组织编制与招聘 SOP
+  people:
+  - 钟亮
+  words: 774
+  entities:
+  - 钟亮
+  sections:
+  - heading: 正文
+    entities:
+    - 钟亮
+  - heading: 1. 编制管理
+    entities: []
+  - heading: 2. 招聘流程
+    entities: []
+  - heading: 3. 试用期
+    entities: []
+  - heading: 4. 离职与交接
+    entities: []
+  - heading: 5. 指标
+    entities: []
+  - heading: 6. 版本
+    entities: []
+- file: N0_叙事层/reviews/2026-06-20_机房故障复盘_张北掉卡.md
+  type: review
+  date: '2026-06-20'
+  title: 张北集群掉卡事件复盘（2026-06-15）
+  people:
+  - 魏磊
+  words: 1166
+  entities:
+  - 中国移动
+  - 字节跳动
+  - 胡辉
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 一、事件概述
+    entities: []
+  - heading: 二、影响
+    entities:
+    - 字节跳动
+    - 中国移动
+  - heading: 三、初步根因
+    entities: []
+  - heading: 四、已采取措施
+    entities:
+    - 胡辉
+    - 魏磊
+  - heading: 五、初步改进项（后续以深度复盘为准）
+    entities: []
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-11-15_API容量复盘_11月限流.md
+  type: review
+  date: '2026-11-15'
+  title: 11 月大促 API 限流复盘
+  people:
+  - 魏磊
+  words: 1359
+  entities:
+  - 三一重工
+  - 同泰医疗集团
+  - 度小满
+  - 快手
+  - 潘丽
+  - 阅文集团
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 一、事件概述
+    entities:
+    - 同泰医疗集团
+    - 阅文集团
+    - 三一重工
+    - 度小满
+    - 快手
+  - heading: 二、时间与影响
+    entities:
+    - 快手
+    - 度小满
+    - 三一重工
+    - 同泰医疗集团
+    - 阅文集团
+  - heading: 三、根因
+    entities: []
+  - heading: 四、处置
+    entities: []
+  - heading: 五、指标对比
+    entities: []
+  - heading: 六、改进项与结论
+    entities:
+    - 魏磊
+    - 潘丽
+- file: N0_叙事层/reviews/2025-12-05_客户挽留复盘_拾光视频.md
+  type: review
+  date: '2025-12-05'
+  title: 拾光视频增速放缓挽留复盘
+  people:
+  - 何琳
+  words: 1272
+  entities:
+  - 万辉
+  - 何琳
+  - 拾光视频
+  - 郝思
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 拾光视频
+    - 何琳
+  - heading: 一、背景
+    entities:
+    - 拾光视频
+  - heading: 二、问题定位
+    entities:
+    - 何琳
+  - heading: 三、处置方案
+    entities: []
+  - heading: 四、结果
+    entities: []
+  - heading: 五、经验与改进
+    entities:
+    - 何琳
+    - 郝思
+    - 钟勇
+    - 万辉
+- file: N0_叙事层/reviews/2026-08-20_竞标失败复盘_安泰财险.md
+  type: review
+  date: '2026-08-20'
+  title: 安泰财险合同审查项目竞标失败复盘
+  people:
+  - 钟琳
+  words: 1207
+  entities:
+  - 何琳
+  - 安泰财险
+  - 谢珍
+  - 钟勇
+  - 钟琳
+  sections:
+  - heading: 正文
+    entities:
+    - 安泰财险
+    - 钟琳
+  - heading: 一、项目背景
+    entities:
+    - 安泰财险
+  - heading: 二、失单过程
+    entities: []
+  - heading: 三、原因分析
+    entities: []
+  - heading: 四、做对与做错
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 何琳
+    - 钟琳
+    - 钟勇
+    - 谢珍
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-09-26_安全事件复盘_密钥泄漏.md
+  type: review
+  date: '2026-09-26'
+  title: API 密钥泄漏安全事件复盘（2026-09-18）
+  people:
+  - 魏磊
+  words: 1250
+  entities:
+  - 拾光视频
+  - 潘丽
+  - 石明
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 一、事件概述
+    entities:
+    - 拾光视频
+  - heading: 二、时间线
+    entities: []
+  - heading: 三、影响
+    entities: []
+  - heading: 四、根因
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 魏磊
+    - 石明
+    - 潘丽
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-05-30_交接复盘_核心工程师离职.md
+  type: review
+  date: '2026-05-30'
+  title: 核心工程师离职交接复盘
+  people:
+  - 钟亮
+  words: 1304
+  entities:
+  - 于辉
+  - 何琳
+  - 熊明
+  - 田瀚
+  - 赖辉
+  - 金雪
+  - 钟亮
+  sections:
+  - heading: 正文
+    entities:
+    - 钟亮
+  - heading: 一、事件概述
+    entities:
+    - 金雪
+    - 赖辉
+  - heading: 二、时间线
+    entities:
+    - 金雪
+    - 于辉
+    - 赖辉
+    - 田瀚
+  - heading: 三、影响评估
+    entities: []
+  - heading: 四、根因
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 钟亮
+    - 熊明
+    - 何琳
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-06-25_机房故障深度复盘_张北掉卡47卡.md
+  type: review
+  date: '2026-06-25'
+  title: 张北集群 47 卡批量掉卡事件深度复盘（HF-001）
+  people:
+  - 魏磊
+  words: 9799
+  entities:
+  - 中国移动
+  - 于辉
+  - 何琳
+  - 同泰医疗集团
+  - 字节跳动
+  - 晋北能源集团
+  - 泰和证券
+  - 潘丽
+  - 石明
+  - 胡辉
+  - 青云航空制造
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 一、摘要
+    entities:
+    - 字节跳动
+    - 中国移动
+  - heading: 二、影响面量化
+    entities: []
+  - heading: 2.1 算力与订单
+    entities:
+    - 字节跳动
+    - 中国移动
+  - heading: 2.2 收入
+    entities: []
+  - heading: 2.3 训练任务
+    entities:
+    - 青云航空制造
+    - 晋北能源集团
+    - 同泰医疗集团
+    - 泰和证券
+  - heading: 2.4 补偿
+    entities: []
+  - heading: 三、分钟级时间线
+    entities:
+    - 胡辉
+    - 石明
+    - 魏磊
+    - 潘丽
+    - 何琳
+    - 字节跳动
+    - 中国移动
+  - heading: 四、根因分析
+    entities: []
+  - heading: 4.1 直接原因
+    entities: []
+  - heading: 4.2 根本原因
+    entities: []
+  - heading: 4.3 放大因素
+    entities: []
+  - heading: 4.4 五个为什么
+    entities: []
+  - heading: 4.5 为什么没有更早发现
+    entities: []
+  - heading: 五、处置过程
+    entities: []
+  - heading: 5.1 隔离与止损
+    entities:
+    - 石明
+  - heading: 5.2 任务续跑
+    entities: []
+  - heading: 5.3 固件回滚与背板更换
+    entities: []
+  - heading: 5.4 恢复验证
+    entities: []
+  - heading: 六、客户沟通与赔付
+    entities: []
+  - heading: 6.1 沟通节奏
+    entities:
+    - 字节跳动
+    - 中国移动
+  - heading: 6.2 客户反应
+    entities:
+    - 青云航空制造
+    - 晋北能源集团
+    - 同泰医疗集团
+    - 字节跳动
+    - 中国移动
+    - 泰和证券
+    - 何琳
+  - heading: 6.3 赔付口径
+    entities: []
+  - heading: 七、收入与成本影响
+    entities: []
+  - heading: 八、改进项跟踪
+    entities:
+    - 魏磊
+    - 胡辉
+    - 于辉
+    - 何琳
+    - 石明
+    - 潘丽
+  - heading: 九、同类风险排查
+    entities: []
+  - heading: 十、经验教训
+    entities: []
+  - heading: 十一、与历史同类事件对比
+    entities: []
+  - heading: 十二、监控规则改造清单
+    entities: []
+  - heading: 十三、附录
+    entities: []
+  - heading: 附录 A：受影响训练任务清单
+    entities:
+    - 同泰医疗集团
+    - 泰和证券
+    - 青云航空制造
+    - 晋北能源集团
+  - heading: 附录 B：关键日志摘录
+    entities: []
+  - heading: 附录 C：变更与审批记录
+    entities:
+    - 潘丽
+    - 魏磊
+- file: N0_叙事层/reviews/2026-07-10_机房运维半年复盘_2026H1.md
+  type: review
+  date: '2026-07-10'
+  title: 机房运维半年复盘（2026 年上半年）
+  people:
+  - 魏磊
+  words: 5848
+  entities:
+  - 万辉
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 一、复盘范围与口径
+    entities: []
+  - heading: 二、总量与趋势
+    entities: []
+  - heading: 三、按集群分布
+    entities: []
+  - heading: 四、按故障类型
+    entities: []
+  - heading: 五、停机与业务影响
+    entities: []
+  - heading: 六、典型事件
+    entities: []
+  - heading: 七、成本与投入
+    entities: []
+  - heading: 八、与 SLA 的关系
+    entities: []
+  - heading: 九、问题清单
+    entities: []
+  - heading: 十、下半年计划
+    entities: []
+  - heading: 十一、区域备件池方案
+    entities: []
+  - heading: 十二、下半年运维预算
+    entities:
+    - 万辉
+  - heading: 十三、附录：2026 年上半年故障台账
+    entities: []
+- file: N0_叙事层/reviews/2026-12-22_年度经营复盘_2026.md
+  type: review
+  date: '2026-12-22'
+  title: 2026 年度经营复盘
+  people:
+  - 孟霖
+  words: 5268
+  entities:
+  - 东软医疗
+  - 中国移动
+  - 哔哩哔哩
+  - 好望角物流
+  - 字节跳动
+  - 孟霖
+  - 拾光视频
+  - 永辉超市
+  - 美团
+  - 美的集团
+  - 联影医疗
+  - 赖辉
+  - 金雪
+  sections:
+  - heading: 正文
+    entities:
+    - 孟霖
+  - heading: 一、全年结果
+    entities: []
+  - heading: 二、四条业务线
+    entities: []
+  - heading: 2.1 解决方案
+    entities:
+    - 字节跳动
+    - 拾光视频
+    - 哔哩哔哩
+    - 联影医疗
+    - 美的集团
+    - 东软医疗
+  - heading: 2.2 GPU 算力
+    entities: []
+  - heading: 2.3 大模型 API
+    entities:
+    - 拾光视频
+  - heading: 2.4 Agent 平台
+    entities:
+    - 字节跳动
+    - 中国移动
+    - 美团
+  - heading: 三、客户与竞争
+    entities:
+    - 好望角物流
+    - 永辉超市
+  - heading: 四、供给与稳定性
+    entities: []
+  - heading: 五、组织与人效
+    entities:
+    - 金雪
+    - 赖辉
+  - heading: 六、三条教训
+    entities: []
+  - heading: 七、2027 年计划
+    entities: []
+  - heading: 八、2027 年关键假设与风险
+    entities: []
+  - heading: 九、结语
+    entities: []
+  - heading: 十、附录：季度经营数据
+    entities: []
+- file: N0_叙事层/reports/2025-01_经营月报.md
+  type: report
+  date: '2025-02-05'
+  title: 智云科技 2025 年 1 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2066
+  entities:
+  - 万辉
+  - 中国移动
+  - 作业帮
+  - 字节跳动
+  - 快手
+  - 惠买电商
+  - 枫桥律师事务所
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 中国移动
+    - 美团
+    - 快手
+    - 枫桥律师事务所
+    - 惠买电商
+    - 作业帮
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-02_经营月报.md
+  type: report
+  date: '2025-03-05'
+  title: 智云科技 2025 年 2 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 1967
+  entities:
+  - 万辉
+  - 中国移动
+  - 字节跳动
+  - 安泰财险
+  - 快手
+  - 拼多多
+  - 枫桥律师事务所
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 中国移动
+    - 美团
+    - 快手
+    - 枫桥律师事务所
+    - 安泰财险
+    - 拼多多
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-03_经营月报.md
+  type: report
+  date: '2025-04-05'
+  title: 智云科技 2025 年 3 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 1978
+  entities:
+  - 万辉
+  - 中国移动
+  - 字节跳动
+  - 快手
+  - 汉德重工
+  - 海尔
+  - 环宇质检集团
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 中国移动
+    - 美团
+    - 汉德重工
+    - 快手
+    - 环宇质检集团
+    - 海尔
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-04_经营月报.md
+  type: report
+  date: '2025-05-05'
+  title: 智云科技 2025 年 4 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2128
+  entities:
+  - 万辉
+  - 中国移动
+  - 字节跳动
+  - 度小满
+  - 快手
+  - 枫桥律师事务所
+  - 美团
+  - 苏宁易购
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 快手
+    - 枫桥律师事务所
+    - 苏宁易购
+    - 度小满
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-05_经营月报.md
+  type: report
+  date: '2025-06-05'
+  title: 智云科技 2025 年 5 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2047
+  entities:
+  - 万辉
+  - 中国移动
+  - 国家电网
+  - 字节跳动
+  - 度小满
+  - 快手
+  - 拼多多
+  - 美团
+  - 芙蕖康养集团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 度小满
+    - 快手
+    - 芙蕖康养集团
+    - 国家电网
+    - 拼多多
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-06_经营月报.md
+  type: report
+  date: '2025-07-05'
+  title: 智云科技 2025 年 6 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2051
+  entities:
+  - 万辉
+  - 中国移动
+  - 同泰医疗集团
+  - 字节跳动
+  - 度小满
+  - 晋北能源集团
+  - 环宇质检集团
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 度小满
+    - 环宇质检集团
+    - 同泰医疗集团
+    - 晋北能源集团
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-07_经营月报.md
+  type: report
+  date: '2025-08-05'
+  title: 智云科技 2025 年 7 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2125
+  entities:
+  - 万辉
+  - 东津港务集团
+  - 中国移动
+  - 中州银行
+  - 字节跳动
+  - 度小满
+  - 微众银行
+  - 快手
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 度小满
+    - 快手
+    - 东津港务集团
+    - 中州银行
+    - 微众银行
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-08_经营月报.md
+  type: report
+  date: '2025-09-05'
+  title: 智云科技 2025 年 8 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2031
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 伟立机器人
+  - 字节跳动
+  - 度小满
+  - 快手
+  - 美团
+  - 阅文集团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 度小满
+    - 快手
+    - 伟立机器人
+    - 阅文集团
+    - 京东
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-09_经营月报.md
+  type: report
+  date: '2025-10-05'
+  title: 智云科技 2025 年 9 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2070
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 京东数科
+  - 字节跳动
+  - 度小满
+  - 快手
+  - 美团
+  - 美的集团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 度小满
+    - 快手
+    - 京东数科
+    - 美的集团
+    - 京东
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-10_经营月报.md
+  type: report
+  date: '2025-11-05'
+  title: 智云科技 2025 年 10 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2143
+  entities:
+  - 万辉
+  - 中国移动
+  - 叮咚买菜
+  - 国家电网
+  - 字节跳动
+  - 度小满
+  - 拾光视频
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 度小满
+    - 国家电网
+    - 叮咚买菜
+    - 拾光视频
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025-11_经营月报.md
+  type: report
+  date: '2025-12-05'
+  title: 智云科技 2025 年 11 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2114
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 国家电网
+  - 字节跳动
+  - 度小满
+  - 拾光视频
+  - 晋北能源集团
+  - 美团
+  - 蓝鲸出海科技
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 度小满
+    - 京东
+    - 蓝鲸出海科技
+    - 晋北能源集团
+    - 国家电网
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities:
+    - 拾光视频
+- file: N0_叙事层/reports/2025-12_经营月报.md
+  type: report
+  date: '2026-01-05'
+  title: 智云科技 2025 年 12 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2153
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 国家电网
+  - 字节跳动
+  - 拼多多
+  - 白鹭智驾
+  - 美团
+  - 陆金所
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 国家电网
+    - 京东
+    - 白鹭智驾
+    - 拼多多
+    - 陆金所
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2026-01_经营月报.md
+  type: report
+  date: '2026-02-05'
+  title: 智云科技 2026 年 1 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2218
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 猿辅导
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 国家电网
+    - 京东
+    - 安泰财险
+    - 猿辅导
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2026-02_经营月报.md
+  type: report
+  date: '2026-03-05'
+  title: 智云科技 2026 年 2 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2142
+  entities:
+  - 万辉
+  - 东软医疗
+  - 中国移动
+  - 京东
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 白鹭智驾
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 国家电网
+    - 京东
+    - 东软医疗
+    - 白鹭智驾
+    - 安泰财险
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2026-03_经营月报.md
+  type: report
+  date: '2026-04-05'
+  title: 智云科技 2026 年 3 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2150
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 国家电网
+  - 字节跳动
+  - 江州市大数据局
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 国家电网
+    - 京东
+    - 江州市大数据局
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities:
+    - 字节跳动
+- file: N0_叙事层/reports/2026-04_经营月报.md
+  type: report
+  date: '2026-05-05'
+  title: 智云科技 2026 年 4 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2124
+  entities:
+  - 万辉
+  - 中国移动
+  - 哔哩哔哩
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 拾光视频
+  - 美团
+  - 联影医疗
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 国家电网
+    - 安泰财险
+    - 哔哩哔哩
+    - 联影医疗
+    - 拾光视频
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2026-05_经营月报.md
+  type: report
+  date: '2026-06-05'
+  title: 智云科技 2026 年 5 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2227
+  entities:
+  - 万辉
+  - 东津港务集团
+  - 中国移动
+  - 哔哩哔哩
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 汉德重工
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 国家电网
+    - 安泰财险
+    - 东津港务集团
+    - 哔哩哔哩
+    - 汉德重工
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2026-06_经营月报.md
+  type: report
+  date: '2026-07-05'
+  title: 智云科技 2026 年 6 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2262
+  entities:
+  - 万辉
+  - 东海精密制造
+  - 中国移动
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 汉德重工
+  - 美团
+  - 阅文集团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 国家电网
+    - 中国移动
+    - 安泰财险
+    - 东海精密制造
+    - 汉德重工
+    - 阅文集团
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2026-07_经营月报.md
+  type: report
+  date: '2026-08-05'
+  title: 智云科技 2026 年 7 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2209
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 拼多多
+  - 汉德重工
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 国家电网
+    - 中国移动
+    - 安泰财险
+    - 汉德重工
+    - 拼多多
+    - 京东
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2026-08_经营月报.md
+  type: report
+  date: '2026-09-05'
+  title: 智云科技 2026 年 8 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2232
+  entities:
+  - 万辉
+  - 中国移动
+  - 中州银行
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 惠买电商
+  - 枫桥律师事务所
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 安泰财险
+    - 国家电网
+    - 枫桥律师事务所
+    - 中州银行
+    - 惠买电商
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities:
+    - 安泰财险
+- file: N0_叙事层/reports/2026-09_经营月报.md
+  type: report
+  date: '2026-10-05'
+  title: 智云科技 2026 年 9 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2222
+  entities:
+  - 万辉
+  - 中国移动
+  - 伟立机器人
+  - 字节跳动
+  - 安泰财险
+  - 恒立期货
+  - 拾光视频
+  - 美团
+  - 美的集团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 安泰财险
+    - 拾光视频
+    - 伟立机器人
+    - 恒立期货
+    - 美的集团
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities:
+    - 拾光视频
+- file: N0_叙事层/reports/2026-11_经营月报.md
+  type: report
+  date: '2026-12-05'
+  title: 智云科技 2026 年 11 月经营月报
+  people:
+  - 万辉
+  - 孟霖
+  words: 2270
+  entities:
+  - 万辉
+  - 东软医疗
+  - 字节跳动
+  - 拾光视频
+  - 江州市大数据局
+  - 海尔
+  - 粤海电力设计院
+  - 美团
+  - 芙蕖康养集团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、总体经营
+    entities: []
+  - heading: 二、分业务线表现
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 东软医疗
+    - 江州市大数据局
+    - 拾光视频
+    - 粤海电力设计院
+    - 芙蕖康养集团
+    - 海尔
+  - heading: 四、成本与人力
+    entities: []
+  - heading: 五、业务线运营指标
+    entities: []
+  - heading: 六、本月大事与下月关注
+    entities: []
+- file: N0_叙事层/reports/2025Q4_季度经营分析报告.md
+  type: report
+  date: '2026-01-10'
+  title: 智云科技 2025 年第 4 季度经营分析报告
+  people:
+  - 万辉
+  - 孟霖
+  words: 2669
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 作业帮
+  - 叮咚买菜
+  - 同泰医疗集团
+  - 国家电网
+  - 字节跳动
+  - 孟霖
+  - 度小满
+  - 快手
+  - 惠买电商
+  - 拼多多
+  - 拾光视频
+  - 汉德重工
+  - 海尔
+  - 美团
+  - 芙蕖康养集团
+  - 苏宁易购
+  - 蓝鲸出海科技
+  - 陆金所
+  - 青云航空制造
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+    - 孟霖
+  - heading: 一、季度总览
+    entities: []
+  - heading: 二、分业务线拆解
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 国家电网
+    - 京东
+    - 同泰医疗集团
+    - 度小满
+    - 快手
+    - 汉德重工
+    - 叮咚买菜
+    - 蓝鲸出海科技
+    - 拾光视频
+    - 陆金所
+  - heading: 四、成本、预算与人力
+    entities: []
+  - heading: 五、业务线运营与交付
+    entities:
+    - 青云航空制造
+    - 芙蕖康养集团
+    - 苏宁易购
+    - 惠买电商
+    - 度小满
+    - 拼多多
+    - 作业帮
+    - 海尔
+  - heading: 六、风险与下季度重点
+    entities: []
+- file: N0_叙事层/reports/2026Q1_季度经营分析报告.md
+  type: report
+  date: '2026-04-10'
+  title: 智云科技 2026 年第 1 季度经营分析报告
+  people:
+  - 万辉
+  - 孟霖
+  words: 2560
+  entities:
+  - 万辉
+  - 东软医疗
+  - 中国移动
+  - 京东
+  - 同泰医疗集团
+  - 国家电网
+  - 字节跳动
+  - 孟霖
+  - 安泰财险
+  - 快手
+  - 江州市大数据局
+  - 猿辅导
+  - 美团
+  - 陆金所
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+    - 孟霖
+  - heading: 一、季度总览
+    entities: []
+  - heading: 二、分业务线拆解
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 国家电网
+    - 京东
+    - 安泰财险
+    - 陆金所
+    - 快手
+    - 猿辅导
+    - 东软医疗
+    - 江州市大数据局
+  - heading: 四、成本、预算与人力
+    entities: []
+  - heading: 五、业务线运营与交付
+    entities:
+    - 同泰医疗集团
+    - 字节跳动
+  - heading: 六、风险与下季度重点
+    entities: []
+- file: N0_叙事层/reports/2026Q2_季度经营分析报告.md
+  type: report
+  date: '2026-07-10'
+  title: 智云科技 2026 年第 2 季度经营分析报告
+  people:
+  - 万辉
+  - 孟霖
+  words: 2708
+  entities:
+  - 万辉
+  - 东海精密制造
+  - 东软医疗
+  - 中国移动
+  - 京东
+  - 哔哩哔哩
+  - 国家电网
+  - 字节跳动
+  - 孟霖
+  - 安泰财险
+  - 快手
+  - 拾光视频
+  - 汉德重工
+  - 江州市大数据局
+  - 美团
+  - 联影医疗
+  - 蓝鲸出海科技
+  - 陆金所
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+    - 孟霖
+  - heading: 一、季度总览
+    entities: []
+  - heading: 二、分业务线拆解
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 国家电网
+    - 安泰财险
+    - 拾光视频
+    - 东软医疗
+    - 江州市大数据局
+    - 联影医疗
+    - 快手
+    - 东海精密制造
+    - 哔哩哔哩
+    - 汉德重工
+  - heading: 四、成本、预算与人力
+    entities: []
+  - heading: 五、业务线运营与交付
+    entities:
+    - 蓝鲸出海科技
+    - 中国移动
+    - 陆金所
+    - 京东
+  - heading: 六、风险与下季度重点
+    entities: []
+- file: N0_叙事层/reports/2026Q3_季度经营分析报告.md
+  type: report
+  date: '2026-10-10'
+  title: 智云科技 2026 年第 3 季度经营分析报告
+  people:
+  - 万辉
+  - 孟霖
+  words: 2661
+  entities:
+  - 万辉
+  - 东软医疗
+  - 中国移动
+  - 中州银行
+  - 京东
+  - 京东数科
+  - 伟立机器人
+  - 叮咚买菜
+  - 哔哩哔哩
+  - 国家电网
+  - 字节跳动
+  - 孟霖
+  - 安泰财险
+  - 拼多多
+  - 拾光视频
+  - 汉德重工
+  - 江州市大数据局
+  - 猿辅导
+  - 美团
+  - 美的集团
+  - 联影医疗
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+    - 孟霖
+  - heading: 一、季度总览
+    entities: []
+  - heading: 二、分业务线拆解
+    entities: []
+  - heading: 三、客户、签约与回款
+    entities:
+    - 美团
+    - 字节跳动
+    - 中国移动
+    - 安泰财险
+    - 拾光视频
+    - 国家电网
+    - 东软医疗
+    - 江州市大数据局
+    - 联影医疗
+    - 哔哩哔哩
+    - 伟立机器人
+    - 中州银行
+    - 汉德重工
+    - 拼多多
+    - 京东
+  - heading: 四、成本、预算与人力
+    entities: []
+  - heading: 五、业务线运营与交付
+    entities:
+    - 叮咚买菜
+    - 京东数科
+    - 美的集团
+    - 猿辅导
+    - 京东
+  - heading: 六、风险与下季度重点
+    entities: []
+- file: N0_叙事层/reports/2025_年度经营报告.md
+  type: report
+  date: '2026-01-20'
+  title: 智云科技 2025 年度经营报告
+  people:
+  - 万辉
+  - 孟霖
+  words: 2695
+  entities:
+  - 万辉
+  - 中国移动
+  - 京东
+  - 同泰医疗集团
+  - 字节跳动
+  - 孟霖
+  - 度小满
+  - 快手
+  - 惠买电商
+  - 永辉超市
+  - 汉德重工
+  - 环宇质检集团
+  - 美团
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+    - 孟霖
+  - heading: 一、年度总体经营
+    entities: []
+  - heading: 二、四条业务线
+    entities: []
+  - heading: 三、客户、市场与竞争
+    entities:
+    - 字节跳动
+    - 美团
+    - 中国移动
+    - 度小满
+    - 快手
+    - 汉德重工
+    - 惠买电商
+    - 同泰医疗集团
+    - 环宇质检集团
+    - 京东
+    - 永辉超市
+  - heading: 四、成本、人效与组织
+    entities: []
+  - heading: 五、交付、研发与质量
+    entities: []
+  - heading: 六、2026 年目标与重点
+    entities: []
+- file: N0_叙事层/reviews/2026-08-28_项目验收复盘_度小满私有化.md
+  type: review
+  date: '2026-08-28'
+  title: 度小满模型微调与私有化部署验收复盘
+  people:
+  - 武涛
+  words: 1668
+  entities:
+  - 万辉
+  - 于辉
+  - 度小满
+  - 武涛
+  - 潘丽
+  - 谢珍
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 度小满
+    - 武涛
+  - heading: 一、项目与验收背景
+    entities:
+    - 度小满
+  - heading: 二、交付数据与质量
+    entities: []
+  - heading: 三、客户关注点与回复
+    entities: []
+  - heading: 四、做得好的与需要改进的
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 魏磊
+    - 于辉
+    - 谢珍
+    - 武涛
+    - 万辉
+    - 潘丽
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-09-20_项目评审复盘_国家电网巡检一期.md
+  type: review
+  date: '2026-09-20'
+  title: 国家电网电网巡检一期中期评审复盘
+  people:
+  - 武涛
+  words: 1551
+  entities:
+  - 于辉
+  - 国家电网
+  - 武涛
+  - 谢珍
+  - 赖辉
+  - 郝思
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 国家电网
+    - 武涛
+  - heading: 一、项目概况
+    entities:
+    - 国家电网
+  - heading: 二、中期评审结果
+    entities:
+    - 国家电网
+  - heading: 三、风险与应对
+    entities:
+    - 于辉
+    - 魏磊
+  - heading: 四、经验与不足
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 于辉
+    - 赖辉
+    - 魏磊
+    - 武涛
+    - 谢珍
+    - 郝思
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-12-12_项目终验复盘_东软医疗.md
+  type: review
+  date: '2026-12-12'
+  title: 东软医疗合同审查项目终验复盘
+  people:
+  - 武涛
+  words: 1524
+  entities:
+  - 万辉
+  - 东软医疗
+  - 何琳
+  - 武涛
+  - 田瀚
+  - 联影医疗
+  - 郝思
+  - 钟琳
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 东软医疗
+    - 武涛
+  - heading: 一、项目背景与终验结果
+    entities:
+    - 东软医疗
+  - heading: 二、验收数据
+    entities: []
+  - heading: 三、遗留问题与原因
+    entities: []
+  - heading: 四、商务延伸与运维移交
+    entities:
+    - 东软医疗
+    - 联影医疗
+    - 郝思
+  - heading: 五、改进项
+    entities:
+    - 田瀚
+    - 郝思
+    - 魏磊
+    - 何琳
+    - 万辉
+    - 钟琳
+  - heading: 六、结论
+    entities:
+    - 东软医疗
+- file: N0_叙事层/reviews/2026-10-30_项目扩容复盘_同泰医疗多模态.md
+  type: review
+  date: '2026-10-30'
+  title: 同泰医疗多模态审核扩容复盘
+  people:
+  - 何琳
+  words: 1579
+  entities:
+  - 万辉
+  - 于辉
+  - 何琳
+  - 同泰医疗集团
+  - 谢珍
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 何琳
+  - heading: 一、客户与项目基本盘
+    entities:
+    - 同泰医疗集团
+  - heading: 二、扩容触发事件
+    entities: []
+  - heading: 三、原因分析
+    entities: []
+  - heading: 四、方案与测算
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 谢珍
+    - 魏磊
+    - 于辉
+    - 何琳
+    - 万辉
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2025-10-30_客户流失复盘_永辉超市.md
+  type: review
+  date: '2025-10-30'
+  title: 永辉超市合作终止与回款复盘
+  people:
+  - 钟勇
+  words: 1607
+  entities:
+  - 万辉
+  - 何琳
+  - 永辉超市
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 永辉超市
+    - 钟勇
+  - heading: 一、客户与合同事实
+    entities:
+    - 永辉超市
+  - heading: 二、回款与退款核对
+    entities: []
+  - heading: 三、流失原因
+    entities: []
+  - heading: 四、经验教训
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 万辉
+    - 何琳
+    - 钟勇
+  - heading: 六、结论
+    entities:
+    - 永辉超市
+- file: N0_叙事层/reviews/2026-10-25_客户流失复盘_好望角物流.md
+  type: review
+  date: '2026-10-25'
+  title: 好望角物流到期不续约复盘
+  people:
+  - 何琳
+  words: 1441
+  entities:
+  - 何琳
+  - 刘洁
+  - 好望角物流
+  - 田梓
+  - 钟勇
+  sections:
+  - heading: 正文
+    entities:
+    - 好望角物流
+    - 何琳
+  - heading: 一、客户与合作事实
+    entities:
+    - 好望角物流
+    - 田梓
+    - 刘洁
+  - heading: 二、流失过程
+    entities: []
+  - heading: 三、原因分析
+    entities:
+    - 田梓
+    - 刘洁
+  - heading: 四、影响评估
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 何琳
+    - 钟勇
+  - heading: 六、结论
+    entities:
+    - 好望角物流
+- file: N0_叙事层/reviews/2026-10-18_预算超支复盘_市场费用Q3.md
+  type: review
+  date: '2026-10-18'
+  title: 2026Q3 市场费用预算超支复盘
+  people:
+  - 孟萱
+  words: 1815
+  entities:
+  - 万辉
+  - 临江新区政务服务中心
+  - 何琳
+  - 孟萱
+  - 江州市大数据局
+  sections:
+  - heading: 正文
+    entities:
+    - 孟萱
+  - heading: 一、预算执行事实
+    entities: []
+  - heading: 二、超支构成
+    entities:
+    - 临江新区政务服务中心
+    - 江州市大数据局
+  - heading: 三、投入产出评估
+    entities:
+    - 江州市大数据局
+  - heading: 四、根因
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 孟萱
+    - 何琳
+    - 万辉
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-10-10_回款专项复盘_2026Q3.md
+  type: review
+  date: '2026-10-10'
+  title: 2026Q3 回款专项复盘
+  people:
+  - 万辉
+  words: 1965
+  entities:
+  - 万辉
+  - 中国移动
+  - 字节跳动
+  - 安泰财险
+  - 拾光视频
+  - 武涛
+  - 永辉超市
+  - 江州市大数据局
+  - 美团
+  - 谢珍
+  - 黄莉
+  sections:
+  - heading: 正文
+    entities:
+    - 万辉
+  - heading: 一、Q3 回款与逾期数据
+    entities: []
+  - heading: 二、逾期结构与客户
+    entities:
+    - 江州市大数据局
+    - 中国移动
+    - 字节跳动
+    - 安泰财险
+    - 拾光视频
+    - 美团
+  - heading: 三、专项动作执行情况
+    entities:
+    - 武涛
+    - 谢珍
+    - 永辉超市
+    - 万辉
+    - 黄莉
+  - heading: 四、暴露的问题
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 黄莉
+    - 武涛
+    - 谢珍
+    - 万辉
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-09-05_集群爬坡复盘_庆阳H100.md
+  type: review
+  date: '2026-09-05'
+  title: 庆阳 H100 集群首月爬坡复盘
+  people:
+  - 潘丽
+  words: 1609
+  entities:
+  - 万辉
+  - 中国移动
+  - 字节跳动
+  - 潘丽
+  - 猿辅导
+  - 石明
+  - 美团
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 潘丽
+  - heading: 一、首月经营结果
+    entities: []
+  - heading: 二、为什么只有 44.4%
+    entities:
+    - 中国移动
+    - 猿辅导
+    - 美团
+  - heading: 三、首月动作与进展
+    entities:
+    - 字节跳动
+    - 潘丽
+  - heading: 四、风险与改进项
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 魏磊
+    - 钟勇
+    - 石明
+    - 万辉
+    - 潘丽
+  - heading: 六、结论
+    entities:
+    - 字节跳动
+- file: N0_叙事层/reviews/2026-11-08_集群上线复盘_襄阳4090.md
+  type: review
+  date: '2026-11-08'
+  title: 襄阳 4090 集群上线首月复盘
+  people:
+  - 魏磊
+  words: 1322
+  entities:
+  - 万辉
+  - 于辉
+  - 胡辉
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 魏磊
+  - heading: 一、上线首月结果
+    entities: []
+  - heading: 二、定位与调度
+    entities: []
+  - heading: 三、故障与电源批次
+    entities: []
+  - heading: 四、客户与产品化
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 魏磊
+    - 胡辉
+    - 钟勇
+    - 于辉
+    - 万辉
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-07-15_组织复盘_2026H1招聘扩编.md
+  type: review
+  date: '2026-07-15'
+  title: 2026H1 招聘与组织扩编复盘
+  people:
+  - 钟亮
+  words: 1514
+  entities:
+  - 万辉
+  - 国家电网
+  - 田瀚
+  - 钟亮
+  sections:
+  - heading: 正文
+    entities:
+    - 钟亮
+  - heading: 一、上半年组织结果
+    entities: []
+  - heading: 二、招聘与离职结构
+    entities:
+    - 国家电网
+  - heading: 三、交付二部组建
+    entities:
+    - 田瀚
+  - heading: 四、培训与能力建设
+    entities: []
+  - heading: 五、问题与改进项
+    entities:
+    - 钟亮
+    - 田瀚
+    - 万辉
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-05-20_发布复盘_DeepMindPro_v2.0.md
+  type: review
+  date: '2026-05-20'
+  title: DeepMind Pro v2.0 发布复盘
+  people:
+  - 熊明
+  words: 1646
+  entities:
+  - 潘丽
+  - 熊明
+  - 郝思
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 熊明
+  - heading: 一、发布结果
+    entities: []
+  - heading: 二、评测与训练数据
+    entities: []
+  - heading: 三、灰度与稳定性
+    entities:
+    - 钟勇
+  - heading: 四、客户与市场
+    entities: []
+  - heading: 五、问题与改进项
+    entities:
+    - 魏磊
+    - 钟勇
+    - 熊明
+    - 潘丽
+    - 郝思
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-09-12_定价复盘_降价一周年.md
+  type: review
+  date: '2026-09-12'
+  title: 2025 年 9 月 API 降价一周年复盘
+  people:
+  - 潘丽
+  words: 1845
+  entities:
+  - 万辉
+  - 潘丽
+  - 郝思
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 潘丽
+  - heading: 一、降价方案与一年后结果
+    entities: []
+  - heading: 二、量价拆解
+    entities: []
+  - heading: 三、竞争与客户反应
+    entities: []
+  - heading: 四、代价与风险
+    entities: []
+  - heading: 五、下一阶段策略
+    entities:
+    - 郝思
+    - 魏磊
+    - 钟勇
+    - 万辉
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-11-20_安全演练复盘_API密钥轮换.md
+  type: review
+  date: '2026-11-20'
+  title: API 密钥轮换与接入安全演练复盘
+  people:
+  - 潘丽
+  words: 1562
+  entities:
+  - 何琳
+  - 拾光视频
+  - 潘丽
+  - 钟亮
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 潘丽
+  - heading: 一、事件回顾
+    entities:
+    - 拾光视频
+  - heading: 二、根因
+    entities: []
+  - heading: 三、专项整改与演练
+    entities:
+    - 何琳
+  - heading: 四、核查发现
+    entities: []
+  - heading: 五、改进项
+    entities:
+    - 魏磊
+    - 何琳
+    - 钟亮
+    - 潘丽
+  - heading: 六、结论
+    entities: []
+- file: N0_叙事层/reviews/2026-12-15_客户满意度复盘_2026.md
+  type: review
+  date: '2026-12-15'
+  title: 2026 年客户满意度调研复盘
+  people:
+  - 何琳
+  words: 2025
+  entities:
+  - 中国移动
+  - 中州银行
+  - 何琳
+  - 同泰医疗集团
+  - 国家电网
+  - 字节跳动
+  - 安泰财险
+  - 度小满
+  - 晋北能源集团
+  - 泰和证券
+  - 潘丽
+  - 美团
+  - 郝思
+  - 钟勇
+  - 魏磊
+  sections:
+  - heading: 正文
+    entities:
+    - 何琳
+  - heading: 一、调研方法与总体结果
+    entities:
+    - 同泰医疗集团
+    - 晋北能源集团
+    - 中州银行
+    - 国家电网
+    - 中国移动
+    - 泰和证券
+    - 字节跳动
+    - 安泰财险
+    - 度小满
+    - 美团
+  - heading: 二、分客户变化（2025Q4 → 2026Q4）
+    entities:
+    - 安泰财险
+    - 同泰医疗集团
+    - 国家电网
+    - 中州银行
+    - 美团
+    - 字节跳动
+    - 晋北能源集团
+    - 中国移动
+    - 度小满
+    - 泰和证券
+  - heading: 三、反馈主题与问题
+    entities:
+    - 同泰医疗集团
+    - 中州银行
+    - 国家电网
+    - 中国移动
+    - 字节跳动
+    - 安泰财险
+    - 度小满
+    - 美团
+  - heading: 四、问题与归因
+    entities:
+    - 字节跳动
+    - 美团
+  - heading: 五、改进项
+    entities:
+    - 魏磊
+    - 郝思
+    - 潘丽
+    - 何琳
+    - 字节跳动
+    - 美团
+    - 钟勇
+  - heading: 六、结论
+    entities:
+    - 国家电网

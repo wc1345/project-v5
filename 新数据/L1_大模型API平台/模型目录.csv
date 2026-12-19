@@ -1,0 +1,11 @@
+﻿model_name,version,effective_from,effective_to,context_window,price_input_per_1m,price_output_per_1m,status
+DeepMind-Lite,v1.0,2025-01-01,2025-08-31,32768,2.0,8.0,已发布
+DeepMind-Lite,v1.5,2025-09-01,2026-06-30,32768,1.5,6.0,已发布
+DeepMind-Lite,v1.6,2026-07-01,2026-12-31,32768,1.5,6.0,已发布
+DeepMind Pro,v1.5,2025-01-01,2025-08-31,131072,18.0,72.0,已发布
+DeepMind Pro,v1.5,2025-09-01,2026-04-30,131072,15.0,60.0,已发布
+DeepMind Pro,v2.0,2026-05-01,2026-09-30,131072,15.0,60.0,已发布
+DeepMind Pro,v2.1,2026-10-01,2026-12-31,131072,14.0,58.0,已发布
+Vision-Multimodal,v1.0,2025-01-01,2025-12-31,65536,22.0,88.0,已发布
+Vision-Multimodal,v1.2,2026-01-01,2026-12-31,65536,20.0,80.0,已发布
+DeepMind Voice,v1.0,2026-06-01,2026-12-31,16384,25.0,90.0,已发布

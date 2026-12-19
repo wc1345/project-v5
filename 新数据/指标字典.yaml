@@ -1,0 +1,553 @@
+# 指标字典 v1.0 · 智云科技新数据（四角色看板）
+# 生成日期：2026-12-14 · 数据右端点：2026-12-13（12 月仅日用量，账单/营收到 11 月）
+# 用途：四个看板（经营 boss / 研发 rd / 销售 sales / 行政财务 admin）的指标口径契约。
+# 约定：金额原始单位为元，看板展示万元（1 位小数）；文件名与 新数据/ 下中文文件一致。
+
+version: v1.0
+data_end: "2026-12-13"
+panels: [boss, rd, sales, admin]
+
+globals:
+  currency: CNY
+  display_unit: 万元
+  time_grains: [day, month, quarter, year]
+  revenue_basis: 权责发生制（C0_公司层/营收明细.csv、月营收.csv）
+  bill_basis: 票据口径（S0_主数据/发票.csv）
+  cash_basis: 现金口径（S0_主数据/回款.csv）
+  gross_profit: 营业收入 − C0_公司层/成本记录.csv 合计（成本已含人力=薪酬，禁止重复扣减）
+  permission: 角色可见性以 数据字典.yaml 的 permission_matrix 为准
+  conventions:
+    - 12 月只有日用量与事件，月账单/营收/成本只到 2026-11；查 12 月收入应返回“未出账”。
+    - 开票与回款均为累计口径：同一订单可分期开票，同一发票可分期回款。
+    - “已延期”里程碑表示延期后已完成，不属于未完成。
+
+metrics:
+
+  # 说明：53 个指标均已配套 SQL（新数据/看板取数SQL.sql，48 个查询块）
+
+  # ============================== 经营看板（boss） ==============================
+  - code: BIZ_REV_M
+    panel: boss
+    name: 月度营业收入
+    formula: sum(revenue) from 月营收 where business_line='合计' and month=:month
+    tables: [C0_公司层/月营收.csv]
+    grain: month
+    dims: [month]
+    sample: {period: "2026-11", value: 21258408, display: 2125.8}
+    caveat: 12 月不出账
+
+  - code: BIZ_REV_FY
+    panel: boss
+    name: 年度累计营业收入
+    formula: sum(revenue) from 月营收 where business_line='合计' and month between :year-01 and :year-:month
+    tables: [C0_公司层/月营收.csv]
+    grain: year
+    sample: {period: "2025", value: 84349000, display: 8434.9}
+    sample2: {period: "2026(1-11)", value: 166712000, display: 16671.2}
+
+  - code: BIZ_REV_LINE
+    panel: boss
+    name: 分业务线收入
+    formula: sum(revenue) from 月营收 where business_line in ('大模型API','GPU算力','解决方案','Agent平台','其他') group by business_line
+    tables: [C0_公司层/月营收.csv]
+    grain: month
+    dims: [business_line]
+    sample: {period: "2026-11", value: {大模型API: 318.9, GPU算力: 680.3, 解决方案: 807.8, Agent平台: 212.6, 其他: 106.3}}
+
+  - code: BIZ_GM
+    panel: boss
+    name: 经营毛利与毛利率（税前）
+    formula: 营收合计 − sum(成本记录.amount 排除“所得税费用”)，毛利率 = 毛利 / 营收
+    tables: [C0_公司层/月营收.csv, C0_公司层/成本记录.csv]
+    grain: month
+    sample: {period: "2026-11", revenue: 2125.8, cost_ex_tax: 1517.7, gross_profit: 608.1, margin: 0.286}
+    caveat: 成本记录 10 个中心（人力=薪酬，含折旧/税费附加/财务费用）；净利用 BIZ_NET
+
+  - code: BIZ_NET
+    panel: boss
+    name: 净利润与净利率
+    formula: 营收 − sum(成本记录.amount 全 10 个中心，含所得税费用)
+    tables: [C0_公司层/月营收.csv, C0_公司层/成本记录.csv]
+    grain: month
+    sample: {period: "2026-11", net_profit: 516.9, net_margin: 0.243, loss_months: "10/23"}
+    caveat: 所得税费用 = max(0, 利润总额 × 15%)；2025 年为投入期，10 个月亏损属正常
+
+  - code: BIZ_CASHFLOW
+    panel: boss
+    name: 经营净流入（不含融资）
+    formula: Σ收入(category<>'股东投入') − Σ支出，按月/年
+    tables: [C0_公司层/资金流水.csv]
+    grain: month
+    dims: [category]
+    sample: {period: "2026", operating_net: 1049.2, note: "剔除 B 轮 8,000 万后；10 月 -91.8、11 月 -383.8（应收上升）"}
+
+  - code: BIZ_CASH_BAL
+    panel: boss
+    name: 期末资金余额
+    formula: 取最后一条流水的 balance（累计收支 + 期初 + 融资）
+    tables: [C0_公司层/资金流水.csv]
+    grain: day
+    sample: {period: "2026-12-13", balance: 14715.3, opening: 1500.0, financing: 13000.0}
+
+  - code: BIZ_HEAD_EFF
+    panel: boss
+    name: 人效（人均营收）
+    formula: 营业收入 / 当月末在职人数
+    tables: [C0_公司层/月营收.csv, S0_主数据/员工.csv]
+    grain: month
+    sample: {period: "2026-11", revenue: 2125.8, headcount: 148, revenue_per_head: 14.36}
+
+  - code: BIZ_GM_DIRECT
+    panel: boss
+    name: 直接毛利率
+    formula: revenue_monthly.gross_margin（分线直接成本口径，已含交付/算力直接成本）
+    tables: [C0_公司层/月营收.csv]
+    grain: month
+    dims: [business_line]
+    sample: {period: "2026-11", overall: 0.656}
+    caveat: 与 BIZ_GM（全成本）是两个口径：看板需分别标注“直接毛利/经营毛利”
+
+  - code: BIZ_BILL_COVER
+    panel: boss
+    name: 开票额与开票覆盖率
+    formula: sum(发票.amount where status='已开票') / sum(营收)
+    tables: [S0_主数据/发票.csv, C0_公司层/月营收.csv]
+    grain: year
+    sample: {period: "2025-01~2026-12", billed: 24347.4, revenue: 25106.1, cover: 0.970}
+    caveat: 跨年框架合同预付开票 → 单年开票可高于/低于当年营收，累计对齐
+
+  - code: BIZ_CASH
+    panel: boss
+    name: 回款额与回款率
+    formula: sum(回款.amount where received in :period)；回款率 = 回款 / 同期已开票
+    tables: [S0_主数据/回款.csv, S0_主数据/发票.csv]
+    grain: month
+    sample: {period: "2026", cash: 13418.4, billed: 14441.6, rate: 0.929}
+
+  - code: BIZ_OVERDUE
+    panel: boss
+    name: 逾期金额与逾期率
+    formula: sum(回款.amount where status='逾期') / sum(回款.amount)；status=逾期 指超账期 45 天
+    tables: [S0_主数据/回款.csv]
+    grain: month
+    sample: {period: "2026", overdue: 2991.2, rate: 0.223, count: 167}
+
+  - code: BIZ_TOP5
+    panel: boss
+    name: 客户集中度
+    formula: Top5(sum(revenue_detail.amount) by customer) / sum(营收)
+    tables: [C0_公司层/营收明细.csv]
+    grain: year
+    sample: {period: "2026", customers: 59, top5_share: 0.432}
+
+  - code: BIZ_ARPU
+    panel: boss
+    name: 客户 ARPU
+    formula: 营业收入 / 当期有收入客户数
+    tables: [C0_公司层/营收明细.csv]
+    grain: year
+    sample: {period: "2026(1-11)", arpu: 282.6}
+
+  - code: BIZ_BUDGET
+    panel: boss
+    name: 预算执行率
+    formula: sum(预算.actual_amount) / sum(预算.budget_amount) by quarter
+    tables: [C0_公司层/预算.csv]
+    grain: quarter
+    dims: [department]
+    sample: {period: "2026Q3", budget: 3480.3, actual: 2918.0, rate: 0.838}
+
+  - code: BIZ_TARGET
+    panel: boss
+    name: 收入目标达成率
+    formula: 实收 / 数据字典.yaml targets（按业务线月度目标）
+    tables: [数据字典.yaml, C0_公司层/月营收.csv]
+    grain: month
+    sample: {period: "2026-11", deviation: 0.000}
+    caveat: 目标曲线由生成器写入 manifest targets，仅作为对齐基线
+
+  - code: BIZ_PROJ
+    panel: boss
+    name: 项目交付与延期
+    formula: 项目状态分布；延期率 = 已验收项目终期节点（上线试运行/终验）中 status='已延期' 的占比
+    tables: [L4_行业解决方案/项目.csv, L4_行业解决方案/里程碑.csv]
+    grain: year
+    sample: {period: "2026", projects: 41, accepted: 30, delay_rate: 0.25, delayed: "15/60"}
+
+  # ============================== 研发看板（rd） ==============================
+  - code: RD_API_TOKENS
+    panel: rd
+    name: API 调用量与 Token 量
+    formula: sum(requests)、sum(tokens_in+tokens_out) from API日用量
+    tables: [L1_大模型API平台/API日用量.csv]
+    grain: day/month
+    dims: [model_name, tenant_id]
+    sample: {period: "2026-11", tokens_yi: 925.9, requests_wan: 10286.5}
+
+  - code: RD_API_ERR
+    panel: rd
+    name: API 错误率
+    formula: sum(error_count) / sum(requests)
+    tables: [L1_大模型API平台/API日用量.csv, L1_大模型API平台/模型月性能.csv]
+    grain: day/month
+    dims: [model_name]
+    sample: {period: "2026-11", value: 0.0048}
+    caveat: 与 模型月性能.error_rate 同源，月级应在 ±2 倍内
+
+  - code: RD_API_LAT
+    panel: rd
+    name: API 时延 P50 / P95
+    formula: 取 API日用量.p50_latency_ms / p95_latency_ms 的加权均值（按 requests）
+    tables: [L1_大模型API平台/API日用量.csv, L1_大模型API平台/模型月性能.csv]
+    grain: day/month
+    dims: [model_name]
+    sample: {period: "2026-11", model: "DeepMind Pro", p95_ms: 1850}
+
+  - code: RD_MODEL
+    panel: rd
+    name: 模型版本与性能
+    formula: 每模型最新 model_version + 模型月性能（P95/错误率/eval_score/uptime）
+    tables: [R0_研发层/模型版本.csv, L1_大模型API平台/模型月性能.csv, L1_大模型API平台/模型目录.csv]
+    grain: month
+    dims: [model_name, version]
+
+  - code: RD_GPU_UTIL
+    panel: rd
+    name: GPU 利用率
+    formula: sum(utilized_hours) / sum(card_hours)（或 utilization_rate 加权均值）
+    tables: [L2_GPU算力/GPU日用量.csv]
+    grain: day/month
+    dims: [cluster_id, customer_name]
+    sample: {period: "2026-11", value: 0.921}
+
+  - code: RD_GPU_COST
+    panel: rd
+    name: GPU 成本与单卡时成本
+    formula: sum(GPU月成本.total_cost)；单卡时成本 = 成本 / sum(card_hours)
+    tables: [L2_GPU算力/GPU月成本.csv, L2_GPU算力/GPU日用量.csv]
+    grain: month
+    dims: [cluster_id]
+
+  - code: RD_JOB
+    panel: rd
+    name: 训练任务与失败率
+    formula: count(training_job)；失败率 = status='失败' / 全部；卡时 = sum(duration_hours × cards)
+    tables: [L2_GPU算力/训练任务.csv]
+    grain: month
+    dims: [cluster_id, customer_name]
+
+  - code: RD_FAIL
+    panel: rd
+    name: 硬件故障与 MTTR
+    formula: count(hardware_failure)；MTTR = avg(downtime_hours)；影响卡数 = sum(affected_cards)
+    tables: [L2_GPU算力/硬件故障.csv]
+    grain: month
+    dims: [cluster_id, type]
+
+  - code: RD_BUG
+    panel: rd
+    name: 缺陷密度与修复时长
+    formula: 缺陷数 / 任务数；P0+P1 占比；平均修复时长 = avg(closed_date − found_date)
+    tables: [L4_行业解决方案/缺陷.csv, L4_行业解决方案/任务.csv]
+    grain: month/quarter
+    dims: [project_id, severity]
+    sample: {period: "2025-01~2026-12", total: 2378, P0: 129, P1: 420, P2: 1057, P3: 772}
+
+  - code: RD_TEST
+    panel: rd
+    name: 测试通过率
+    formula: sum(test_run.status='通过') / count(test_run)
+    tables: [L4_行业解决方案/测试执行.csv, L4_行业解决方案/测试用例.csv]
+    grain: week/month
+    dims: [project_id, case_type]
+
+  - code: RD_DEPLOY
+    panel: rd
+    name: 发布成功率与回滚率
+    formula: result='成功' 占比；rollback='是' 占比
+    tables: [L4_行业解决方案/发布记录.csv]
+    grain: month
+    dims: [project_id, env]
+    sample: {period: "2025-01~2026-12", success: 196, fail: 7, rollback: 2}
+
+  - code: RD_EXP
+    panel: rd
+    name: 实验与数据集
+    formula: count(experiment) by status；数据集使用次数 = count(dataset 被 experiment 引用)
+    tables: [R0_研发层/实验.csv, R0_研发层/数据集.csv]
+    grain: month
+
+  # ============================== 销售看板（sales） ==============================
+  - code: SL_CUST
+    panel: sales
+    name: 客户数与结构
+    formula: count(customer)；按 cooperation_status 分在营/流失；按 industry/scale/region 分组
+    tables: [S0_主数据/客户.csv]
+    grain: year
+    dims: [industry, scale, region]
+    sample: {period: "2026", total: 60, lost: 2, active_with_revenue: 59}
+
+  - code: SL_CUST360
+    panel: sales
+    name: 客户 360 视图
+    formula: 客户主档 + 健康度（月度）+ 满意度（季度）+ 合同/订单/发票/回款 + 项目/验收 + 服务关系负责人
+    tables: [S0_主数据/客户.csv, L1_大模型API平台/客户健康度.csv, C0_公司层/客户满意度.csv, S0_主数据/合同.csv, S0_主数据/订单.csv, S0_主数据/发票.csv, S0_主数据/回款.csv, L4_行业解决方案/项目.csv]
+    grain: customer
+    dims: [customer_name]
+
+  - code: SL_CONTRACT
+    panel: sales
+    name: 合同额与结构
+    formula: sum(contract.total_amount)、count by type（框架/订阅/交付/试用）、按 status 分布
+    tables: [S0_主数据/合同.csv]
+    grain: year/quarter
+    dims: [customer_name, type, product_line]
+    note: contract.scan_file 可跳转扫描件（147 份 1:1）
+
+  - code: SL_ORDER
+    panel: sales
+    name: 订单额
+    formula: sum(order.amount) by 客户/产品线/月
+    tables: [S0_主数据/订单.csv]
+    grain: month
+    dims: [customer_name, product_line]
+
+  - code: SL_BILL
+    panel: sales
+    name: 客户开票额
+    formula: sum(invoice.amount where status='已开票') by customer_name；含 billing_stage（预付款/进度款/验收款/月结）
+    tables: [S0_主数据/发票.csv]
+    grain: month
+    dims: [customer_name, billing_stage]
+
+  - code: SL_CASH
+    panel: sales
+    name: 客户回款与逾期
+    formula: sum(receipt.amount)；逾期 = status='逾期'；账期 = received − issued（p50）
+    tables: [S0_主数据/回款.csv, S0_主数据/发票.csv]
+    grain: month
+    dims: [customer_name]
+    sample: {period: "2026", dso_p50_days: 39, overdue_rate: 0.223}
+
+  - code: SL_RENEW
+    panel: sales
+    name: 订阅续约率
+    formula: status='续订' / (status='续订' + status='到期')
+    tables: [L3_Agent平台/订阅.csv]
+    grain: year
+    dims: [customer_name, plan]
+    sample: {period: "2026", renewed: 2, expired: 7, rate: 0.222}
+    caveat: 订阅总量 55，样本小，建议按季度滚动看
+
+  - code: SL_TOP
+    panel: sales
+    name: 客户营收排名
+    formula: sum(revenue_detail.amount) by customer_name order by desc
+    tables: [C0_公司层/营收明细.csv]
+    grain: month/quarter/year
+    dims: [customer_name]
+
+  - code: SL_RISK
+    panel: sales
+    name: 流失风险清单
+    formula: 健康度 risk in ('高','中') 或 NPS<0 或 近 60 天无回款 或 合同 60 天内到期
+    tables: [L1_大模型API平台/客户健康度.csv, C0_公司层/客户满意度.csv, S0_主数据/回款.csv, S0_主数据/合同.csv]
+    grain: month
+    dims: [customer_name]
+
+  - code: SL_PIPE
+    panel: sales
+    name: 销售漏斗（线索阶段）
+    formula: count(lead) group by stage（初访/方案/报价/赢单/输单）；赢单率 = 赢单 / 全部线索
+    tables: [S0_主数据/线索客户.csv]
+    grain: year
+    dims: [stage, source, owner]
+    sample: {period: "2026", leads: 12, won: 2, won_rate: 0.167}
+    note: 赢单线索通过 converted_customer_id 落到在册客户（老客增购型）
+
+  - code: SL_COMMISSION
+    panel: sales
+    name: 销售佣金
+    formula: 佣金 = 订单额 × 费率（API 2% / GPU 1.2% / 解决方案 2.5% / Agent 3% / 其他 2%）；结算月取该订单最早回款月
+    tables: [S0_主数据/销售佣金.csv, S0_主数据/订单.csv, S0_主数据/回款.csv]
+    grain: month
+    dims: [sales, customer_name, status]
+    sample: {period: "2025-01~2026-12", rows: 438, total: 281.9, settled: 403, pending: 35}
+
+  - code: SL_SAT
+    panel: sales
+    name: 客户满意度（NPS）
+    formula: avg(nps) by quarter；推荐者占比 = nps≥9 / 全部调研
+    tables: [C0_公司层/客户满意度.csv]
+    grain: quarter
+    dims: [customer_name, quarter]
+    sample: {period: "2026Q3", surveys: 60, nps_avg: 7.8, promoter_rate: 0.35}
+
+  - code: SL_HEALTH
+    panel: sales
+    name: 客户健康度与流失风险
+    formula: count(customer_health) by risk（高/中/低）+ 风险原因 TopN
+    tables: [L1_大模型API平台/客户健康度.csv]
+    grain: month
+    dims: [risk, tenant_id]
+    sample: {period: "2026-11", high: 3, mid: 11, low: 32}
+
+  # ============================== 行政财务看板（admin） ==============================
+  - code: AD_HEAD
+    panel: admin
+    name: 在职人数与部门编制
+    formula: count(employee where status='在职') by department；编制取 部门.headcount，差异 = 编制 − 在职
+    tables: [S0_主数据/员工.csv, S0_主数据/部门.csv]
+    grain: month
+    dims: [department]
+    sample: {period: "2026-12", active: 148, note: "算法研究部 34→33、交付一部 12→11"}
+
+  - code: AD_PAYROLL
+    panel: admin
+    name: 薪酬总额与人均
+    formula: sum(salary_record.total_cost) by month；人均 = 总额 / 在职人数
+    tables: [C0_公司层/薪酬记录.csv, S0_主数据/员工.csv]
+    grain: month
+    dims: [department]
+    sample: {period: "2026-11", total: 555.8, per_capita: 3.76}
+
+  - code: AD_PAY_DETAIL
+    panel: admin
+    name: 个人薪酬明细（敏感）
+    formula: salary_record 明细（base + performance_bonus + social_insurance）
+    tables: [C0_公司层/薪酬记录.csv]
+    grain: month
+    dims: [employee_id]
+    permission: 仅 admin/老板；salary_record.sensitive=1
+
+  - code: AD_ATTEND
+    panel: admin
+    name: 考勤
+    formula: avg(late_count)、sum(overtime_hours)、sum(leave_days)、sum(absent_days)
+    tables: [C0_公司层/考勤月报.csv]
+    grain: month
+    dims: [department]
+
+  - code: AD_ASSET
+    panel: admin
+    name: 资产与结构
+    formula: sum(quantity) by category；按 usage_type（在用/备件/报废）分组
+    tables: [S0_主数据/资产.csv]
+    grain: point-in-time
+    dims: [category, usage_type, cluster_id]
+    sample: {period: "2026-12", total: 1706, gpu_cards: 1570}
+
+  - code: AD_COST
+    panel: admin
+    name: 成本结构
+    formula: sum(cost_record.amount) by cost_center（人力成本/GPU机房成本/研发投入/市场费用/行政费用/交付外包）
+    tables: [C0_公司层/成本记录.csv]
+    grain: month/quarter
+    dims: [cost_center]
+
+  - code: AD_CONTRACT_EXP
+    panel: admin
+    name: 合同到期提醒
+    formula: 合同 where expiry_date between :today and :today+90 and status in ('执行中','生效')
+    tables: [S0_主数据/合同.csv]
+    grain: day
+    dims: [customer_name, type]
+
+  - code: AD_TRAIN
+    panel: admin
+    name: 培训完成率与学时
+    formula: count(training_record) by status；学时 = sum(hours)；平均分 = avg(score)
+    tables: [S0_主数据/培训记录.csv]
+    grain: year
+    dims: [employee_id, course, category]
+    sample: {period: "2025-01~2026-12", records: 300, hours: 2626, done: 266, ongoing: 34}
+
+  - code: AD_EXPENSE
+    panel: admin
+    name: 费用报销
+    formula: count(expense_claim) by type/status；金额 = sum(amount)；报销周期 = paid_date − submit_date
+    tables: [S0_主数据/报销单.csv]
+    grain: month
+    dims: [department, type, status]
+    sample: {period: "2025-01~2026-12", claims: 420, amount: 105.4, paid: 315, pending: 42, rejected: 24}
+
+  - code: AD_PROCURE
+    panel: admin
+    name: 采购申请与金额
+    formula: count(purchase_request) by status；金额 = sum(amount)
+    tables: [S0_主数据/采购申请.csv]
+    grain: month
+    dims: [department, category, status]
+    sample: {period: "2025-01~2026-12", requests: 120, amount: 2190.4}
+
+  - code: PJ_MARGIN
+    panel: admin
+    name: 项目直接成本毛利
+    formula: (项目确认收入 − Σ项目成本分摊.amount) / 确认收入
+    tables: [L4_行业解决方案/项目.csv, C0_公司层/项目成本分摊.csv]
+    grain: project
+    dims: [project_id, customer_name, status]
+    sample: {period: "2025-01~2026-12", projects: 39, median_margin: 0.28, min: -0.045, max: 0.563}
+    note: 项目成本分摊 = 解决方案分线 direct_cost 按项目预算权重逐月摊分（月度合计严格相等）
+
+  - code: PJ_CYCLE
+    panel: admin
+    name: 交付周期与延期
+    formula: avg(actual_end − start) by 项目状态；平均延期 = avg(actual_end − planned_end)
+    tables: [L4_行业解决方案/项目.csv]
+    grain: project
+    dims: [status, type]
+    sample: {period: "2025-01~2026-12", avg_cycle_days: 128, avg_delay_days: 6.4}
+
+  - code: AD_BUDGET
+    panel: admin
+    name: 部门预算执行
+    formula: actual_amount / budget_amount by quarter × department
+    tables: [C0_公司层/预算.csv]
+    grain: quarter
+    dims: [department]
+    sample: {period: "2026Q3", rate: 0.838}
+
+  # ============================== 已知缺口（待补字段/表） ==============================
+gaps:
+  - id: G1
+    name: 项目级成本/毛利
+    need: 已新增 项目成本分摊（month × project_id，来源=解决方案 direct_cost）
+    impact: [BIZ_GM 的项目维度, 项目毛利, 交付人效]
+    status: 已建（项目成本分摊.csv，327 行）
+  - id: G2
+    name: 线索阶段与转化
+    need: 线索客户已加 stage / converted_customer_id / won_date
+    impact: [漏斗转化率, 赢单率, CAC, 销售周期]
+    status: 已建（12 条线索，2 条赢单落到在册客户）
+  - id: G3
+    name: 销售佣金
+    need: 已新增 销售佣金 表（order_id, sales, rate, amount, settled_month）
+    impact: [销售提成, 激励成本]
+    status: 已建（438 行 / 281.9 万）
+  - id: G4
+    name: 采购/报销
+    need: 已新增 采购申请 + 报销单
+    impact: [行政费用链路, 部门费用, 报销周期]
+    status: 已建（采购 120 行 / 报销 420 行）
+  - id: G5
+    name: 净利润
+    need: 成本记录新增 4 个中心：折旧摊销 / 税费及附加 / 财务费用 / 所得税费用
+    impact: [净利率, 税前利润率]
+    status: 已建（所得税 = 利润总额×15%；2026-11 净利率 24.3%）
+  - id: G6
+    name: 培训结构化
+    need: 已新增 培训记录 表（employee_id, course, hours, score, date）
+    impact: [培训完成率, 人均学时]
+    status: 已建（300 行 / 2,626 学时）
+
+  - id: G7
+    name: 现金流与资金余额
+    need: 已新增 资金流水 表（日期/账户/收支/类别/对手方/金额/余额/凭证号）
+    impact: [经营现金流, 现金余额, 现金转换周期]
+    status: 已建（251 行；含 A/B 轮融资 1.3 亿；期末余额 14,715.3 万）
+
+open_questions:
+  - 看板默认收入口径：默认权责（营收明细），票据/现金作为辅助视图——已确认。
+  - 项目毛利：已用“项目成本分摊”落地，若需更细需上工时系统（按人天归集）。
+  - 销售漏斗与佣金：已建；报销与税费已建（G4/G5 完成）。

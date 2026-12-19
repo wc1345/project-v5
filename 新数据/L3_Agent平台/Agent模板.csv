@@ -1,0 +1,19 @@
+﻿template_id,display,name,category,llm_model,avg_tokens_per_run,publish_date,status
+TPL-01,智能客服助手（TPL-01）,智能客服助手,客服,DeepMind-Lite,1400,2025-01-01,已发布
+TPL-02,合同审查 Agent（TPL-02）,合同审查 Agent,法务,DeepMind Pro,2600,2025-01-22,已发布
+TPL-03,工单分诊 Agent（TPL-03）,工单分诊 Agent,运维,DeepMind-Lite,900,2025-02-12,已发布
+TPL-04,报表分析 Agent（TPL-04）,报表分析 Agent,数据分析,DeepMind Pro,2100,2025-03-05,已发布
+TPL-05,销售线索评分（TPL-05）,销售线索评分,营销,DeepMind-Lite,800,2025-03-26,已发布
+TPL-06,招聘筛选助手（TPL-06）,招聘筛选助手,人力,DeepMind Pro,1800,2025-04-16,已发布
+TPL-07,周报生成 Agent（TPL-07）,周报生成 Agent,办公,DeepMind-Lite,1600,2025-05-07,已发布
+TPL-08,舆情监测 Agent（TPL-08）,舆情监测 Agent,营销,DeepMind-Lite,1100,2025-05-28,已发布
+TPL-09,知识库问答（TPL-09）,知识库问答,知识管理,DeepMind Pro,2200,2025-06-18,已发布
+TPL-10,财务对账 Agent（TPL-10）,财务对账 Agent,财务,DeepMind Pro,1900,2025-07-09,已发布
+TPL-11,设备巡检 Agent（TPL-11）,设备巡检 Agent,运维,Vision-Multimodal,1300,2025-07-30,已发布
+TPL-12,质检复核 Agent（TPL-12）,质检复核 Agent,制造,Vision-Multimodal,1500,2025-08-20,已发布
+TPL-13,保险理赔初审（TPL-13）,保险理赔初审,保险,DeepMind Pro,2400,2025-09-10,已发布
+TPL-14,信贷尽调助手（TPL-14）,信贷尽调助手,金融,DeepMind Pro,2500,2025-10-01,已发布
+TPL-15,投研纪要 Agent（TPL-15）,投研纪要 Agent,金融,DeepMind Pro,2300,2025-10-22,已发布
+TPL-16,门店运营助手（TPL-16）,门店运营助手,零售,DeepMind-Lite,1200,2025-11-12,已发布
+TPL-17,物流调度 Agent（TPL-17）,物流调度 Agent,物流,DeepMind-Lite,1000,2025-12-03,已发布
+TPL-18,培训陪练 Agent（TPL-18）,培训陪练 Agent,教育,DeepMind Voice,1700,2025-12-24,已发布

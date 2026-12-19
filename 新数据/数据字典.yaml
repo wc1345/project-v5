@@ -1,0 +1,1299 @@
+project: 智云科技·新数据（数据质量专项）
+version: 批次 C
+master_seed: '20261214'
+generated_at: '2026-12-14'
+scope: S0 主数据 + L1 大模型 API + L2 GPU + L3 Agent + L4 解决方案 + R0 研发层 + C0 公司层（不建图、不改旧库）
+date_range:
+- '2025-01-01'
+- '2026-12-13'
+revenue_reconciliation:
+  api_target_vs_actual:
+  - month: 2025-01
+    target: 710881.61
+    actual: 710881.7
+    dev_pct: 0.0
+  - month: 2025-02
+    target: 788964.65
+    actual: 788964.7
+    dev_pct: 0.0
+  - month: 2025-03
+    target: 807994.04
+    actual: 807993.97
+    dev_pct: -0.0
+  - month: 2025-04
+    target: 879995.34
+    actual: 879995.26
+    dev_pct: -0.0
+  - month: 2025-05
+    target: 908903.56
+    actual: 908903.49
+    dev_pct: -0.0
+  - month: 2025-06
+    target: 1026569.01
+    actual: 1026569.01
+    dev_pct: 0.0
+  - month: 2025-07
+    target: 1053713.07
+    actual: 1053713.1
+    dev_pct: 0.0
+  - month: 2025-08
+    target: 1164631.77
+    actual: 1164631.66
+    dev_pct: -0.0
+  - month: 2025-09
+    target: 1230208.29
+    actual: 1230208.41
+    dev_pct: 0.0
+  - month: 2025-10
+    target: 1279458.9
+    actual: 1279458.91
+    dev_pct: 0.0
+  - month: 2025-11
+    target: 1352544.77
+    actual: 1352544.77
+    dev_pct: 0.0
+  - month: 2025-12
+    target: 1448532.91
+    actual: 1448532.82
+    dev_pct: -0.0
+  - month: 2026-01
+    target: 1631651.77
+    actual: 1631651.7
+    dev_pct: -0.0
+  - month: 2026-02
+    target: 1731551.11
+    actual: 1731551.16
+    dev_pct: 0.0
+  - month: 2026-03
+    target: 1805990.21
+    actual: 1805990.2
+    dev_pct: -0.0
+  - month: 2026-04
+    target: 1891193.52
+    actual: 1891193.47
+    dev_pct: -0.0
+  - month: 2026-05
+    target: 2092824.88
+    actual: 2092825.07
+    dev_pct: 0.0
+  - month: 2026-06
+    target: 2268318.5
+    actual: 2268318.58
+    dev_pct: 0.0
+  - month: 2026-07
+    target: 2292808.1
+    actual: 2292807.94
+    dev_pct: -0.0
+  - month: 2026-08
+    target: 2512867.5
+    actual: 2512867.32
+    dev_pct: -0.0
+  - month: 2026-09
+    target: 2641124.14
+    actual: 2641124.08
+    dev_pct: -0.0
+  - month: 2026-10
+    target: 2949668.19
+    actual: 2949668.06
+    dev_pct: -0.0
+  - month: 2026-11
+    target: 3188761.2
+    actual: 3188761.22
+    dev_pct: 0.0
+  gpu_target_vs_actual:
+  - month: 2025-01
+    target: 1516547.45
+    actual: 1516547.59
+    dev_pct: 0.0
+  - month: 2025-02
+    target: 1683124.58
+    actual: 1683124.76
+    dev_pct: 0.0
+  - month: 2025-03
+    target: 1723720.62
+    actual: 1723719.97
+    dev_pct: -0.0
+  - month: 2025-04
+    target: 1877323.39
+    actual: 1877324.06
+    dev_pct: 0.0
+  - month: 2025-05
+    target: 1938994.25
+    actual: 1938993.27
+    dev_pct: -0.0
+  - month: 2025-06
+    target: 2190013.88
+    actual: 2190014.0
+    dev_pct: 0.0
+  - month: 2025-07
+    target: 2247921.23
+    actual: 2247920.98
+    dev_pct: -0.0
+  - month: 2025-08
+    target: 2484547.77
+    actual: 2484549.25
+    dev_pct: 0.0
+  - month: 2025-09
+    target: 2624444.35
+    actual: 2624443.17
+    dev_pct: -0.0
+  - month: 2025-10
+    target: 2729512.32
+    actual: 2729512.93
+    dev_pct: 0.0
+  - month: 2025-11
+    target: 2885428.83
+    actual: 2885430.3
+    dev_pct: 0.0
+  - month: 2025-12
+    target: 3090203.54
+    actual: 3090203.35
+    dev_pct: -0.0
+  - month: 2026-01
+    target: 3480857.12
+    actual: 3480857.44
+    dev_pct: 0.0
+  - month: 2026-02
+    target: 3693975.71
+    actual: 3693975.91
+    dev_pct: 0.0
+  - month: 2026-03
+    target: 3852779.11
+    actual: 3852779.2
+    dev_pct: 0.0
+  - month: 2026-04
+    target: 4034546.17
+    actual: 4034549.05
+    dev_pct: 0.0
+  - month: 2026-05
+    target: 4464693.08
+    actual: 4464690.67
+    dev_pct: -0.0
+  - month: 2026-06
+    target: 4839079.48
+    actual: 4804598.52
+    dev_pct: -0.71
+  - month: 2026-07
+    target: 4891323.95
+    actual: 4891323.98
+    dev_pct: 0.0
+  - month: 2026-08
+    target: 5360784.01
+    actual: 5360785.51
+    dev_pct: 0.0
+  - month: 2026-09
+    target: 5634398.16
+    actual: 5634398.46
+    dev_pct: 0.0
+  - month: 2026-10
+    target: 6292625.46
+    actual: 6292625.21
+    dev_pct: -0.0
+  - month: 2026-11
+    target: 6802690.56
+    actual: 6802688.42
+    dev_pct: -0.0
+  agent_target_vs_actual:
+  - month: 2025-01
+    target: 473921.08
+    actual: 473914.63
+    dev_pct: -0.0
+  - month: 2025-02
+    target: 525976.43
+    actual: 525957.1
+    dev_pct: -0.0
+  - month: 2025-03
+    target: 538662.69
+    actual: 538645.57
+    dev_pct: -0.0
+  - month: 2025-04
+    target: 586663.56
+    actual: 586626.4
+    dev_pct: -0.01
+  - month: 2025-05
+    target: 605935.7
+    actual: 605897.8
+    dev_pct: -0.01
+  - month: 2025-06
+    target: 684379.34
+    actual: 684344.2
+    dev_pct: -0.01
+  - month: 2025-07
+    target: 702475.38
+    actual: 702435.7
+    dev_pct: -0.01
+  - month: 2025-08
+    target: 776421.18
+    actual: 776386.0
+    dev_pct: -0.0
+  - month: 2025-09
+    target: 820138.86
+    actual: 820093.6
+    dev_pct: -0.01
+  - month: 2025-10
+    target: 852972.6
+    actual: 852920.97
+    dev_pct: -0.01
+  - month: 2025-11
+    target: 901696.51
+    actual: 901633.34
+    dev_pct: -0.01
+  - month: 2025-12
+    target: 965688.61
+    actual: 965625.47
+    dev_pct: -0.01
+  - month: 2026-01
+    target: 1087767.85
+    actual: 1087715.17
+    dev_pct: -0.0
+  - month: 2026-02
+    target: 1154367.41
+    actual: 1154302.24
+    dev_pct: -0.01
+  - month: 2026-03
+    target: 1203993.47
+    actual: 1203914.81
+    dev_pct: -0.01
+  - month: 2026-04
+    target: 1260795.68
+    actual: 1260731.12
+    dev_pct: -0.01
+  - month: 2026-05
+    target: 1395216.59
+    actual: 1395142.75
+    dev_pct: -0.01
+  - month: 2026-06
+    target: 1512212.34
+    actual: 1512136.66
+    dev_pct: -0.01
+  - month: 2026-07
+    target: 1528538.74
+    actual: 1528438.73
+    dev_pct: -0.01
+  - month: 2026-08
+    target: 1675245.0
+    actual: 1675129.64
+    dev_pct: -0.01
+  - month: 2026-09
+    target: 1760749.42
+    actual: 1760631.41
+    dev_pct: -0.01
+  - month: 2026-10
+    target: 1966445.46
+    actual: 1966353.38
+    dev_pct: -0.0
+  - month: 2026-11
+    target: 2125840.8
+    actual: 2125728.78
+    dev_pct: -0.01
+  solution_target_vs_actual:
+  - month: 2025-01
+    target: 1800900.09
+    actual: 1800900.09
+    dev_pct: 0.0
+  - month: 2025-02
+    target: 1998710.44
+    actual: 1998710.44
+    dev_pct: 0.0
+  - month: 2025-03
+    target: 2046918.23
+    actual: 2046918.22
+    dev_pct: -0.0
+  - month: 2025-04
+    target: 2229321.52
+    actual: 2229321.53
+    dev_pct: 0.0
+  - month: 2025-05
+    target: 2302555.67
+    actual: 2302555.7
+    dev_pct: 0.0
+  - month: 2025-06
+    target: 2600641.48
+    actual: 2600641.48
+    dev_pct: 0.0
+  - month: 2025-07
+    target: 2669406.46
+    actual: 2669406.44
+    dev_pct: -0.0
+  - month: 2025-08
+    target: 2950400.48
+    actual: 2950400.48
+    dev_pct: 0.0
+  - month: 2025-09
+    target: 3116527.67
+    actual: 3116527.67
+    dev_pct: 0.0
+  - month: 2025-10
+    target: 3241295.88
+    actual: 3241295.87
+    dev_pct: -0.0
+  - month: 2025-11
+    target: 3426446.74
+    actual: 3426446.74
+    dev_pct: 0.0
+  - month: 2025-12
+    target: 3669616.7
+    actual: 3669616.7
+    dev_pct: 0.0
+  - month: 2026-01
+    target: 4133517.82
+    actual: 4133517.84
+    dev_pct: 0.0
+  - month: 2026-02
+    target: 4386596.15
+    actual: 4386596.15
+    dev_pct: 0.0
+  - month: 2026-03
+    target: 4575175.19
+    actual: 4575175.2
+    dev_pct: 0.0
+  - month: 2026-04
+    target: 4791023.58
+    actual: 4791023.57
+    dev_pct: -0.0
+  - month: 2026-05
+    target: 5301823.03
+    actual: 5301823.02
+    dev_pct: -0.0
+  - month: 2026-06
+    target: 5746406.88
+    actual: 5746406.88
+    dev_pct: 0.0
+  - month: 2026-07
+    target: 5808447.2
+    actual: 5808447.2
+    dev_pct: 0.0
+  - month: 2026-08
+    target: 6365931.01
+    actual: 6365931.02
+    dev_pct: 0.0
+  - month: 2026-09
+    target: 6690847.81
+    actual: 6690847.82
+    dev_pct: 0.0
+  - month: 2026-10
+    target: 7472492.74
+    actual: 7472492.74
+    dev_pct: 0.0
+  - month: 2026-11
+    target: 8078195.04
+    actual: 8078195.04
+    dev_pct: 0.0
+  total_target_vs_actual:
+  - month: 2025-01
+    target: 4739210.77
+    actual: 4739210.78
+    dev_pct: 0.0
+  - month: 2025-02
+    target: 5259764.32
+    actual: 5259764.31
+    dev_pct: -0.0
+  - month: 2025-03
+    target: 5386626.92
+    actual: 5386626.93
+    dev_pct: 0.0
+  - month: 2025-04
+    target: 5866635.58
+    actual: 5866635.58
+    dev_pct: -0.0
+  - month: 2025-05
+    target: 6059357.03
+    actual: 6059357.04
+    dev_pct: 0.0
+  - month: 2025-06
+    target: 6843793.37
+    actual: 6843793.36
+    dev_pct: -0.0
+  - month: 2025-07
+    target: 7024753.83
+    actual: 7024753.85
+    dev_pct: 0.0
+  - month: 2025-08
+    target: 7764211.78
+    actual: 7764211.78
+    dev_pct: -0.0
+  - month: 2025-09
+    target: 8201388.6
+    actual: 8201388.59
+    dev_pct: -0.0
+  - month: 2025-10
+    target: 8529725.99
+    actual: 8529725.99
+    dev_pct: -0.0
+  - month: 2025-11
+    target: 9016965.1
+    actual: 9016965.1
+    dev_pct: -0.0
+  - month: 2025-12
+    target: 9656886.06
+    actual: 9656886.07
+    dev_pct: 0.0
+  - month: 2026-01
+    target: 10877678.49
+    actual: 10877678.48
+    dev_pct: -0.0
+  - month: 2026-02
+    target: 11543674.08
+    actual: 11543674.09
+    dev_pct: 0.0
+  - month: 2026-03
+    target: 12039934.71
+    actual: 12039934.71
+    dev_pct: 0.0
+  - month: 2026-04
+    target: 12607956.79
+    actual: 12607956.78
+    dev_pct: -0.0
+  - month: 2026-05
+    target: 13952165.87
+    actual: 13952165.87
+    dev_pct: -0.0
+  - month: 2026-06
+    target: 15122123.36
+    actual: 15122123.35
+    dev_pct: -0.0
+  - month: 2026-07
+    target: 15285387.36
+    actual: 15285387.37
+    dev_pct: 0.0
+  - month: 2026-08
+    target: 16752450.03
+    actual: 16752450.04
+    dev_pct: 0.0
+  - month: 2026-09
+    target: 17607494.25
+    actual: 17607494.25
+    dev_pct: 0.0
+  - month: 2026-10
+    target: 19664454.58
+    actual: 19664454.58
+    dev_pct: 0.0
+  - month: 2026-11
+    target: 21258408.01
+    actual: 21258408.01
+    dev_pct: 0.0
+generation_params:
+  revenue:
+    base_monthly: 4800000
+    mom_growth: 0.068
+    q4_uplift: 1.06
+    noise_pct: 0.03
+  line_share:
+    大模型API: 0.15
+    GPU算力: 0.32
+    解决方案: 0.38
+    Agent平台: 0.1
+    其他: 0.05
+  gpu:
+    clusters: 5
+    total_cards: 1570
+    util_range:
+    - 0.5
+    - 0.97
+    elec_price: 0.45
+    pue: 1.2
+  agent:
+    overage_price: 0.3
+    byok_ratio:
+    - 0.1
+    - 0.16
+    byok_cap: 0.3
+    seat_price: 2000
+    plans:
+      基础版:
+        fee: 60000
+        seats: 45
+        included: 20000
+      专业版:
+        fee: 350000
+        seats: 250
+        included: 100000
+      旗舰版:
+        fee: 1500000
+        seats: 750
+        included: 400000
+  l1:
+    pareto_top5_share: 0.55
+    weekend_factor: 0.4
+    month_start_peak: 0.2
+  dirty:
+    void_rate: 0.02
+    refund_count: 4
+    alias_count: 2
+  linkage:
+  - line_share 改动 → C0 分线营收 + L1/L2/L3/L4 明细目标全部重算
+  - gpu.total_cards 改动 → gpu_cost_month 折旧/电费 + gpu_revenue_month 容量口径
+  - agent.byok_cap 改动 → app_usage_daily 的 BYOK tokens 上限与跨线校验阈值
+  - revenue.mom_growth 改动 → 三条业务线月目标曲线与账单缩放系数
+permission_matrix:
+  boss:
+    visible: 全表（含 salary/commission sensitive 行）
+    deny: []
+  sales:
+    visible: 本人名下 customer_followup / contract / order / receipt / 客户基础信息
+    deny:
+    - salary_record
+    - cost_record
+    - budget
+  pm:
+    visible: 本人负责 project 的 task / bug / test_run / milestone / deploy_record
+    deny:
+    - salary_record
+    - revenue_detail
+    - competition_intel
+  rd:
+    visible: model_catalog / model_perf_month / training_job / R0 研发层
+    deny:
+    - contract.total_amount
+    - receipt
+    - salary_record
+  admin:
+    visible: employee / department / salary / attendance / cost_record / budget
+    deny:
+    - api_usage_daily
+    - gpu_usage_daily
+    - hardware_failure
+tables:
+  customer:
+    rows: 60
+    file: S0_主数据/客户.csv
+    status: ok
+    deps: []
+    sha256: 0987992292e64000
+  lead:
+    rows: 12
+    file: S0_主数据/线索客户.csv
+    status: ok
+    deps: []
+    sha256: d3d4632dda01fb54
+  customer_service_rel:
+    rows: 188
+    file: S0_主数据/客户服务关系.csv
+    status: ok
+    deps:
+    - customer
+    sha256: 91f54de553b532d2
+  customer_followup:
+    rows: 182
+    file: S0_主数据/客户跟进.csv
+    status: ok
+    deps:
+    - lead
+    sha256: 6347e29ee7677f61
+  contract:
+    rows: 147
+    file: S0_主数据/合同.csv
+    status: ok
+    deps:
+    - customer
+    - employee
+    sha256: 5aa90eb32e130efb
+  order:
+    rows: 438
+    file: S0_主数据/订单.csv
+    status: ok
+    deps:
+    - contract
+    sha256: 9036f21d58ef55df
+  invoice:
+    rows: 1606
+    file: S0_主数据/发票.csv
+    status: ok
+    deps:
+    - order
+    sha256: 4427abbd4bd99192
+  receipt:
+    rows: 1390
+    file: S0_主数据/回款.csv
+    status: ok
+    deps:
+    - invoice
+    sha256: c2e52c564c2d3bfa
+  refund:
+    rows: 4
+    file: S0_主数据/退款.csv
+    status: ok
+    deps: []
+    sha256: ed7b94b706d8b829
+  competition_intel:
+    rows: 100
+    file: S0_主数据/竞品情报.csv
+    status: ok
+    deps:
+    - customer
+    sha256: a14d51d229f6897f
+  asset:
+    rows: 60
+    file: S0_主数据/资产.csv
+    status: ok
+    deps:
+    - employee
+    - gpu_cluster
+    sha256: b093bcd98c92c096
+  employee:
+    rows: 150
+    file: S0_主数据/员工.csv
+    status: ok
+    deps: []
+    sha256: ba206802cc82fc41
+  department:
+    rows: 12
+    file: S0_主数据/部门.csv
+    status: ok
+    deps: []
+    sha256: 5e032dbbbc8de9e0
+  team:
+    rows: 23
+    file: S0_主数据/小组.csv
+    status: ok
+    deps: []
+    sha256: 01131b1baefbd8b4
+  product_line:
+    rows: 8
+    file: S0_主数据/产品线.csv
+    status: ok
+    deps: []
+    sha256: b0586d5335932ac4
+  product:
+    rows: 25
+    file: S0_主数据/产品.csv
+    status: ok
+    deps: []
+    sha256: ac5ce88e0f4cce40
+  model_catalog:
+    rows: 10
+    file: L1_大模型API平台/模型目录.csv
+    status: ok
+    deps: []
+    sha256: b6c94539bffe7f49
+  api_tenant:
+    rows: 45
+    file: L1_大模型API平台/API租户.csv
+    status: ok
+    deps:
+    - customer
+    sha256: 71b0734672b9176f
+  api_key:
+    rows: 58
+    file: L1_大模型API平台/API密钥.csv
+    status: ok
+    deps:
+    - api_tenant
+    sha256: e2442ae9a2845207
+  quota_plan:
+    rows: 47
+    file: L1_大模型API平台/配额套餐.csv
+    status: ok
+    deps:
+    - api_tenant
+    sha256: be712ef8dd58a1ce
+  api_usage_daily:
+    rows: 20584
+    file: L1_大模型API平台/API日用量.csv
+    status: ok
+    deps:
+    - quota_plan
+    - model_catalog
+    sha256: 897e08a13e8c793c
+  api_billing_month:
+    rows: 675
+    file: L1_大模型API平台/API月账单.csv
+    status: ok
+    deps:
+    - api_usage_daily
+    sha256: 0ef5f08885516615
+  api_incident:
+    rows: 55
+    file: L1_大模型API平台/API事件.csv
+    status: ok
+    deps:
+    - api_tenant
+    sha256: f231c35cafd5a0e8
+  model_perf_month:
+    rows: 74
+    file: L1_大模型API平台/模型月性能.csv
+    status: ok
+    deps: []
+    sha256: fa758f46ccf9c32e
+  customer_health:
+    rows: 620
+    file: L1_大模型API平台/客户健康度.csv
+    status: ok
+    deps:
+    - api_usage_daily
+    sha256: d3d28d41efeb1230
+  gpu_cluster:
+    rows: 5
+    file: L2_GPU算力/GPU集群.csv
+    status: ok
+    deps: []
+    sha256: 1e397b62b584d1e0
+  gpu_order:
+    rows: 63
+    file: L2_GPU算力/GPU订单.csv
+    status: ok
+    deps:
+    - gpu_cluster
+    - customer
+    sha256: 53986b74f307addc
+  gpu_usage_daily:
+    rows: 16352
+    file: L2_GPU算力/GPU日用量.csv
+    status: ok
+    deps:
+    - gpu_order
+    sha256: 2b7229c1fe0e97d6
+  gpu_revenue_month:
+    rows: 63
+    file: L2_GPU算力/GPU月收入.csv
+    status: ok
+    deps:
+    - gpu_usage_daily
+    sha256: 39a50a7677a433a3
+  gpu_cost_month:
+    rows: 63
+    file: L2_GPU算力/GPU月成本.csv
+    status: ok
+    deps:
+    - gpu_cluster
+    sha256: d35723847167f524
+  hardware_failure:
+    rows: 62
+    file: L2_GPU算力/硬件故障.csv
+    status: ok
+    deps:
+    - gpu_cluster
+    sha256: c56787d287583ba2
+  training_job:
+    rows: 60
+    file: L2_GPU算力/训练任务.csv
+    status: ok
+    deps:
+    - gpu_order
+    sha256: 0824a7795b82f417
+  agent_template:
+    rows: 18
+    file: L3_Agent平台/Agent模板.csv
+    status: ok
+    deps: []
+    sha256: 790e1e2ec34e5752
+  subscription:
+    rows: 55
+    file: L3_Agent平台/订阅.csv
+    status: ok
+    deps:
+    - customer
+    sha256: a5118d633142f8a6
+  agent_app:
+    rows: 85
+    file: L3_Agent平台/Agent应用.csv
+    status: ok
+    deps:
+    - subscription
+    - agent_template
+    sha256: bc8a5a68feb1443f
+  seat_usage_month:
+    rows: 368
+    file: L3_Agent平台/席位月用量.csv
+    status: ok
+    deps:
+    - subscription
+    sha256: 8a97ce409f34f3c0
+  app_usage_daily:
+    rows: 11948
+    file: L3_Agent平台/应用日用量.csv
+    status: ok
+    deps:
+    - agent_app
+    sha256: a8bd608b51e7ec7d
+  agentops_monitor:
+    rows: 57
+    file: L3_Agent平台/AgentOps监控.csv
+    status: ok
+    deps:
+    - agent_app
+    sha256: 3e1ab518fdec8a11
+  agent_billing_month:
+    rows: 336
+    file: L3_Agent平台/Agent月账单.csv
+    status: ok
+    deps:
+    - app_usage_daily
+    sha256: fd323c5f6efe5ccc
+  project:
+    rows: 41
+    file: L4_行业解决方案/项目.csv
+    status: ok
+    deps:
+    - customer
+    - contract
+    sha256: 725959c035d05e92
+  milestone:
+    rows: 164
+    file: L4_行业解决方案/里程碑.csv
+    status: ok
+    deps:
+    - project
+    sha256: a0a25e411096dbbf
+  sprint:
+    rows: 343
+    file: L4_行业解决方案/迭代.csv
+    status: ok
+    deps:
+    - project
+    sha256: 2c66ebbdaa07b5ac
+  task:
+    rows: 9020
+    file: L4_行业解决方案/任务.csv
+    status: ok
+    deps:
+    - sprint
+    sha256: 4382c8d1068d36b7
+  bug:
+    rows: 2378
+    file: L4_行业解决方案/缺陷.csv
+    status: ok
+    deps:
+    - project
+    sha256: a4f9dad03ae9ee2d
+  test_case:
+    rows: 3485
+    file: L4_行业解决方案/测试用例.csv
+    status: ok
+    deps:
+    - project
+    sha256: ea7c236b6063bdfa
+  test_run:
+    rows: 8752
+    file: L4_行业解决方案/测试执行.csv
+    status: ok
+    deps:
+    - test_case
+    sha256: 85218ed09844092e
+  deploy_record:
+    rows: 205
+    file: L4_行业解决方案/发布记录.csv
+    status: ok
+    deps:
+    - project
+    sha256: 54c11f9aae527ef9
+  acceptance:
+    rows: 30
+    file: L4_行业解决方案/验收单.csv
+    status: ok
+    deps:
+    - project
+    sha256: f8851049b81c156c
+  sla_record:
+    rows: 90
+    file: L4_行业解决方案/SLA月报.csv
+    status: ok
+    deps:
+    - project
+    sha256: 236243524a3033c5
+  change_order:
+    rows: 18
+    file: L4_行业解决方案/变更单.csv
+    status: ok
+    deps:
+    - project
+    sha256: 0d099097db71c1a3
+  model_version:
+    rows: 18
+    file: R0_研发层/模型版本.csv
+    status: ok
+    deps:
+    - model_catalog
+    sha256: f01f7f9fafad137b
+  experiment:
+    rows: 60
+    file: R0_研发层/实验.csv
+    status: ok
+    deps:
+    - model_version
+    - dataset
+    sha256: 7b735fd6e0dc363e
+  dataset:
+    rows: 25
+    file: R0_研发层/数据集.csv
+    status: ok
+    deps: []
+    sha256: 32786e7ae0ffc342
+  revenue_monthly:
+    rows: 138
+    file: C0_公司层/月营收.csv
+    status: ok
+    deps:
+    - revenue_detail
+    sha256: f8c7b892bfdb7e55
+  revenue_detail:
+    rows: 1957
+    file: C0_公司层/营收明细.csv
+    status: ok
+    deps:
+    - api_billing_month
+    - gpu_usage_daily
+    - agent_billing_month
+    - project
+    sha256: c543bf3f7cd1ab85
+  cost_record:
+    rows: 230
+    file: C0_公司层/成本记录.csv
+    status: ok
+    deps:
+    - salary_record
+    - gpu_cost_month
+    sha256: 7f972e48af3d8328
+  project_cost:
+    rows: 327
+    file: C0_公司层/项目成本分摊.csv
+    status: ok
+    deps: []
+    sha256: 9a07f1013e3f37e1
+  budget:
+    rows: 96
+    file: C0_公司层/预算.csv
+    status: ok
+    deps:
+    - salary_record
+    - cost_record
+    sha256: 6838c20864e67ecc
+  salary_record:
+    rows: 2745
+    file: C0_公司层/薪酬记录.csv
+    status: ok
+    deps:
+    - employee
+    sha256: 1ce039d744d1f507
+  attendance_monthly:
+    rows: 2745
+    file: C0_公司层/考勤月报.csv
+    status: ok
+    deps:
+    - employee
+    sha256: d6cecc999ba9486b
+  customer_satisfaction:
+    rows: 80
+    file: C0_公司层/客户满意度.csv
+    status: ok
+    deps:
+    - customer
+    sha256: 6dde73cd6f95b204
+  sales_commission:
+    rows: 438
+    file: S0_主数据/销售佣金.csv
+    status: ok
+    deps: []
+    sha256: 4b269466d855353a
+  purchase_request:
+    rows: 120
+    file: S0_主数据/采购申请.csv
+    status: ok
+    deps: []
+    sha256: 532172606f545280
+  training_record:
+    rows: 300
+    file: S0_主数据/培训记录.csv
+    status: ok
+    deps: []
+    sha256: 93ec27ce2e0a3f17
+  expense_claim:
+    rows: 420
+    file: S0_主数据/报销单.csv
+    status: ok
+    deps: []
+    sha256: ffb7591695611868
+  cash_flow:
+    rows: 251
+    file: C0_公司层/资金流水.csv
+    status: ok
+    deps: []
+    sha256: 298685e3a59e2d65
+  business_line_mapping:
+    rows: 8
+    file: S0_主数据/业务线映射.csv
+    status: ok
+    deps: []
+    sha256: 0774bc3539eb4c21
+  job_level_system:
+    rows: 9
+    file: S0_主数据/职级体系.csv
+    status: ok
+    deps: []
+    sha256: 9bd052fb2b92bd7a
+ingest:
+- format: csv
+  path: S0_主数据 / L1 / L2 / L3 / L4 / R0 / C0（61 份）
+  parser: csv（UTF-8 BOM）按表头映射字段，主外键即时校验
+  targets:
+    nodes: customer/contract/order/invoice/receipt/employee/asset/api_tenant/gpu_cluster/project/task 等 60 类
+    edges: 见 lineage（主外键 + 跨线口径）
+  chunking: 不切块；可按行生成实体摘要后入向量库
+  samples: 92,541 行
+- format: xlsx
+  path: 客户营收明细_2026-11.xlsx / 发票台账_2026.xlsx / 预算执行_2026Q3.xlsx / reports/*.xlsx（共 11 份）
+  parser: openpyxl 读取 sheet → 定位表头行 → 列映射（金额按元/万元口径换算）
+  targets:
+    nodes: revenue_detail / invoice / budget（对齐到表行）
+    edges: customer→revenue、invoice→order、budget→department
+  chunking: 整表作为一个表格块，不切块
+  samples: 14 份
+- format: jsonl
+  path: L1/L2/L3/L4 exports/*.jsonl（6 份）
+  parser: 逐行 JSON → 事件 / 用量 / 账单节点
+  targets:
+    nodes: api_billing_month / gpu_usage_daily / agent_billing_month / project
+    edges: tenant→customer、order→cluster、project→customer
+  chunking: 不切块
+  samples: 6 份
+- format: log
+  path: 网关限流日志 / GPU诊断日志 / API慢请求日志 / 应用错误日志（4 份）
+  parser: 正则模板解析（时间戳/租户/路径/状态码/时延/Xid/app_id）→ 结构化事件
+  targets:
+    nodes: api_incident / hardware_failure（按时间与主体对齐）
+    edges: 事件→租户 / 集群 / 应用
+  chunking: 不切块；事件摘要可入向量
+  samples: 4 份
+- format: md
+  path: N0_叙事层/**/*.md（113 篇）+ L4 文档（3 篇）
+  parser: Markdown 解析 → 按 H2/H3 切块 → 实体识别（人名/客户/项目号）
+  targets:
+    nodes: document / section（知识节点）
+    edges: document→customer/employee/project（叙事索引 sections 已标注到小节）
+  chunking: 按小节切块（300~800 字），块头带 doc_id + section + entities
+  samples: 116 篇 / 182,664 字
+- format: docx
+  path: L4/验收报告_*.docx（5 份）+ N0 reviews/sop/reports（5 份）
+  parser: python-docx 读取段落与表格 → 块序列
+  targets:
+    nodes: document / acceptance
+    edges: acceptance→project、document→employee
+  chunking: 按标题切块，表格转文本后随块入向量
+  samples: 12 份
+- format: pdf
+  path: S0_主数据/合同扫描件/*.pdf（147 份）+ L4/N0 报告 PDF（5 份）
+  parser: 合同扫描件按页 OCR/文本层抽取 → 合同要素（甲乙方/金额/期限）；报告类直接抽文本
+  targets:
+    nodes: contract（逐份 1:1，contract.scan_file）
+    edges: contract→customer、contract→order
+  chunking: 按页切块 + 要素结构化回填
+  samples: 152 份 / 294 页
+lineage:
+- api_tenant.customer_name -> customer.name
+- api_key.tenant_id -> api_tenant.tenant_id
+- quota_plan.tenant_id -> api_tenant.tenant_id
+- api_usage_daily.tenant_id -> api_tenant.tenant_id
+- api_billing_month.tenant_id -> api_tenant.tenant_id
+- api_incident.tenant_id -> api_tenant.tenant_id
+- contract.customer_name -> customer.name
+- contract.scan_file -> S0_主数据/合同扫描件/*.pdf（147 份 1:1 附件）
+- acceptance.report_file -> L4_行业解决方案/验收报告_*.docx（5 份样例，其余为空）
+- sales_commission.order_id -> order.order_id；sales -> contract.owner（提成归属）
+- sales_commission.customer_name -> customer.name
+- purchase_request.applicant -> employee.name；department -> department.name
+- training_record.employee_id -> employee.employee_id
+- expense_claim.applicant -> employee.name；department -> department.name（员工垫付报销）
+- cash_flow.ref_id -> purchase_request.request_id（采购付款）/ 空（汇总类流水）
+- project_cost.project_id -> project.project_id（解决方案直接成本按月分摊）
+- lead.converted_customer_id -> customer.customer_id（赢单线索，老客增购）
+- order.contract_id -> contract.contract_id
+- invoice.order_id -> order.order_id
+- invoice(orders-billed).amount -> order.amount（月账单开票行 order_id 为空、source=月账单）
+- receipt.invoice_id -> invoice.invoice_id
+- asset.cluster_id -> gpu_cluster.cluster_id（GPU 卡组行；非集群资产为空）
+- customer_service_rel.customer_name -> customer.name | lead.name
+- customer_followup.target_name -> customer.name | lead.name
+- gpu_order.cluster_id -> gpu_cluster.cluster_id
+- gpu_order.customer_name -> customer.name
+- gpu_usage_daily.order_id -> gpu_order.order_id
+- gpu_revenue_month.cluster_id -> gpu_cluster.cluster_id
+- gpu_cost_month.cluster_id -> gpu_cluster.cluster_id
+- hardware_failure.cluster_id -> gpu_cluster.cluster_id
+- training_job.cluster_id -> gpu_cluster.cluster_id
+- training_job.customer_name -> customer.name
+- subscription.customer_name -> customer.name
+- agent_app.subscription_id -> subscription.subscription_id
+- agent_app.template_id -> agent_template.template_id
+- seat_usage_month.subscription_id -> subscription.subscription_id
+- app_usage_daily.app_id -> agent_app.app_id
+- agentops_monitor.customer_name -> customer.name
+- agent_billing_month.customer_name -> customer.name
+- app_usage_daily(customer,month).llm_tokens -> api_usage_daily(customer,month).tokens（BYOK 应用，≤30%）
+- project.customer_name -> customer.name
+- project.contract_id -> contract.contract_id
+- milestone.project_id -> project.project_id
+- sprint.project_id -> project.project_id
+- task.sprint_id -> sprint.sprint_id
+- task.assignee -> employee.name
+- bug.project_id -> project.project_id
+- test_case.project_id -> project.project_id
+- test_run.case_id -> test_case.case_id
+- deploy_record.project_id -> project.project_id
+- acceptance.project_id -> project.project_id
+- sla_record.project_id -> project.project_id
+- change_order.project_id -> project.project_id
+- experiment.dataset_name -> dataset.dataset_name
+- model_version(MV) -> model_catalog(model×version)
+- revenue_detail.customer_name -> customer.name
+- revenue_detail(business_line=解决方案).amount -> project.recognized_amount 按月确认
+- cost_record(cost_center=人力成本).amount -> Σ salary_record.total_cost
+- cost_record(cost_center=GPU机房成本).amount -> Σ gpu_cost_month.total_cost
+- salary_record.employee_id -> employee.employee_id
+- attendance_monthly.employee_id -> employee.employee_id
+- customer_satisfaction.customer_name -> customer.name
+- product.product_line -> product_line.name
+- contract.product_line -> product_line.name
+- order.product_line -> product_line.name
+- business_line_mapping.product_line -> product_line.name（产品线→业务线映射表）
+- employee.department -> department.name
+- employee.level -> job_level_system.level
+- department.head_id -> employee.employee_id
+- team.department -> department.name
+- team.leader_id -> employee.employee_id
+- lead.owner -> employee.name
+- contract.owner -> employee.name
+- project.pm_name -> employee.name
+- asset.department -> department.name
+- experiment.engineer_name -> employee.name
+- purchase_request.department -> department.name
+- purchase_request.approver -> employee.name
+- bug.assignee -> employee.name
+- competition_intel.deal_customer -> customer.name
+- refund.customer_name -> customer.name（慧停车科技为线索客户，未入客户主数据，仅匹配已建客户）
+- model_version.model_name+version -> model_catalog.model_name+version（组合键：仅同模型同版本相连，模型目录按生效期间保留多行）
+business_rules:
+  product_line: "主数据 8 条是产品目录口径；contract/order 目前只登记大模型 API 平台与 NLP 行业解决方案两个产品线，其余产品线没有合同/订单记录，不足以覆盖全部产品线；Agent 走订阅/席位、GPU 走 gpu_order 等其他单据口径，统计时不要用业务线直接替代产品线。"
+  business_line_mapping: "产品线→业务线（大模型API / GPU算力 / Agent平台 / 解决方案 / 其他）的唯一映射表是 business_line_mapping；按业务线统计营收前必须先经该表映射到产品线。"
+  revenue: "营业收入按 revenue_monthly / 客户营收明细的确认收入口径；开票看 invoice；回款看 receipt；逾期看 receipt.status='逾期'；合同金额看 contract.total_amount；订单金额看 order.amount。"
+  gross_margin: "毛利率 = gross_profit / revenue；期间汇总必须用 Σ毛利 / Σ收入 加权，不能对月度毛利率直接求平均（2025 年加权毛利率 34.8%）。"
+type_mapping_pre_annotation:
+  customer: customer
+  contract: contract
+  order: order
+  invoice: invoice
+  receipt: receipt
+  refund: refund
+  competition_intel: competition_intel
+  asset: 新增候选
+  lead: lead
+  customer_followup: customer_followup
+  employee: employee
+  department: department
+  team: team
+  product_line: product_line
+  product: product
+  api_tenant: 新增候选
+  api_key: 新增候选
+  quota_plan: 新增候选
+  api_usage_daily: 新增候选
+  api_billing_month: 新增候选
+  api_incident: 新增候选
+  model_perf_month: model_perf
+  customer_health: 新增候选
+  gpu_cluster: 新增候选
+  gpu_order: 新增候选
+  gpu_usage_daily: gpu_usage
+  gpu_revenue_month: 新增候选
+  gpu_cost_month: 新增候选
+  hardware_failure: 新增候选
+  training_job: 新增候选
+  agent_template: 新增候选
+  subscription: 新增候选
+  agent_app: 新增候选
+  seat_usage_month: 新增候选
+  app_usage_daily: 新增候选
+  agentops_monitor: 新增候选
+  agent_billing_month: 新增候选
+  project: project
+  milestone: milestone
+  sprint: 新增候选
+  task: task
+  bug: bug
+  test_case: test_case
+  test_run: test_run
+  deploy_record: 新增候选
+  acceptance: acceptance
+  sla_record: 新增候选
+  change_order: 新增候选
+  model_version: model_version
+  experiment: experiment
+  dataset: 新增候选
+  revenue_monthly: revenue_monthly
+  revenue_detail: 新增候选
+  cost_record: 新增候选
+  budget: budget
+  salary_record: salary_record
+  attendance_monthly: attendance_monthly
+  customer_satisfaction: 新增候选
+gpu_model:
+  clusters: 5
+  total_cards: 1570
+  revenue_rule: utilized_hours×单价；月收入=Σ日用量（勾稽③）；目标=月营收×32%
+  cost_rule: 折旧+电费(利用率×功耗×PUE×0.45)+运维+机柜，毛利率 25%~65%
+agent_model:
+  plans:
+    基础版:
+      annual_fee: 60000
+      seats: 45
+      included_runs_month: 20000
+    专业版:
+      annual_fee: 350000
+      seats: 250
+      included_runs_month: 100000
+    旗舰版:
+      annual_fee: 1500000
+      seats: 750
+      included_runs_month: 400000
+  overage_price: 0.3
+  revenue_rule: 订阅摊销+席位摊销+调用超额+AgentOps；目标=月营收×10%
+  cross_line: BYOK 应用 llm_tokens = 客户当月 L1 tokens×r(≤0.30)
+solution_model:
+  projects: 41
+  flagship: 5
+  share: 0.38
+  revenue_rule: 月度确认收入：旗舰定额 + 常规按权重分配余额 → 项目预算=确认总额
+  revenue_target: 解决方案月目标 = 月营收 × 38%（容差 ±0.5%）
+  margin_rule: 解决方案毛利率 22%~33%（C0 分线断言）
+company_model:
+  lines:
+  - 大模型API
+  - GPU算力
+  - Agent平台
+  - 解决方案
+  - 其他
+  cost_centers:
+  - 人力成本
+  - GPU机房成本
+  - 研发投入
+  - 市场费用
+  - 行政费用
+  - 交付外包
+  - 折旧摊销
+  - 税费及附加
+  - 财务费用
+  - 所得税费用
+  salary_base_by_level:
+    M1: 13000
+    M2: 17000
+    M3: 22000
+    M4: 28000
+    M5: 35000
+    M6: 45000
+    M7: 55000
+    M9: 110000
+  gross_margin_rule: API≥60% · Agent≥55% · GPU 15%~55% · 解决方案 20%~35%
+  reconcile: 营收=Σrevenue_detail；人力=Σsalary_record；GPU成本=Σgpu_cost_month
+hooks:
+- 同名员工：傅琳×2 / 邵霖×2 / 汤涛×2（旧库名册天然同名，用于实体消歧）
+- 拒答空白：2024 年及更早无数据
+- 坏账：永辉超市 2025-08 起开票未回款
+- 开票口径：订单票按预付款/进度款/验收款分期（各期合计=订单额，119 张订单分期、6 张部分开票）+ 月账单票（GPU/Agent/其他月收入，order_id 为空），已开票额≈营收（97.0%）
+- 回款形态：63 张发票分 2 期到账（首期 60% + 尾款 40%），18 张部分回款，累计回款 ≤ 累计开票
+- 资产勾稽：GPU 卡组在用 1,570 卡 = gpu_cluster 总卡数，非集群资产 136 件（1,706 合计）
+- 安全事件：2026-09-18 拾光视频密钥泄漏，KEY 吊销 ×2
+- 硬件故障：2026-06-15 张北 A800 掉卡 47 卡，连带 6 个训练任务失败（TJ 前 6 条）
+- 流失预警：好望角物流 2026-10-31 到期不续，GPU 订单已取消（GORD 末条）
+- 项目延期：已验收项目终期里程碑延期 15/60 ≈ 25%（项目级 13/30），延期天数 4~26 天连续
+- 预算超支：市场部 2026Q3 使用率 115%（经营周会 2026-10 讨论）
+- 模型发布：DeepMind Pro v2.0 2026-05-01 上线，eval 82.3→89.2（发布评审会 + 评测报告）
+- 立项样本：临江新区政务 2026-12 立项（POC 阶段，尚无收入）

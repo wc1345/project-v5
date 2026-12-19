@@ -1,0 +1,49 @@
+{
+ "pdfs": 147,
+ "matched": 147,
+ "field_mismatch": [],
+ "parse_missing": [],
+ "ocr_pages": 0,
+ "need_ocr_pages": 0,
+ "report_pdfs": [
+  {
+   "file": "L4_行业解决方案/验收报告_国家电网巡检一期.pdf",
+   "duplicate_of": [
+    "验收报告_国家电网巡检一期.docx",
+    "验收报告_国家电网巡检一期.md"
+   ],
+   "skipped": true
+  },
+  {
+   "file": "N0_叙事层/reports/经营月报_2026-10.pdf",
+   "duplicate_of": [
+    "经营月报_2026-10.docx",
+    "经营月报_2026-10.xlsx"
+   ],
+   "skipped": true
+  },
+  {
+   "file": "N0_叙事层/reviews/机房故障复盘_张北掉卡.pdf",
+   "duplicate_of": [
+    "机房故障复盘_张北掉卡.docx"
+   ],
+   "skipped": true
+  },
+  {
+   "file": "N0_叙事层/reviews/机房故障深度复盘_张北掉卡.pdf",
+   "duplicate_of": [
+    "机房故障深度复盘_张北掉卡.docx"
+   ],
+   "skipped": true
+  },
+  {
+   "file": "N0_叙事层/sop/API接入规范_v1.2.pdf",
+   "duplicate_of": [
+    "API接入规范_v1.2.docx"
+   ],
+   "skipped": true
+  }
+ ],
+ "period_diff_count": 23,
+ "chunks": 1176
+}
