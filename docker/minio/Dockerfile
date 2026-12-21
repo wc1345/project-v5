@@ -22,8 +22,10 @@ RUN set -eux; \
         *) echo "MinIO 未提供该架构的二进制: ${arch}" >&2; exit 1;; \
     esac; \
     mkdir -p /opt/bin; \
-    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o /opt/bin/minio \
-        "https://gh-proxy.com/https://github.com/minio/minio/releases/download/${MINIO_VERSION}/${asset}"; \
+    (curl -fsSL --retry 3 --retry-delay 2 --max-time 600 -o /opt/bin/minio \
+        "https://github.com/minio/minio/releases/download/${MINIO_VERSION}/${asset}" \
+     || curl -fsSL --retry 2 --retry-delay 2 --max-time 180 -o /opt/bin/minio \
+        "https://gh-proxy.com/https://github.com/minio/minio/releases/download/${MINIO_VERSION}/${asset}"); \
     echo "${sha256}  /opt/bin/minio" | sha256sum -c -; \
     chmod +x /opt/bin/minio
 

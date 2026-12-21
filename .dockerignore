@@ -46,3 +46,17 @@ docker/volumes/
 # 忽略 Docker 本身的文件
 Dockerfile
 docker-compose.yml
+
+# V5 local data / models / UI are not copied into the Yuxi API image
+.venv/
+models/
+data/
+v5_export/
+新数据/
+新数据.zip
+docs/
+web/
+node_modules/
+agent/
+retrieval/
+scripts/

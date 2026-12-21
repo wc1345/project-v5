@@ -48,7 +48,25 @@ from . import blocks as B
 
 HERE = Path(__file__).resolve().parent
 PLATFORM_ROOT = HERE.parent
-V5_ROOT = Path(os.environ.get("V5_ROOT", r"E:\项目\v5"))
+
+
+def _load_root_env() -> None:
+    """合并后的仓库：默认读取项目根 .env，便于直接启动体验层适配服务。"""
+    path = PLATFORM_ROOT / ".env"
+    if not path.exists():
+        return
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key:
+            os.environ.setdefault(key, value.strip().strip('"').strip("'"))
+
+
+_load_root_env()
+V5_ROOT = Path(os.environ.get("V5_ROOT") or str(PLATFORM_ROOT))
 os.environ.setdefault("V5_GRAPH_PATH", "v5_export/kuzu/v5.kuzu")
 
 YUXI_BASE = os.environ.get("V5_YUXI_BASE", "http://127.0.0.1:5050").rstrip("/")

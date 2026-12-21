@@ -4,7 +4,9 @@ $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
 $platform = Split-Path -Parent $here
 $projectRoot = Split-Path -Parent $platform
-$py = if ($env:V5_PYTHON) { $env:V5_PYTHON } else { Join-Path $projectRoot ".venv\Scripts\python.exe" }
+$localPy = Join-Path $platform ".venv\Scripts\python.exe"
+$siblingPy = Join-Path $projectRoot ".venv\Scripts\python.exe"
+$py = if ($env:V5_PYTHON) { $env:V5_PYTHON } elseif (Test-Path -LiteralPath $localPy) { $localPy } else { $siblingPy }
 if (-not (Test-Path $py)) { throw "python not found: $py (set V5_PYTHON)" }
 $logDir = Join-Path $here "logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
