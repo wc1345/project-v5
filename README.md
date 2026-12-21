@@ -210,3 +210,15 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
 - 已完成：第 3 步判断类工具 `verify` / `profile` / `compare` / `assess`
 - 已完成：真实模型问答纳入 Playwright E2E（`npm run e2e:real`）
 - 下一步：黄金集扩展到更多权限/否定/澄清场景；个人账号扩展到 admin/rd/boss 与更多销售拆分维度
+
+
+---
+
+## 平台层（原 `platform` 分支，已整合进 `main`）
+
+当前工作树同时包含两套入口：
+
+- **V5 数据底座与 Agent 入口**：上文中的 `agent/`、`retrieval/`、`web/`、`tools/mcp_server_v5.py`。
+- **Yuxi 平台 + 体验层接口服务**：`backend/`、`docker/`、`docker-compose*.yml`、`experience/`、`scripts/seed_v5.py`。
+
+平台分支的原始说明完整保存在 [`PLATFORM_README.md`](PLATFORM_README.md)；体验层接口适配与启动方式见 [`experience/README.md`](experience/README.md)。V5 数据 MCP（8771）与 PostgreSQL（5432）继续由本仓库的 V5 数据包提供。
