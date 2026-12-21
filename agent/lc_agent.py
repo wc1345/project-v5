@@ -20,7 +20,7 @@ from .mcp_client import DEFAULT_URL, ToolClient
 from retrieval.policy import load_roles
 
 MAX_STEPS = 4
-MAX_TOOL_CALLS = 3
+MAX_TOOL_CALLS = 6
 
 _JOBS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="v5-mcp")
 

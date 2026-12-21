@@ -311,6 +311,8 @@ def tool_find_rows(
     columns: list[str] | None = None,
     limit: int = 20,
     employee_id: str = "",
+    order_by: str | None = None,
+    descending: bool = False,
 ) -> dict[str, Any]:
     return tables_v5.find_rows(
         role,
@@ -319,6 +321,8 @@ def tool_find_rows(
         columns=columns,
         limit=limit,
         employee_id=employee_id,
+        order_by=order_by,
+        descending=descending,
     )
 
 

@@ -909,12 +909,15 @@ async def ask(ctx: Context, q: str) -> str:
     description=(
         "只读查询一张 V5 业务表的明细行（按当前账号权限包的表白名单开放）。"
         "table 用 describe 返回的表名；where 是 {\"列名\": 等值}；columns 省略返回全部可见列；limit 自动限制在 1–50。"
+        "order_by 是可选的可见排序列，descending=true 时降序（空值排最后）；问“最近 / 最新 / 最大”的明细时，"
+        "先用 describe 确认日期或数值列，再排序取前 N 行，例如最近签约为 order_by=\"sign_date\", descending=true。"
         "返回 rows、table、n 和来源。仅单表等值筛选、不写 SQL、不跨表 JOIN。"
         "销售个人账号自动按本人名下范围过滤，RD 的敏感字段会脱敏。"
     ),
 )
 async def find_rows(ctx: Context, table: str, where: dict[str, Any] | None = None,
-                    columns: list[str] | None = None, limit: int = 20) -> str:
+                    columns: list[str] | None = None, limit: int = 20,
+                    order_by: str | None = None, descending: bool = False) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -923,6 +926,7 @@ async def find_rows(ctx: Context, table: str, where: dict[str, Any] | None = Non
     return await _run_agent_tool(
         ctx, "find_rows", T.tool_find_rows, actor, actor["role"], table,
         where=where, columns=columns, limit=limit, employee_id=actor["employee_id"],
+        order_by=order_by, descending=descending,
         preview=f"{table} {where or ''}"[:120],
     )
 

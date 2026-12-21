@@ -110,8 +110,10 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
         )
     if "find_rows" in tools_all:
         tool_lines.append(
-            f"{len(tool_lines) + 1}. `find_rows`: `{{\"table\": \"表名\", \"where\": {{\"列\": \"值\"}}, \"columns\": [\"列\"], \"limit\": 20}}`。\n"
-            "   单表只读明细；where 只接受等值条件；用 describe(table=...) 先看字段。"
+            f"{len(tool_lines) + 1}. `find_rows`: `{{\"table\": \"表名\", \"where\": {{\"列\": \"值\"}}, \"columns\": [\"列\"], \"order_by\": \"排序列\", \"descending\": false, \"limit\": 20}}`。\n"
+            "   单表只读明细；where 只接受等值条件；用 describe(table=...) 先看字段；"
+            "order_by 必须是可见列，descending=true 表示按该列倒序取前 N 行（空值排最后）。"
+            "问「最近 / 最新 / 最大 / 前几名」的明细时先排序，不要只返回状态分布。"
         )
     if "aggregate" in tools_all:
         tool_lines.append(
@@ -169,6 +171,11 @@ def _base_prompt(role: str, cfg: dict[str, Any], cat: dict[str, Any]) -> str:
             f"    {table_names}\n"
             "    find_rows 查明细；aggregate 对单列做 count/sum/avg/min/max，"
             "where 只支持等值条件，group_by 最多两个字段。\n"
+            "    问最近签约 / 最近回款 / 最新事件等明细时，用 find_rows 的 order_by + descending=true 按对应日期列倒序取前 N 行；\n"
+            "    “哪些、清单、列表”类问题以明细行为主，不要只给分组计数。\n"
+            "    用户口语说“最近签收 / 刚签下的合同”且表里没有签收日期 / 签收状态列时，默认按最接近的签署日期字段"
+            "（如 contract.sign_date）倒序列出近期合同，并在说明里注明口径；若用户明确指项目验收，再查验收表。"
+            "不要因为缺少同名字段就直接说无法回答。\n"
             "    字段以 describe 返回为准；不在可查表/列里的字段不存在或已脱敏，不要猜。\n"
             "    不写 SQL、不做跨表连接；比率/占比/跨表指标用 ask，ask 不支持就说明缺什么。\n"
             "    aggregate 返回的 `unit`（列单位）与 `total`（未分组合计）是表口径，直接用它们写单位和合计，\n"

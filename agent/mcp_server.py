@@ -180,12 +180,17 @@ def find_rows(
     where: dict[str, Any] | None = None,
     columns: list[str] | None = None,
     limit: int = 20,
+    order_by: str | None = None,
+    descending: bool = False,
     ctx: Context | None = None,
 ) -> dict:
     """只读查询一张 V5 业务表的明细行（按角色表格白名单开放）。
 
     table 用 describe 返回的表名；where 是 {"列名": 等值}，例如 {"status": "执行中"}；
-    columns 省略返回全部列；limit 自动限制在 1–50。返回 rows、table（可直接出表）、n 和来源。
+    columns 省略返回全部列；limit 自动限制在 1–50；order_by 是可选的可见排序列，
+    descending=true 时按该列降序（空值排最后）。问“最近 / 最新 / 最大”的明细时，
+    先用 describe(table=表名) 确认日期 / 数值列，再排序并取前 N 行，例如最近签约为
+    order_by="sign_date", descending=true。返回 rows、table（可直接出表）、n 和来源。
     仅单表等值筛选、不写 SQL、不跨表 JOIN。
     """
     role = _role_of(ctx)
@@ -198,6 +203,8 @@ def find_rows(
         columns=columns,
         limit=limit,
         employee_id=_employee_of(ctx),
+        order_by=order_by,
+        descending=descending,
     )
 
 

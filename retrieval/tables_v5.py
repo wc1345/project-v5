@@ -378,22 +378,34 @@ def find_rows(
     columns: list[str] | None = None,
     limit: int = 20,
     employee_id: str = "",
+    order_by: str | None = None,
+    descending: bool = False,
 ) -> dict[str, Any]:
     try:
         cols, valid = _validate(role, table, columns)
         names = list(columns) if columns else valid
         if not names:
             raise ValueError("columns 不能为空")
+        sort_column = str(order_by or names[0]).strip()
+        if sort_column not in valid:
+            raise ValueError(f"{table} 没有可排序的列或该列已脱敏：{sort_column}")
+        if isinstance(descending, str):
+            descending = descending.strip().lower() in {"1", "true", "yes", "desc", "descending"}
+        else:
+            descending = bool(descending)
         row_sql, row_params = _row_condition(role, table, employee_id)
         where_sql, params = _where_clause(where, valid, row_sql, row_params)
         limit = _limit(limit)
+        direction = "DESC" if descending else "ASC"
         query = (
             sql.SQL("SELECT {} FROM {}").format(
                 sql.SQL(", ").join(sql.Identifier(name) for name in names),
                 sql.Identifier(table),
             )
             + where_sql
-            + sql.SQL(" ORDER BY {} ASC LIMIT %s").format(sql.Identifier(names[0]))
+            + sql.SQL(" ORDER BY {} " + direction + " NULLS LAST LIMIT %s").format(
+                sql.Identifier(sort_column)
+            )
         )
         conn = _connect()
         try:
@@ -417,6 +429,8 @@ def find_rows(
         "table_name": table,
         "where": where or {},
         "columns": names,
+        "order_by": sort_column,
+        "descending": descending,
         "rows": rows,
         "n": len(rows),
         "metric": title,
@@ -429,7 +443,8 @@ def find_rows(
         },
         "chart": None,
         "note": (
-            f"只读查询 {table}，等值条件 {where or '无'}，按 {names[0]} 升序取 {limit} 行。"
+            f"只读查询 {table}，等值条件 {where or '无'}，"
+            f"按 {sort_column} {'降序' if descending else '升序'}取 {limit} 行。"
             + ("已按登录员工的本人名下范围过滤。" if row_sql is not None else "")
         ),
     }
