@@ -1,17 +1,17 @@
 ﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把 V5 这一套在 Yuxi 里的配置灌进 Yuxi 库（幂等）。
+"""把 V5 这一套在砚台里的配置灌进砚台库（幂等）。
 
 读同目录的 seed_v5.json：
   - 部门：销售部 / 人事行政部 / 总经办
-  - 三个演示账号：demo_sales(朱洋) / demo_hr(钟亮) / 342561(孟霖, superadmin)
+  - 四个演示账号：demo_sales(朱洋) / demo_hr(钟亮) / demo_rd(研发演示) / 342561(孟霖, superadmin)
     · 账号不存在 → 用种子里的密码（argon2 哈希）创建
     · 已存在 → 只更新显示名/角色/部门，不改密码
-  - 智能体 v5「V5 数据助手」：system_prompt（19 工具版）+ mcps:["v5-data"] + max_tool_calls=12
+  - 智能体 v5「V5 数据助手」：system_prompt（13 工具版）+ mcps:["v5-data"] + max_tool_calls=12
   - MCP 服务器 v5-data：http://host.docker.internal:8771/mcp，auth_mode=delegation，
     鉴权头 X-V5-Token = --mcp-token（要和 v5 仓库 .env 的 V5_MCP_TOKEN / ~/.v5_mcp_token 一样）
 
-用法（在 platform 目录，Yuxi 已 init 且 docker compose up 起来之后）：
+用法（在 platform 目录，砚台已 init 且 docker compose up 起来之后）：
     pip install argon2-cffi psycopg2-binary
     python scripts/seed_v5.py --mcp-token <token>
     python scripts/seed_v5.py --mcp-token <token> --dry-run      # 只看会改什么，不提交
@@ -171,7 +171,7 @@ def main() -> int:
         print("dry-run：已回滚，未写入")
     else:
         conn.commit()
-        print("done：Yuxi 配置已写入（重启 yuxi-api-1 / yuxi-worker-1 让智能体配置生效）")
+        print("done：砚台配置已写入（重启 yuxi-api-1 / yuxi-worker-1 让智能体配置生效）")
     conn.close()
     return 0
 

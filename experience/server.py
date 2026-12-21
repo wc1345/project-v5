@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""平台层体验接口服务（web/ 前端 ↔ Yuxi 平台 / V5 图谱）。
+"""平台层体验接口服务（web/ 前端 ↔ 砚台平台 / V5 图谱）。
 
 web/ 的接口契约见 v5 仓库 docs/体验层接口契约.md；本服务把 web 要的 /api/* 转给
-Yuxi 平台（/api/auth/token + /api/v1/agents/sessions + items）+ 本地 V5 图谱。
+砚台平台（/api/auth/token + /api/v1/agents/sessions + items）+ 本地 V5 图谱。
 
 启动（platform 目录下，用 E:\\项目\\.venv）：
     E:\\项目\\.venv\\Scripts\\python.exe -m experience.server
@@ -11,11 +11,11 @@ Yuxi 平台（/api/auth/token + /api/v1/agents/sessions + items）+ 本地 V5 �
     .\\experience\\start.ps1
 
 接口：
-    POST /api/auth/login            转 Yuxi /api/auth/token（表单）→ {token, user}
-    GET  /api/auth/me               转 Yuxi /api/auth/me
-    POST /api/auth/logout           204（Yuxi 无服务端登出）
+    POST /api/auth/login            转砚台 /api/auth/token（表单）→ {token, user}
+    GET  /api/auth/me               转砚台 /api/auth/me
+    POST /api/auth/logout           204（砚台无服务端登出）
     GET  /api/health                {ok, service, time, yuxi}
-    POST /api/agent/stream          建/复用 Yuxi 会话 → SSE status / result / done
+    POST /api/agent/stream          建/复用砚台会话 → SSE status / result / done
     POST /api/agent/ask             一次返回 AgentResult + requestId
     GET  /api/graph/search?q=       V5 图实体搜索
     GET  /api/graph/neighbors?focus=&depth=
@@ -23,7 +23,7 @@ Yuxi 平台（/api/auth/token + /api/v1/agents/sessions + items）+ 本地 V5 �
 环境变量：
     V5_YUXI_BASE        默认 http://127.0.0.1:5050
     V5_BFF_HOST/PORT    默认 127.0.0.1:8787（web 的 vite 代理目标）
-    V5_YUXI_AGENT       默认 v5（Yuxi 里 V5 数据助手的 slug）
+    V5_YUXI_AGENT       默认 v5（砚台里 V5 数据助手的 slug）
     V5_ROOT             默认 E:\\项目\\v5（借 retrieval.graph_v5 读图）
     V5_GRAPH_PATH       默认 E:\\v5_graph\\v5.kuzu
     V5_ROLE_MAP         可选，JSON：{"用户名": "boss|sales|rd|admin"}，覆盖默认角色映射
@@ -143,7 +143,7 @@ def _yuxi(method: str, path: str, token: str | None = None, body: dict | None = 
             pass
         raise YuxiError(e.code, msg) from None
     except Exception as e:  # noqa: BLE001
-        raise YuxiError(502, f"Yuxi 不可达：{type(e).__name__}: {e}") from None
+        raise YuxiError(502, f"砚台不可达：{type(e).__name__}: {e}") from None
 
 
 # ---------------- 用户 / 角色映射 ----------------
@@ -226,7 +226,7 @@ def _yuxi_get(token: str, path: str, attempts: int = 3, timeout: float = 60) -> 
             if e.status < 500 or i == attempts - 1:
                 raise
             time.sleep(0.6 * (i + 1))
-    raise last or YuxiError(502, "Yuxi 不可达")
+    raise last or YuxiError(502, "砚台不可达")
 
 
 def _me(token: str) -> dict:
@@ -342,8 +342,8 @@ def _wait_turn(token: str, sid: str, prev_turn_id: str | None, first_turn_id: st
                 raise
             poll_errors += 1
             if poll_errors >= 10:
-                raise YuxiError(502, f"和 Yuxi 平台断了联系（{e.message}），请稍后重试") from None
-            time.sleep(1.2)
+                raise YuxiError(502, f"和砚台平台断了联系（{e.message}），请稍后重试") from None
+            time.sleep(0.4)
             continue
         if on_tick and time.time() >= next_tick:
             try:
@@ -364,12 +364,12 @@ def _wait_turn(token: str, sid: str, prev_turn_id: str | None, first_turn_id: st
         if done:
             s["_turn"] = ct
             return s
-        time.sleep(1.2)
-    raise YuxiError(504, "等 Yuxi 回答超时（可能还在重试网络），请稍后再看或重试")
+        time.sleep(0.4)
+    raise YuxiError(504, "等砚台回答超时（可能还在重试网络），请稍后再看或重试")
 
 
 def _turn_error_detail(token: str, sid: str, turn_id: str) -> str:
-    """读这一轮的失败原因（Yuxi turn detail 的 error 字段），读不到就空串。"""
+    """读这一轮的失败原因（砚台 turn detail 的 error 字段），读不到就空串。"""
     try:
         d = _yuxi_get(token, f"/api/v1/agents/sessions/{sid}/turns/{turn_id}", attempts=2, timeout=20)
         err = d.get("error")
@@ -419,12 +419,86 @@ def _flat(o) -> str:
     return str(o)
 
 
+def _assemble_result(answer: str, turn_items: list[dict], uid: str, request_id: str,
+                     mode: str = "yuxi-v5") -> dict:
+    """回答文本 + turn_items → 前端要的 AgentResult（blocks / citations / graph / trace）。"""
+    citations, sql_results = B.collect_from_tools(turn_items)
+    answer_blocks = B.answer_to_blocks(answer)
+    visuals = B.build_visual_blocks(sql_results, answer_blocks)
+    if visuals:
+        # 数据可视化统一由 SQL 结果出（chart + table）；回答文本里自带的表格块丢掉，避免「数据」tab 重复
+        blocks = [b for b in answer_blocks if b.get("type") not in ("chart", "table")] + visuals
+    else:
+        blocks = answer_blocks
+        if citations:
+            # 没有数据表/图时，把前两个来源挂到第一段上，正文下会出现 [1][2] 引用 chip
+            ids = [c["id"] for c in citations[:2]]
+            for b in blocks:
+                if b.get("type") == "paragraph":
+                    b["refs"] = ids
+                    break
+    graph = _graph_from_turn(turn_items, answer, uid)
+
+    calls = [x for x in turn_items if x.get("type") == "function_call"]
+    trace = [{"step": i + 1, "tool": c.get("name"), "ok": True} for i, c in enumerate(calls)][:20]
+
+    prefix = "scn-" if str(mode).startswith("scenario") else "yuxi-"
+    result = {
+        "id": prefix + uuid.uuid4().hex[:8],
+        "status": B.classify_status(answer, citations),
+        "blocks": blocks,
+        "citations": citations,
+        "visualsInWorkbench": True,   # chart/table 只在右侧「数据」工作区展示，答案区只留文字
+        "debug": {"trace": trace, "mode": mode, "requestId": request_id},
+    }
+    if graph:
+        result["graph"] = graph
+    scope = B.build_scope(answer, sql_results, citations)
+    if scope:
+        result["scope"] = scope
+    return result
+
+
+
+
 def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
                        on_status=None, timeout: float = 300, on_tick=None) -> tuple[dict, str]:
-    """一整轮：提交 → 等完成 → 取 items → citations/blocks → AgentResult。"""
+    """一整轮：先试计划-执行循环（失败回落砚台多轮链路）→ 取 items → AgentResult。"""
     request_id = "req-" + uuid.uuid4().hex[:12]
     if on_status:
         on_status("正在理解问题", "understand")
+    # 计划-执行循环：同一个主模型先出工具计划 → 宿主直接执行 → 主模型作答（默认开；失败回落砚台）
+    if os.environ.get("V5_PLAN_EXECUTE", "1") == "1":
+        pe = None
+        try:
+            from . import plan_execute
+            pe = plan_execute.run(str(uid), question, web_session_id)
+        except Exception:  # noqa: BLE001
+            pe = None
+        if pe:
+            if on_status:
+                on_status("正在查询 V5 数据", "v5")
+            result = _assemble_result(
+                pe["answer"], pe["turn_items"], str(uid), request_id,
+                mode=str(pe.get("mode") or "plan-execute"),
+            )
+            return result, request_id
+    # 固定的场景路由（默认关；要开得显式设 V5_SCENARIO_ROUTE=1）
+    if os.environ.get("V5_SCENARIO_ROUTE", "0") == "1":
+        sc = None
+        try:
+            from . import scenario
+            sc = scenario.answer(str(uid), question, web_session_id)
+        except Exception:  # noqa: BLE001
+            sc = None
+        if sc:
+            if on_status:
+                on_status("正在查询 V5 数据", "v5")
+            result = _assemble_result(
+                sc["answer"], sc["turn_items"], str(uid), request_id,
+                mode="scenario-" + str(sc.get("scenario") or "?"),
+            )
+            return result, request_id
     sid, prev_turn, first_turn = _submit_question(token, uid, question, web_session_id)
     if on_status:
         on_status("正在查询 V5 数据", "v5")
@@ -446,39 +520,7 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
     if not answer.strip():
         raise YuxiError(502, "这次没有拿到模型回答（可能网络中断或执行失败），请稍后重试")
 
-    citations, sql_results = B.collect_from_tools(turn_items)
-    answer_blocks = B.answer_to_blocks(answer)
-    visuals = B.build_visual_blocks(sql_results, answer_blocks)
-    if visuals:
-        # 数据可视化统一由 SQL 结果出（chart + table）；回答文本里自带的表格块丢掉，避免「数据」tab 重复
-        blocks = [b for b in answer_blocks if b.get("type") not in ("chart", "table")] + visuals
-    else:
-        blocks = answer_blocks
-        if citations:
-            # 没有数据表/图时，把前两个来源挂到第一段上，正文下会出现 [1][2] 引用 chip
-            ids = [c["id"] for c in citations[:2]]
-            for b in blocks:
-                if b.get("type") == "paragraph":
-                    b["refs"] = ids
-                    break
-    graph = _graph_from_turn(turn_items, answer, uid)
-
-    calls = [x for x in turn_items if x.get("type") == "function_call"]
-    trace = [{"step": i + 1, "tool": c.get("name"), "ok": True} for i, c in enumerate(calls)][:20]
-
-    result = {
-        "id": "yuxi-" + str(turn_id or uuid.uuid4().hex[:8]),
-        "status": B.classify_status(answer, citations),
-        "blocks": blocks,
-        "citations": citations,
-        "visualsInWorkbench": True,   # chart/table 只在右侧「数据」工作区展示，答案区只留文字
-        "debug": {"trace": trace, "mode": "yuxi-v5", "requestId": request_id},
-    }
-    if graph:
-        result["graph"] = graph
-    scope = B.build_scope(answer, sql_results, citations)
-    if scope:
-        result["scope"] = scope
+    result = _assemble_result(answer, turn_items, str(uid), request_id, mode="yuxi-v5")
     return result, request_id
 
 
@@ -501,9 +543,9 @@ def _guess_entity_from_answer(answer: str) -> str | None:
 
 
 def _graph_from_turn(turn_items: list[dict], answer: str, uid: str = "") -> dict | None:
-    """这一轮碰过实体/图（v5_entity_lookup / kuzu_*）时，找一个落点生成工作区「图谱」用的 GraphData。
+    """这一轮碰过实体/图（resolve_entity / kuzu_* / describe(scope=graph)）时，找一个落点生成工作区「图谱」用的 GraphData。
 
-    落点优先级：v5_entity_lookup 的第一个实体 → kuzu cypher 里的 _key → 回答里提到的实体名。
+    落点优先级：resolve_entity 的实体 → kuzu cypher 里的 _key → 回答里提到的实体名。
     没碰过图就不给（普通统计题不需要关系图）。
     """
     calls: dict[str, tuple[str, dict]] = {}
@@ -527,13 +569,12 @@ def _graph_from_turn(turn_items: list[dict], answer: str, uid: str = "") -> dict
         if isinstance(out, dict) and isinstance(out.get("graph"), dict) and out["graph"].get("nodes"):
             g0 = out["graph"]
             return _filter_graph(g0, uid) if uid else g0
-        if name == "v5_entity_lookup":
+        if name == "resolve_entity":
             graph_related = True
-            ents = out.get("entities") if isinstance(out, dict) else None
-            if ents and isinstance(ents, list) and isinstance(ents[0], dict):
-                e0 = ents[0]
-                focus = focus or e0.get("name") or e0.get("id")
-        elif name in ("kuzu_query", "kuzu_schema"):
+            ent = out.get("entity") if isinstance(out, dict) else None
+            if isinstance(ent, dict):
+                focus = focus or ent.get("name") or ent.get("id")
+        elif name == "kuzu_query" or (name == "describe" and str(args.get("scope") or "").lower() == "graph"):
             graph_related = True
             if args:
                 m = re.search(r"_key\s*=\s*['\"]([^'\"]+)['\"]", str(args.get("cypher") or ""))
@@ -833,7 +874,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"[experience] http://{HOST}:{PORT}  →  Yuxi {YUXI_BASE}  (agent={AGENT_SLUG})", flush=True)
+    print(f"[experience] http://{HOST}:{PORT}  →  砚台 {YUXI_BASE}  (agent={AGENT_SLUG})", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

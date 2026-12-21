@@ -95,7 +95,29 @@ def answer_to_blocks(answer: str) -> list[dict]:
     flush_text()
     if not blocks:
         blocks = [{"type": "paragraph", "text": answer or "（没有拿到回答）"}]
+
+    # 与同学版 answer_adapter 对齐：开头的一段作为 headline（前端 h2 大号加粗），
+    # 首句之后的内容仍按普通段落渲染。只改第一块，不动其余块。
+    if blocks and blocks[0].get("type") == "paragraph":
+        text = str(blocks[0].get("text") or "").strip()
+        if text:
+            head, rest = _split_headline(text)
+            blocks[0] = {"type": "headline", "text": head}
+            if rest:
+                blocks.insert(1, {"type": "paragraph", "text": rest})
     return blocks
+
+
+def _split_headline(text: str) -> tuple[str, str]:
+    """第一段拆成（开头句当 headline，余下当段落）。首句过长时退到第一个分号/整段。"""
+    s = (text or "").strip()
+    m = re.search(r"[。！？!?]", s)
+    if m and m.end() <= 90:
+        return s[:m.end()].strip(), s[m.end():].strip()
+    m = re.search(r"[；;]", s)
+    if m and m.end() <= 90:
+        return s[:m.end()].strip(), s[m.end():].strip()
+    return s, ""
 
 
 # ---------------- 工具结果 → citations / 表格 ----------------
@@ -139,8 +161,9 @@ def _sql_table_name(sql: str) -> str:
 
 
 # 结构化工具（同学版）：返回里有 table / chart，可直接做数据可视化
-_TABLE_TOOLS = ("ask", "semantic_query", "find_rows", "aggregate", "verify", "link_query")
-_GRAPH_TOOLS = ("ask_kg", "profile", "compare", "assess")
+_TABLE_TOOLS = ("ask", "semantic_query", "find_rows", "aggregate", "verify", "link_query",
+                "metric_query", "table_query")
+_GRAPH_TOOLS = ("ask_kg", "profile", "compare", "assess", "entity_facts")
 
 
 def _tool_table(out: dict) -> dict | None:
@@ -277,6 +300,7 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
                 "profile": f"档案：{target}" if target else "实体档案",
                 "compare": f"横向对照：{target}" if target else "横向对照",
                 "assess": f"维度评估：{target}" if target else "维度评估",
+                "entity_facts": f"实体：{target}" if target else "实体事实",
             }.get(name, "图谱查询结果")
             add({
                 "id": f"graph-{n_graph}",
