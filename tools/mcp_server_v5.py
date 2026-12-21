@@ -28,7 +28,8 @@ from collections import defaultdict, deque
 from datetime import date, datetime, time as dtime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+from pydantic import Field
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -61,12 +62,12 @@ server = MCPServer(
     name="v5-data",
     instructions=(
         "V5 知识图谱数据（只读）。V5 自己的 PostgreSQL 库和 Kùzu 图。"
-        "问文档/制度/会议/事故复盘/合同条款，先用 v5_search 做混合检索，拿到 chunk_id、来源再回答；"
-        "问统计、明细、金额、人员等表格数据，先用 v5_schema 看表结构，再用 v5_sql 写只读 SQL（PostgreSQL 语法）；"
-        "问实体关系、上下游、路径、实体邻居，先用 kuzu_schema 看图的结构，再用 kuzu_query 写只读 Cypher。"
-        "拿不准实体叫什么可以先用 v5_entity_lookup / resolve_entity 查注册表。"
-        "另有结构化工具：describe（目录与可见边界）、ask / semantic_query（白名单指标）、link_query（受控多跳）、"
-        "find_rows / aggregate（单表明细与聚合）、verify / profile / compare / assess（核验与档案对照）、ask_kg（图谱事实）。"
+        "问文档/制度/会议/事故复盘/合同条款：规则/条款/编号/原文类先用 v5_search(mode=\"grep\") 直接搜原文件（文件+行号）；概念问法用默认混合检索；"
+        "问统计、明细、金额、人员等表格数据，先用 describe（传 table 看字段）查结构，再用 v5_sql 写只读 SQL（PostgreSQL 语法）；"
+        "问实体关系、上下游、路径、实体邻居，先用 describe(scope=\"graph\", table=...) 看图结构，再用 kuzu_query 写只读 Cypher。"
+        "拿不准实体叫什么先用 resolve_entity 认实体。"
+        "另有结构化工具：describe（目录/表字段/图结构）、metric_query（白名单指标）、link_query（受控多跳）、"
+        "table_query（单表明细与聚合）、verify / compare / assess（核验与对照）、entity_facts（图谱事实/全量档案）。"
         "权限由系统按当前登录用户自动过滤，工具参数里没有角色。所有工具都只读。"
     ),
 )
@@ -148,6 +149,7 @@ _RATE_LIMIT = {
     "describe": 30, "ask_kg": 60, "ask": 60, "find_rows": 60, "aggregate": 60,
     "profile": 60, "compare": 30, "verify": 30, "assess": 30,
     "semantic_query": 60, "link_query": 60, "resolve_entity": 60,
+    "table_query": 60, "metric_query": 60, "entity_facts": 60,
 }
 _DEFAULT_RATE_LIMIT = 60
 _CONCURRENCY_LIMIT = 4
@@ -161,6 +163,7 @@ _TOOL_TIMEOUT = {
     "describe": 15.0, "ask_kg": 12.0, "ask": 15.0, "find_rows": 12.0, "aggregate": 12.0,
     "profile": 15.0, "compare": 20.0, "verify": 20.0, "assess": 25.0,
     "semantic_query": 20.0, "link_query": 20.0, "resolve_entity": 10.0,
+    "table_query": 20.0, "metric_query": 20.0, "entity_facts": 20.0,
 }
 _DEFAULT_TIMEOUT = 20.0
 AUDIT_LOG = ROOT / "data" / "v5" / "logs" / "tool_audit.jsonl"
@@ -417,6 +420,11 @@ def _pg():
 # ---------------- v5_chunks 混合检索 ----------------
 
 def _search_sync(query: str, k: int, scopes: list[str], mode: str, rerank: str):
+    if mode == "grep":
+        import grep_docs_v5
+
+        hits = grep_docs_v5.grep_docs(query, k=k, scopes=list(scopes))
+        return [_jsonable(h) for h in hits]
     import retrieve_v5
 
     rr = {"auto": "auto", "on": True, "off": False}.get(rerank, "auto")
@@ -428,25 +436,27 @@ def _search_sync(query: str, k: int, scopes: list[str], mode: str, rerank: str):
 @server.tool(
     name="v5_search",
     description=(
-        "在 V5 知识库里做三路混合检索（向量 + 关键词 + 字面锚点），返回最相关的文档块和来源（chunk_id、doc_id、标题、正文、"
-        "source_file、日期、权限等）。适合回答制度、会议纪要、事故复盘、合同、报告类问题。"
-        "权限由系统按当前登录用户（Yuxi 平台签发的身份）自动过滤，模型不需要也不能传角色。"
-        "mode: hybrid（默认，三路）/ vec（纯向量）/ kw（纯关键词）/ lit（纯字面锚点）；"
-        "rerank: auto（默认，粗排有歧义时精排）/ off。"
+        "在 V5 知识库检索文档块（按当前登录账号权限自动过滤）。两种主要模式：\n"
+        "① mode=\"grep\"：直接搜原文件（.md/.log 等文本源文件），返回文件+行号+原行+前后文，不走向量模型；"
+        "制度、SOP、条款、规则、编号、原话类问题优先用它；问「有哪些制度/制度清单」用 grep + query=\"文档编号\" 一次列全。\n"
+        "② mode=\"hybrid\"（默认）：向量+关键词+字面锚点三路融合；概念/改写/模糊问法，或 grep 没有命中时用。\n"
+        "其他 mode：vec（纯向量）/ kw（纯关键词）/ lit（纯字面锚点）。\n"
+        "返回列表，每条含 chunk_id、doc_id、heading、text、source_file、doc_date、doc_type、permission；"
+        "grep 命中另带 line_no、line、match_terms。空列表表示当前账号可见范围内没有命中（不代表系统里没有）。"
     ),
 )
 async def v5_search(
     ctx: Context,
-    query: str,
-    k: int = 5,
-    mode: str = "hybrid",
-    rerank: str = "auto",
+    query: Annotated[str, Field(description="检索词；grep 模式给关键词/编号/短语（多词空格分隔），hybrid 模式给问题或短语")],
+    k: Annotated[int, Field(description="返回条数，1–30，默认 5")] = 5,
+    mode: Annotated[str, Field(description="hybrid（默认，三路）/ vec / kw / lit / grep（直接搜原文件）")] = "hybrid",
+    rerank: Annotated[str, Field(description="仅 hybrid 生效：auto（默认，粗排有歧义时精排）/ off")] = "auto",
 ) -> str:
     if not query or not query.strip():
         return _dumps({"error": "query 不能为空"})
     k = max(1, min(int(k), 30))
-    if mode not in ("hybrid", "vec", "kw", "lit"):
-        return _dumps({"error": "mode 只能是 hybrid / vec / kw / lit"})
+    if mode not in ("hybrid", "vec", "kw", "lit", "grep"):
+        return _dumps({"error": "mode 只能是 hybrid / vec / kw / lit / grep"})
     if rerank not in ("auto", "on", "off"):
         return _dumps({"error": "rerank 只能是 auto / on / off"})
     uid, err = _verified_uid(ctx)
@@ -462,7 +472,7 @@ async def v5_search(
 
 _SQL_ALLOWED_HEAD = re.compile(r"(?is)^(select|with|show|explain|values|table)\b")
 _TABLE_REF_RE = re.compile(r"(?is)\b(?:from|join)\s+(?:only\s+)?[\"`]?([A-Za-z_][A-Za-z0-9_]*)[\"`]?")
-_CTE_RE = re.compile(r"(?is)(?:with|,)\s*[\"`]?([A-Za-z_][A-Za-z0-9_]*)[\"`]?\s+as\s*\(")
+_CTE_RE = re.compile(r"(?is)(?:\bwith\s+(?:recursive\s+)?|,)\s*[\"`]?([A-Za-z_][A-Za-z0-9_]*)[\"`]?\s*(?:\([^)]*\)\s*)?as\s*\(")
 
 
 def _sql_table_refs(sql: str) -> set[str]:
@@ -513,15 +523,21 @@ def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
 @server.tool(
     name="v5_sql",
     description=(
-        "对 V5 的 PostgreSQL 库执行只读 SQL（单条 SELECT/WITH，最长 10 秒，最多返回 100 行）。"
-        "库里是 V5 的业务数据：68 张表（客户、合同、订单、发票、回款、项目、任务、缺陷、员工、考勤、薪酬、GPU 集群/用量/成本、"
-        "训练任务、费用、预算、收入等）+ v5_chunks + entity_registry。表名和字段先用 v5_schema 查。"
-        "例：SELECT customer_id, name, industry FROM customer LIMIT 5。聚合统计可以直接写 GROUP BY。"
-        "权限按当前登录用户的权限包过滤；涉及销售个人行级或字段脱敏的表（如 contract/order/receipt/customer 等）"
-        "v5_sql 不开放，请改用 find_rows / aggregate / ask / semantic_query / link_query 这些会过滤的结构化工具。"
+        "对 V5 的 PostgreSQL 库执行只读 SQL（单条 SELECT/WITH，最长 10 秒，最多返回 100 行，truncated 标记是否截断）。\n"
+        "适用：统计、排名、分布、条件计数、明细查询（GROUP BY / FILTER / CASE / 子查询）；尽量一条 SQL 算完。\n"
+        "前置：表名和字段先用 describe(table=...) 查，不要猜列名。常用表：contract 合同、customer 客户、order 订单、"
+        "receipt 回款、invoice 发票、training_job 训练任务、gpu_cluster GPU集群、employee 员工、attendance_monthly 考勤、"
+        "budget 预算、project 项目、task 任务、bug 缺陷、acceptance 验收、revenue_monthly 营收。\n"
+        "限制：只读；一次一条语句（不能有分号分隔多条）；不要 SELECT * 大表；"
+        "销售行级表与脱敏表（如 contract/order/receipt/customer 等）会被拒并返回 error 与提示——此时改用 "
+        "table_query / metric_query / link_query（它们会自动按本人范围和脱敏过滤）。\n"
+        "返回 columns / rows / row_count / truncated；失败返回 error。"
     ),
 )
-async def v5_sql(ctx: Context, sql: str) -> str:
+async def v5_sql(
+    ctx: Context,
+    sql: Annotated[str, Field(description="单条只读 PostgreSQL SELECT/WITH 语句")],
+) -> str:
     uid, err = _verified_uid(ctx)
     if err:
         return _dumps({"error": err})
@@ -534,7 +550,7 @@ async def v5_sql(ctx: Context, sql: str) -> str:
     allowed = set(actor["tables"]) - blocked
     hint = ""
     if blocked:
-        hint = "（这些表涉及行级/字段级权限，请改用 find_rows / aggregate / ask / semantic_query / link_query 等工具）"
+        hint = "（这些表涉及行级/字段级权限，请改用 table_query / metric_query / link_query 等工具）"
     return await _guarded(ctx, "v5_sql", _sql_sync, sql, allowed, hint)
 
 
@@ -607,17 +623,6 @@ def _schema_sync(table: str, keyword: str):
         conn.close()
 
 
-@server.tool(
-    name="v5_schema",
-    description=(
-        "查看 V5 数据库的表结构。table 不传：列出全部 68 张业务表（表名、行数、来源文件）；"
-        "传 keyword：按表名子串过滤；传 table：返回该表的字段（类型、唯一值数、空值率、样本值）。"
-    ),
-)
-async def v5_schema(ctx: Context, table: str = "", keyword: str = "") -> str:
-    return await _guarded(ctx, "v5_schema", _schema_sync, (table or "").strip(), (keyword or "").strip())
-
-
 # ---------------- 实体注册表查找 ----------------
 
 def _entity_sync(name: str):
@@ -651,20 +656,19 @@ def _entity_sync(name: str):
 @server.tool(
     name="v5_inbox_add",
     description=(
-        "把用户明确要求「记一下 / 补充进知识库」的零散信息写进 V5 的 inbox（marked=true 入队）。"
-        "后台会在大约十几秒内自动切块、向量化并更新关键词索引（ingest job），之后 v5_search 就能检索到。"
-        "只在用户明确要求记录时调用；同一段文字重复提交会按内容 hash 去重。"
-        "参数：text 必填（要被记住的话，≤4000 字）；permission: internal（默认）/ sales / rd / admin / hr，"
-        "只能写当前账号有权限的范围；entities 可选（提到的实体名列表，注册表里没有的会进候选）；"
-        "occurred_at 可选（ISO 时间，比如 2026-12-17）。"
+        "把用户明确要求「记一下 / 记住 / 补充进知识库」的零散信息写进 V5 的 inbox（marked=true 入队）。\n"
+        "后台十几秒内自动切块、向量化并更新关键词索引，之后 v5_search 可检索到；同一段文字按 hash 去重。\n"
+        "只在用户明确要求记录时调用，没让记不要写。permission 默认 internal，只能填当前账号有权限的范围（不要乱填 admin/hr）。"
+        "entities 可选（提到的实体名，注册表没有的进候选）；occurred_at 可选（ISO 时间）。"
+        "返回入队结果（job id、状态等）。"
     ),
 )
 async def v5_inbox_add(
     ctx: Context,
-    text: str,
-    permission: str = "internal",
-    entities: list[str] | None = None,
-    occurred_at: str | None = None,
+    text: Annotated[str, Field(description="要被记住的话，≤4000 字，压成一条要点")],
+    permission: Annotated[str, Field(description="权限范围：internal（默认）/ sales / rd / admin / hr，必须在当前账号权限内")] = "internal",
+    entities: Annotated[list[str] | None, Field(description="可选：提到的实体名列表")] = None,
+    occurred_at: Annotated[str | None, Field(description="可选：发生时间 ISO，如 2026-12-17")] = None,
 ) -> str:
     if not text or not text.strip():
         return _dumps({"error": "text 不能为空"})
@@ -688,19 +692,6 @@ async def v5_inbox_add(
         )
 
     return await _guarded(ctx, "v5_inbox_add", _do)
-
-
-@server.tool(
-    name="v5_entity_lookup",
-    description=(
-        "在 V5 的实体注册表里按名字/编号模糊查实体（实体 id、类型、来源表）以及别名证据。"
-        "拿到实体 id 后，可在 Kùzu 图里用 _key 找到对应的节点再查关系。"
-    ),
-)
-async def v5_entity_lookup(ctx: Context, name: str) -> str:
-    if not name or not name.strip():
-        return _dumps({"error": "name 不能为空"})
-    return await _guarded(ctx, "v5_entity_lookup", _entity_sync, name)
 
 
 # ---------------- Kùzu 图 ----------------
@@ -764,14 +755,18 @@ def _kuzu_query_sync(cypher: str):
 @server.tool(
     name="kuzu_query",
     description=(
-        "在 V5 的 Kùzu 图（20,514 个节点 / 41,093 条边；40 种节点表、39 种关系表）上执行只读 Cypher，"
-        "最多返回 100 行。只允许学习型查询（MATCH / WITH / RETURN / CALL show_tables 等），写操作会被拒绝。"
-        "节点的主键属性名是 _key（比如 MATCH (c:customer) WHERE c._key = 'CUS-0001' RETURN c），"
-        "关系用 (a)-[r:rel_xxx]->(b) 形式；关系名和节点属性先看 kuzu_schema。"
-        "例：MATCH (e:employee)-[r:rel_employee_department]->(d:department) RETURN e.name, d.name LIMIT 20"
+        "在 V5 的 Kùzu 图（20,514 节点 / 45,102 边；40 种节点表、58 种关系表）上执行只读 Cypher，最多返回 100 行。\n"
+        "只允许只读查询（MATCH / WITH / RETURN / CALL 等），写操作会被拒绝。节点主键属性名是 _key；"
+        "关系写作 (a)-[r:rel_xxx]->(b)。\n"
+        "使用前先 describe(scope=\"graph\", table=...) 看节点/关系表和属性列（关系表还会给 from→to）。\n"
+        "例：MATCH (e:employee)-[r:rel_employee_department]->(d:department) RETURN e.name, d.name LIMIT 20\n"
+        "返回 columns / rows / row_count / truncated；出错返回 error。"
     ),
 )
-async def kuzu_query(ctx: Context, cypher: str) -> str:
+async def kuzu_query(
+    ctx: Context,
+    cypher: Annotated[str, Field(description="只读 Cypher 查询语句")],
+) -> str:
     return await _guarded(ctx, "kuzu_query", _kuzu_query_sync, cypher)
 
 
@@ -824,17 +819,6 @@ def _kuzu_schema_sync(table: str, keyword: str):
                 pass
 
 
-@server.tool(
-    name="kuzu_schema",
-    description=(
-        "查看 V5 的 Kùzu 图结构。不传 table：列出所有节点表和关系表（name、type：NODE/REL），可用 keyword 过滤；"
-        "传 table：返回该表的属性列（名称、类型、是否主键）；关系表还会返回从哪张表连到哪张表。"
-    ),
-)
-async def kuzu_schema(ctx: Context, table: str = "", keyword: str = "") -> str:
-    return await _guarded(ctx, "kuzu_schema", _kuzu_schema_sync, (table or "").strip(), (keyword or "").strip())
-
-
 # ---------------- 同学版智能体工具（12 个）：同一套 HMAC 身份 + 护栏 + 权限包 ----------------
 # 来自 classmate 的 agent/mcp_server.py：身份从 X-Role/X-Employee-Id 换成我们的平台委托签名，
 # 可见范围由「权限包 + 员工绑定」经 retrieval/actor.py 动态决定（不再读 roles_v5.json 的表白名单）。
@@ -842,144 +826,196 @@ async def kuzu_schema(ctx: Context, table: str = "", keyword: str = "") -> str:
 @server.tool(
     name="describe",
     description=(
-        "查看当前账号能看到的图谱类/关系、文档清单和数据层目录（现场查询）。"
-        "文档清单默认只列第 1 页（每页 20 份），可 page/page_size 翻页；include_docs=false 只看计数。"
-        "传 table（如 contract）可看该表字段。返回里 docs_hidden 说明哪些文档存在但当前账号看不到，"
-        "别把「看不到」说成「没有」。"
+        "查看 V5 的数据目录与结构（现场查询，按当前账号权限过滤）。\n"
+        "不传 scope（默认 all）：返回当前账号可见的图谱类/关系、文档清单（分页）、表目录 base_tables、可用指标；"
+        "keyword 按表名子串过滤表目录（结果里给 matched_tables）；include_docs=false 只看计数不列文档。\n"
+        "传 table（如 contract，等价 scope=\"table\"）：返回该表字段（名称、类型）——写 SQL 或 table_query 前先看这个。\n"
+        "scope=\"graph\"：不传 table 列出全部节点表/关系表（name、type，keyword 过滤）；传 table 返回该图表的属性列与连接方向。\n"
+        "返回里 docs_hidden / docs_hidden_total 说明有哪些文档存在但当前账号看不到，别把「看不到」说成「没有」。"
     ),
 )
-async def describe(ctx: Context, table: str = "", page: int = 1, page_size: int = 20,
-                   include_docs: bool = True) -> str:
+async def describe(
+    ctx: Context,
+    scope: Annotated[str, Field(description="all（默认目录）/ table（看表字段）/ graph（看图谱结构）")] = "all",
+    table: Annotated[str, Field(description="表名（看字段）或图节点/关系表名（scope=graph）")] = "",
+    keyword: Annotated[str, Field(description="按表名子串过滤（表目录或图结构）")] = "",
+    page: Annotated[int, Field(description="文档清单页码，默认 1")] = 1,
+    page_size: Annotated[int, Field(description="文档清单每页条数，默认 20")] = 20,
+    include_docs: Annotated[bool, Field(description="是否列出可见文档清单，默认 true；false 只看计数")] = True,
+) -> str:
+    sc = (scope or "all").strip().lower()
+    tb = (table or "").strip()
+    kw = (keyword or "").strip()
+    if sc == "graph":
+        return await _guarded(ctx, "describe", _kuzu_schema_sync, tb, kw)
+    if sc == "table" and not tb:
+        return _dumps({"error": "scope=table 需要传 table"})
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
     from agent import tools_v5 as T
 
-    return await _run_agent_tool(
+    use_table = tb if tb else ""
+    raw = await _run_agent_tool(
         ctx, "describe", T.tool_describe, actor, actor["role"],
-        table=table or "", employee_id=actor["employee_id"],
+        table=use_table, employee_id=actor["employee_id"],
         page=page, page_size=page_size, include_docs=bool(include_docs),
-        preview=table or "describe",
+        preview=use_table or kw or "describe",
     )
+    if use_table or not kw:
+        return raw
+    try:
+        d = json.loads(raw)
+        tables = d.get("tables")
+        if isinstance(tables, dict) and isinstance(tables.get("base_tables"), list):
+            matched = [t for t in tables["base_tables"] if kw.lower() in str(t).lower()]
+            tables["keyword"] = kw
+            tables["matched_tables"] = matched
+            tables["matched_count"] = len(matched)
+        return _dumps(d)
+    except Exception:  # noqa: BLE001
+        return raw
 
 
 @server.tool(
-    name="ask_kg",
+    name="entity_facts",
     description=(
-        "查 V5 图谱中某个实体的事实（节点属性）和相邻关系。"
-        "name 用实体名或编号（字节跳动、HT-0001、HF-054）；what 收窄字段/关系名；reverse=true 只查指向它的关系。"
-        "返回 facts 数组（每条带 subject、rel、object、source）；有歧义时 error=ambiguous 并给 candidates。"
+        "查 V5 图谱中某个实体的事实（节点属性）和相邻关系（一跳）。\n"
+        "full=false（默认）：返回 facts 数组（每条带 subject、rel、object、source），适合查「某个实体有什么事实/和谁有关」；\n"
+        "full=true：返回完整档案（属性和出入边按关系类分组成 groups，适合「这家客户/这个人/这个项目到底有什么」）。\n"
+        "name 用实体名或编号（字节跳动、HT-0001、HF-054）；what 按字段/关系名收窄；reverse=true 只查指向它的关系。\n"
+        "有歧义时返回 error=ambiguous 与 candidates——先用 resolve_entity 认实体或向用户确认；"
+        "权限按当前账号过滤。返回可能带 graph（工作区图谱）。"
     ),
 )
-async def ask_kg(ctx: Context, name: str, what: str = "", reverse: bool = False) -> str:
+async def entity_facts(
+    ctx: Context,
+    name: Annotated[str, Field(description="实体名或编号，如 字节跳动 / HT-0001 / HF-054")],
+    what: Annotated[str, Field(description="可选：字段名/关系名，收窄返回")] = "",
+    reverse: Annotated[bool, Field(description="只查指向该实体的关系（入边）")] = False,
+    full: Annotated[bool, Field(description="false=事实列表；true=完整档案（按关系分组）")] = False,
+    limit: Annotated[int, Field(description="full=true 时每组/总条数上限，默认 160")] = 160,
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
     from agent import tools_v5 as T
 
+    if full:
+        return await _run_agent_tool(
+            ctx, "entity_facts", T.tool_profile, actor, name, actor["role"],
+            what=what or "", limit=limit, employee_id=actor["employee_id"], preview=name,
+        )
     return await _run_agent_tool(
-        ctx, "ask_kg", T.tool_kg, actor, name, actor["role"],
-        what=what or "", reverse=bool(reverse), employee_id=actor["employee_id"],
-        preview=name,
+        ctx, "entity_facts", T.tool_kg, actor, name, actor["role"],
+        what=what or "", reverse=bool(reverse), employee_id=actor["employee_id"], preview=name,
     )
 
 
 @server.tool(
-    name="ask",
+    name="metric_query",
     description=(
-        "把指标统计/排名/分布/比率问题交给 V5 指标语义层（白名单指标，不自由生成 SQL）。"
-        "可用指标随当前账号的权限包变化；不支持的指标返回 error=unsupported，没权限返回 error=denied。"
-        "返回 intent、rows、table、chart、note；n 为行数。"
+        "查 V5 白名单指标（只读、不自由写 SQL，自动按当前账号权限过滤）。两种用法二选一：\n"
+        "a) 结构化：传 metric + period + dimension + filters。metric 可传 key 或中文名，常用 key："
+        "contract_amount、contract_count、order_amount、receipt_amount、revenue_amount、gross_margin、headcount、"
+        "budget_execution、api_usage、api_requests、api_tokens、api_error_rate、gpu_utilization、gpu_card_hours、"
+        "project_count、bug_count、customer_count、invoice_amount、receipt_overdue_rate、refund_amount。\n"
+        "period 写法：2026、2026 Q3、2026-11、2026-01~2026-11（空=全部）；"
+        "dimension 最多两个分组维度（中文别名或字段名），可用维度随指标而变：如 contract_amount 可用 客户/产品线/状态/类型/负责人/合同编号/月份/季度，不支持「部门」；"
+        "传错维度会返回 error=invalid_request，note 里有该指标的可用维度——按 note 改一次，不要连续猜。\n"
+        "filters 等值过滤，或 {\"amount\": {\"op\": \"gte\", \"value\": 100000}}。\n"
+        "b) 自然语言：传 q（如「2026 年 6 月营收」），走指标语义层匹配。\n"
+        "指标不支持返回 error=unsupported（改走 v5_sql 或 table_query）；没权限返回 error=denied。"
+        "返回 rows / table / chart / total / n / note。"
     ),
 )
-async def ask(ctx: Context, q: str) -> str:
+async def metric_query(
+    ctx: Context,
+    metric: Annotated[str, Field(description="指标 key 或中文名（结构化模式）；与 q 二选一")] = "",
+    q: Annotated[str, Field(description="自然语言指标问题（自然语言模式）；与 metric 二选一")] = "",
+    period: Annotated[str, Field(description="期间：2026 / 2026 Q3 / 2026-11 / 2026-01~2026-11，空=全部")] = "",
+    dimension: Annotated[str, Field(description="分组维度，最多两个；中文别名或字段名；可用维度随指标不同，invalid_request 时看 note 的可用维度")] = "",
+    filters: Annotated[dict[str, Any] | list[dict[str, Any]] | None, Field(description="等值过滤对象，或带 op 的操作符写法")] = None,
+    limit: Annotated[int, Field(description="返回行数上限，默认 20")] = 20,
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
     from agent import tools_v5 as T
 
-    return await _run_agent_tool(
-        ctx, "ask", T.tool_ask, actor, q, actor["role"],
-        employee_id=actor["employee_id"], preview=q,
-    )
+    if (metric or "").strip():
+        return await _run_agent_tool(
+            ctx, "metric_query", T.tool_semantic_query, actor, actor["role"], metric,
+            period=period or "", dimension=dimension or "", filters=filters, limit=limit,
+            employee_id=actor["employee_id"], preview=metric[:120],
+        )
+    if (q or "").strip():
+        return await _run_agent_tool(
+            ctx, "metric_query", T.tool_ask, actor, q, actor["role"],
+            employee_id=actor["employee_id"], preview=q[:120],
+        )
+    return _dumps({"error": "metric_query 需要 metric（结构化）或 q（自然语言）"})
 
 
 @server.tool(
-    name="find_rows",
+    name="table_query",
     description=(
-        "只读查询一张 V5 业务表的明细行（按当前账号权限包的表白名单开放）。"
-        "table 用 describe 返回的表名；where 是 {\"列名\": 等值}；columns 省略返回全部可见列；limit 自动限制在 1–50。"
-        "返回 rows、table、n 和来源。仅单表等值筛选、不写 SQL、不跨表 JOIN。"
-        "销售个人账号自动按本人名下范围过滤，RD 的敏感字段会脱敏。"
+        "只读查一张 V5 业务表（按当前账号权限包的表白名单开放；销售个人账号自动按本人名下过滤，RD 敏感字段脱敏）。\n"
+        "两种用法：\n"
+        "① 明细（不传 op）：where 等值筛选，columns 选列，limit 1–50；\n"
+        "② 单列聚合（传 op）：op 只能 count / sum / avg / min / max，且必须传 column；可 group_by 最多两个字段，"
+        "结果按聚合值降序、limit 1–50。\n"
+        "table 用 describe 返回的表名；where 是 {\"列名\": 等值}；只读、不写 SQL、不跨表 JOIN。"
+        "比率/跨表指标用 metric_query；跨表链路用 link_query；自定义复杂统计用 v5_sql（若权限允许）。"
+        "返回 rows / table / n / 来源（聚合可能带 chart）。"
     ),
 )
-async def find_rows(ctx: Context, table: str, where: dict[str, Any] | None = None,
-                    columns: list[str] | None = None, limit: int = 20) -> str:
+async def table_query(
+    ctx: Context,
+    table: Annotated[str, Field(description="表名，如 contract / training_job / employee")],
+    where: Annotated[dict[str, Any] | None, Field(description="等值筛选，如 {\"status\": \"失败\"}")] = None,
+    columns: Annotated[list[str] | None, Field(description="明细模式要返回的列；省略=全部可见列")] = None,
+    group_by: Annotated[list[str] | None, Field(description="聚合模式分组列，最多 2 个")] = None,
+    op: Annotated[str, Field(description="聚合运算：count / sum / avg / min / max；空=查明细")] = "",
+    column: Annotated[str, Field(description="聚合模式必填：要聚合的列名")] = "",
+    limit: Annotated[int, Field(description="返回行数，1–50，默认 20")] = 20,
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
     from agent import tools_v5 as T
 
+    opv = (op or "").strip().lower()
+    if opv:
+        if not (column or "").strip():
+            return _dumps({"error": "table_query 聚合模式需要 column（如 column='status', op='count'）"})
+        return await _run_agent_tool(
+            ctx, "table_query", T.tool_aggregate, actor, actor["role"], table, column, opv,
+            where=where, group_by=group_by, limit=limit, employee_id=actor["employee_id"],
+            preview=f"{table}.{column} {opv}"[:120],
+        )
     return await _run_agent_tool(
-        ctx, "find_rows", T.tool_find_rows, actor, actor["role"], table,
+        ctx, "table_query", T.tool_find_rows, actor, actor["role"], table,
         where=where, columns=columns, limit=limit, employee_id=actor["employee_id"],
         preview=f"{table} {where or ''}"[:120],
     )
 
 
 @server.tool(
-    name="aggregate",
-    description=(
-        "对一张 V5 业务表的单列做只读聚合（按当前账号权限包的表白名单开放）。"
-        "op 只能是 count / sum / avg / min / max；where 是 {\"列名\": 等值}；group_by 最多两个字段，"
-        "结果按聚合值降序并自动限制 1–50 行。返回 rows、table、可能的 chart、n 和来源。"
-        "不写 SQL；比率、跨表指标请用 ask / semantic_query。"
-    ),
-)
-async def aggregate(ctx: Context, table: str, column: str, op: str,
-                    where: dict[str, Any] | None = None, group_by: list[str] | None = None,
-                    limit: int = 20) -> str:
-    actor, err = await _actor_from_ctx(ctx)
-    if err:
-        return err
-    from agent import tools_v5 as T
-
-    return await _run_agent_tool(
-        ctx, "aggregate", T.tool_aggregate, actor, actor["role"], table, column, op,
-        where=where, group_by=group_by, limit=limit, employee_id=actor["employee_id"],
-        preview=f"{table}.{column} {op}"[:120],
-    )
-
-
-@server.tool(
-    name="profile",
-    description=(
-        "看一个实体的全部档案：一跳事实（属性和出入边）按关系类分组。"
-        "name 用实体名或编号；what 可按字段/关系名收窄。跟 ask_kg 的分工：ask_kg 查某一类事实，"
-        "profile 是「这家客户/这个人/这个项目到底有什么」的全量一跳。返回 entity、groups（rel/n/items）、note。"
-    ),
-)
-async def profile(ctx: Context, name: str, what: str = "", limit: int = 160) -> str:
-    actor, err = await _actor_from_ctx(ctx)
-    if err:
-        return err
-    from agent import tools_v5 as T
-
-    return await _run_agent_tool(
-        ctx, "profile", T.tool_profile, actor, name, actor["role"],
-        what=what or "", limit=limit, employee_id=actor["employee_id"], preview=name,
-    )
-
-
-@server.tool(
     name="compare",
     description=(
-        "把几个实体放在同一维度上横向对照（同名档案并排）。"
-        "names 用逗号/顿号隔开（如「字节跳动,美团,中国移动」）；dimension 用字段/关系名收窄（空=全部一跳事实）。"
-        "返回 cols（每个实体一列）、table（可直接出表）和 note。"
+        "把多个实体放在同一维度上横向对照（同名档案并排）。\n"
+        "names 用逗号或顿号隔开（如「字节跳动,美团,中国移动」）；dimension 用字段名/关系名收窄（空=全部一跳事实）。\n"
+        "返回 cols（每个实体一列）、table（可直接出表）和 note；只给事实、不下结论。\n"
+        "适合 2 个及以上实体的同维度对照；单实体的全量档案用 entity_facts(full=true)，单实体可算维度用 assess。"
+        "权限按当前账号过滤。"
     ),
 )
-async def compare(ctx: Context, names: str, dimension: str = "") -> str:
+async def compare(
+    ctx: Context,
+    names: Annotated[str, Field(description="多个实体名或编号，用逗号/顿号隔开")],
+    dimension: Annotated[str, Field(description="可选：字段名/关系名，收窄对照维度；空=全部一跳事实")] = "",
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -994,15 +1030,21 @@ async def compare(ctx: Context, names: str, dimension: str = "") -> str:
 @server.tool(
     name="verify",
     description=(
-        "只读地核一个数：用表列聚合或指标语义层重算，和说法里的数字比对。"
-        "claim：要核的说法原样（须包含数字，如「2026 Q3 营业收入 4,964.5 万元」）；"
+        "只读核一个数：用表列聚合或指标语义层重算，和说法里的数字比对。\n"
+        "claim：要核的说法原样（必须含数字，如「2026 Q3 营业收入 4,964.5 万元」）；"
         "metric：表列 `表名.列名`（如 contract.total_amount）或指标 key/中文名（如 headcount / 在职员工人数）；"
-        "where：可选等值条件（对象或 '列=值'）；op：表列模式的 count/sum/avg/min/max。"
+        "where：可选等值条件（对象或 '列=值'）；op：表列模式的 count/sum/avg/min/max（默认 count）。\n"
         "返回 ok(true/false/null)、claim_value、table_value、unit、diff 和 note；权限不足返回 error=denied。"
+        "只核对、不替用户下结论。"
     ),
 )
-async def verify(ctx: Context, claim: str, metric: str,
-                 where: dict[str, Any] | str | None = None, op: str = "count") -> str:
+async def verify(
+    ctx: Context,
+    claim: Annotated[str, Field(description="要核对的说法原文（必须包含数字）")],
+    metric: Annotated[str, Field(description="指标：表名.列名 或指标 key/中文名")],
+    where: Annotated[dict[str, Any] | str | None, Field(description="可选等值过滤，对象或 '列=值'")] = None,
+    op: Annotated[str, Field(description="表列模式聚合：count/sum/avg/min/max，默认 count")] = "count",
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1017,11 +1059,15 @@ async def verify(ctx: Context, claim: str, metric: str,
 @server.tool(
     name="assess",
     description=(
-        "把一个实体（人/客户/合同/项目/GPU 集群/API 租户）能算的维度一次算完：跨表聚合给分维度数字（带来源说明）和 table。"
-        "这里只给数、不下结论；权限不够的维度会标注限制，不泄露受保护字段。先用 profile 认得实体。"
+        "把一个实体（人/客户/合同/项目/GPU 集群/API 租户）能算的维度一次算完：跨表聚合给分维度数字（带来源说明）和 table。\n"
+        "只给数、不下结论；权限不够的维度会标注限制，不泄露受保护字段。\n"
+        "先用 resolve_entity 认得实体；需要实体的事实/档案用 entity_facts；多实体同维度对照用 compare。"
     ),
 )
-async def assess(ctx: Context, name: str) -> str:
+async def assess(
+    ctx: Context,
+    name: Annotated[str, Field(description="实体名或编号，如 字节跳动 / HT-0001 / GPU-CL-01")],
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1034,48 +1080,29 @@ async def assess(ctx: Context, name: str) -> str:
 
 
 @server.tool(
-    name="semantic_query",
-    description=(
-        "按「指标 + 维度 + 期间 + 过滤」查询 V5 白名单语义指标（只读、不写 SQL）。"
-        "metric：指标 key / 中文名，如 contract_amount、contract_count、order_amount、receipt_amount、"
-        "gross_margin、revenue_amount、headcount、budget_execution、api_usage、gpu_utilization、bug_count、customer_count；"
-        "period：如 2026、2026 Q3、2026-11、2026-01~2026-06（空=全部期间）；"
-        "dimension：最多两个分组维度，可用中文别名（客户/产品线/业务线/状态/部门/月份/季度/集群/模型等）或表字段名；"
-        "filters：等值过滤对象，也支持 {\"amount\": {\"op\": \"gte\", \"value\": 100000}} 这样的操作符写法。"
-        "返回 rows / table / chart / total / n / note。可用指标随权限包变化，权限不足 error=denied。"
-    ),
-)
-async def semantic_query(ctx: Context, metric: str, period: str = "", dimension: str = "",
-                         filters: dict[str, Any] | list[dict[str, Any]] | None = None,
-                         limit: int = 20) -> str:
-    actor, err = await _actor_from_ctx(ctx)
-    if err:
-        return err
-    from agent import tools_v5 as T
-
-    return await _run_agent_tool(
-        ctx, "semantic_query", T.tool_semantic_query, actor, actor["role"], metric,
-        period=period or "", dimension=dimension or "", filters=filters, limit=limit,
-        employee_id=actor["employee_id"], preview=metric[:120],
-    )
-
-
-@server.tool(
     name="link_query",
     description=(
-        "按 schema 血缘做受控多跳关联查询（单链路 JOIN，只读、不写 SQL，1–5 跳）。"
-        "适合固定链路：客户→合同→订单→发票→回款、客户→项目→缺陷/里程碑、合同→回款、项目→缺陷/验收等。"
-        "start：起点值（实体名/编号）；start_table：起点表（留空按 start 实体解析）；"
-        "target：目标表名/中文名，或直接传 path（如 \"customer->contract->order->invoice->receipt\"）；"
-        "hops：未传 path 时允许的最大跳数；filters：目标表等值/操作符过滤（跨表写 {\"表名.列名\": 值}）；"
-        "columns：要返回的列（留空返回全部可见列 + 中间表主键列）。"
+        "按 schema 血缘做受控多跳关联查询（单链路 JOIN，只读、不写 SQL，1–5 跳）。\n"
+        "适合固定链路：客户→合同→订单→发票→回款、客户→项目→缺陷/里程碑、合同→回款、项目→缺陷/验收等。\n"
+        "start：起点值（实体名/编号）；start_table：起点表（留空按 start 自动解析）；start_column：起点列（可选）；"
+        "target：目标表名/中文名；path：直接给链路（如 \"customer->contract->order->invoice->receipt\"）；"
+        "hops：未传 path 时允许的最大跳数（默认 4）；filters：目标表等值/操作符过滤（跨表写 {\"表名.列名\": 值}）；"
+        "columns：要返回的列（留空=全部可见列 + 中间表主键列）；limit：默认 20。\n"
         "返回 path / joins / rows / table / n / note；链路任一表不在当前账号权限包会被拒绝（error=denied）。"
     ),
 )
-async def link_query(ctx: Context, start: str = "", start_table: str = "", start_column: str = "",
-                     target: str = "", path: str = "", hops: int = 4,
-                     filters: dict[str, Any] | list[dict[str, Any]] | None = None,
-                     columns: str | list[str] | None = None, limit: int = 20) -> str:
+async def link_query(
+    ctx: Context,
+    start: Annotated[str, Field(description="起点值（实体名或编号）")] = "",
+    start_table: Annotated[str, Field(description="起点表名，留空自动解析")] = "",
+    start_column: Annotated[str, Field(description="起点列名，可选")] = "",
+    target: Annotated[str, Field(description="目标表名或中文名")] = "",
+    path: Annotated[str, Field(description="显式链路，如 customer->contract->order->invoice->receipt")] = "",
+    hops: Annotated[int, Field(description="最大跳数，默认 4，最多 5")] = 4,
+    filters: Annotated[dict[str, Any] | list[dict[str, Any]] | None, Field(description="过滤条件，跨表写 表名.列名: 值")] = None,
+    columns: Annotated[str | list[str] | None, Field(description="要返回的列，可空")] = None,
+    limit: Annotated[int, Field(description="返回行数上限，默认 20")] = 20,
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1093,13 +1120,20 @@ async def link_query(ctx: Context, start: str = "", start_table: str = "", start
 @server.tool(
     name="resolve_entity",
     description=(
-        "把用户给的称呼解析成标准实体/候选/术语口径，歧义时供 clarify 点选。"
+        "把用户给的称呼解析成标准实体/候选/术语口径，歧义时供 clarify 点选。\n"
         "name：待解析的名字、编号或术语（如 字节跳动、HT-0001、张伟）；kind：可选类别过滤（employee/customer/contract 等）；"
-        "context：可选上下文原句，用于候选排序。返回 status（resolved/ambiguous/term/not_found/denied）、entity、"
-        "candidates、terms、note；status=ambiguous 时带 error=ambiguous 与 candidates，不要猜，先向用户确认。"
+        "context：可选上下文原句，用于候选排序；limit：候选上限，默认 8。\n"
+        "返回 status（resolved/ambiguous/term/not_found/denied）、entity（含 id/name/type/label_cn）、candidates、terms、note；"
+        "status=ambiguous 时带 error=ambiguous 与 candidates——不要猜，先向用户确认或换更具体的名字。"
     ),
 )
-async def resolve_entity(ctx: Context, name: str, kind: str = "", context: str = "", limit: int = 8) -> str:
+async def resolve_entity(
+    ctx: Context,
+    name: Annotated[str, Field(description="待解析的称呼、名字、编号或术语")],
+    kind: Annotated[str, Field(description="可选类别过滤：employee/customer/contract/project 等")] = "",
+    context: Annotated[str, Field(description="可选上下文原句，用于候选排序")] = "",
+    limit: Annotated[int, Field(description="候选数量上限，默认 8，最多 12")] = 8,
+) -> str:
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err

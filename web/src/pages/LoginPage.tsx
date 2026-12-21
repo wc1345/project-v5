@@ -14,6 +14,7 @@ const ROLES: { role: Role; label: string; hint: string }[] = [
 const DEMO_USERNAMES: Partial<Record<Role, string>> = {
   boss: '342561',
   sales: 'demo_sales',
+  rd: 'demo_rd',
   admin: 'demo_hr',
 }
 
