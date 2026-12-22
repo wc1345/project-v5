@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """阶段 5：把 2,008 块文档切块编码进 PG（pgvector, bge-m3, 1024 维）。
 
 输入：data/v5/chunks/*.jsonl（md + pdf_contracts + docs）
@@ -96,13 +96,20 @@ def main():
     conn = psycopg2.connect(dbname=DB, user="postgres", host="127.0.0.1")
     cur = conn.cursor()
     cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    cur.execute(f"DROP TABLE IF EXISTS {TABLE}")
-    cur.execute(f"""CREATE TABLE {TABLE} (
+    # 影子表：先建到 v5_chunks_new 并灌完、建好索引，最后一次事务改名换上去。
+    # 切换前旧 v5_chunks 照常可读；中途失败/被杀，旧表一点没动，只留一张 _new 残余。
+    NEW = TABLE + "_new"
+    idx_vec_new = "v5_chunks_new_vec_idx"
+    idx_ds_new = "ix_v5_chunks_new_dataset"
+    cur.execute(f"DROP TABLE IF EXISTS {NEW}")
+    cur.execute(f"""CREATE TABLE {NEW} (
         chunk_id text primary key,
         doc_id text, chunk_type text, heading text, text text,
         source_file text, line_start int, line_end int,
         entities text[], doc_date text, doc_type text,
-        vec vector(1024), permission text, candidate_entities text[]
+        vec vector(1024), permission text, candidate_entities text[],
+        dataset text not null default 'synthetic',
+        tokens text, tok_len int, tsv tsvector
     )""")
     rows = []
     for c, v in zip(chunks, vecs):
@@ -111,12 +118,30 @@ def main():
             c.get("source_file"), c.get("line_start"), c.get("line_end"),
             c.get("entities") or [], c.get("doc_date"), c.get("doc_type"),
             "[" + ",".join(f"{x:.6f}" for x in v) + "]", c.get("permission"), c.get("candidate_entities") or [],
+            c.get("dataset") or "synthetic",
         ))
-    execute_values(cur, f"""INSERT INTO {TABLE}
+    execute_values(cur, f"""INSERT INTO {NEW}
         (chunk_id, doc_id, chunk_type, heading, text, source_file, line_start, line_end,
-         entities, doc_date, doc_type, vec, permission, candidate_entities) VALUES %s""", rows, page_size=200)
-    cur.execute(f"CREATE INDEX ON {TABLE} USING hnsw (vec vector_cosine_ops)")
+         entities, doc_date, doc_type, vec, permission, candidate_entities, dataset) VALUES %s""", rows, page_size=200)
+    cur.execute(f"CREATE INDEX {idx_vec_new} ON {NEW} USING hnsw (vec vector_cosine_ops)")
+    cur.execute(f"CREATE INDEX {idx_ds_new} ON {NEW} (dataset)")
     conn.commit()
+
+    # 原子切换：DROP 旧表 + RENAME 新表在同一个事务里；lock_timeout 防止遇到长查询时无限等
+    try:
+        cur.execute("SET LOCAL lock_timeout = '10s'")
+        cur.execute(f"DROP TABLE IF EXISTS {TABLE}")
+        cur.execute(f"ALTER TABLE {NEW} RENAME TO {TABLE}")
+        # 索引名跟着旧表名改回来（主键索引是建表时自动叫 v5_chunks_new_pkey 的）
+        cur.execute(f"ALTER INDEX {NEW}_pkey RENAME TO {TABLE}_pkey")
+        cur.execute(f"ALTER INDEX {idx_vec_new} RENAME TO v5_chunks_vec_idx")
+        cur.execute(f"ALTER INDEX {idx_ds_new} RENAME TO ix_v5_chunks_dataset")
+        conn.commit()
+        print("切换完成：v5_chunks 已指向新表")
+    except Exception as e:
+        conn.rollback()
+        print("！切换失败（旧 v5_chunks 未受影响）：" + str(e).splitlines()[0][:200])
+        raise
     cur.execute(f"SELECT count(*) FROM {TABLE}")
     print("入库行数:", cur.fetchone()[0])
     conn.close()

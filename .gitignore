@@ -13,6 +13,8 @@ data/*
 !data/v5/
 data/v5/*
 !data/v5/chunks/
+# 真实企业文档的解析块（dataset=real）不入公开库；本地 4_inbox 会重新生成
+data/v5/chunks/inbox_chunks.jsonl
 !data/v5/schema/
 !data/v5/dict/
 !data/v5/eval_retrieval_report.json

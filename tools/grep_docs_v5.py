@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """原文件 grep 检索通道（不经向量模型）。
 
 场景：制度、SOP、条款、规则、编号、原话类问题——直接按关键词搜源文件，命中带
@@ -17,6 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXT_EXT = {".md", ".txt", ".log", ".yaml", ".yml", ".json", ".jsonl", ".sql"}
+# 临时目录：inbox 里的 docx/pdf/xlsx 等非纯文本的解析文本副本（inbox_entry 写入，同名 .txt）
+TEXT_TMP_DIR = Path(os.environ.get("V5_TEXT_TMP_DIR") or (ROOT / "data" / "v5" / "tmp_text"))
 
 STOP = {
     "的", "了", "是", "在", "和", "与", "及", "或", "有", "吗", "呢", "啊", "吧",
@@ -89,21 +91,26 @@ def _read_lines(path: Path) -> list[str]:
     return []
 
 
-def _doc_meta(scopes: list[str]) -> dict[str, dict]:
+def _doc_meta(scopes: list[str], dataset: str = "synthetic") -> dict[str, dict]:
     """当前账号可看的文档：source_file → {permission, doc_type, doc_date}。"""
     import psycopg2
 
     sc = sorted({str(s) for s in (scopes or []) if s})
     if not sc:
         return {}
-    conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=5)
+    d = str(dataset or "").strip().lower()
+    dsql, dparams = ("", [])
+    if d and d not in ("all", "*"):
+        dsql, dparams = " AND dataset = %s", [d]
+    conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=5,
+                            options="-c statement_timeout=15000")
     try:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT source_file, max(permission), max(doc_type), max(doc_date) "
-                "FROM v5_chunks WHERE permission IS NULL OR permission = ANY(%s) "
+                "FROM v5_chunks WHERE (permission IS NULL OR permission = ANY(%s))" + dsql + " "
                 "GROUP BY source_file",
-                (sc,),
+                [sc] + dparams,
             )
             return {
                 str(r[0]): {"permission": r[1], "doc_type": r[2], "doc_date": r[3]}
@@ -113,14 +120,25 @@ def _doc_meta(scopes: list[str]) -> dict[str, dict]:
         conn.close()
 
 
+def _grep_text_path(sf: str, base: Path):
+    """一个 source_file 对应的可读文本文件：纯文本读源文件；docx/pdf/xlsx 读解析文本副本。"""
+    p = Path(sf)
+    if p.suffix.lower() in TEXT_EXT:
+        cand = base / p
+        if cand.exists():
+            return cand
+    alt = TEXT_TMP_DIR / p.with_suffix(".txt")
+    return alt if alt.exists() else None
+
+
 def grep_docs(query: str, k: int = 5, scopes: list[str] | None = None,
-              ctx: int = 2) -> list[dict]:
+              ctx: int = 2, dataset: str = "synthetic") -> list[dict]:
     """直接 grep 原文件。返回命中列表（按匹配词数降序，每文件最多 2 条）。"""
     terms = _terms(query)
     if not terms:
         return []
     try:
-        meta = _doc_meta(list(scopes or []))
+        meta = _doc_meta(list(scopes or []), dataset)
     except Exception:  # noqa: BLE001
         return []
     base = _data_dir()
@@ -129,13 +147,10 @@ def grep_docs(query: str, k: int = 5, scopes: list[str] | None = None,
 
     candidates: list[tuple[float, str, int, int, list[str]]] = []
     for sf, info in meta.items():
-        p = Path(sf)
-        if p.suffix.lower() not in TEXT_EXT:
+        fp = _grep_text_path(sf, base)
+        if fp is None:
             continue
-        fp = base / p
         try:
-            if not fp.exists():
-                continue
             lines = _read_lines(fp)
         except Exception:  # noqa: BLE001
             continue
@@ -165,7 +180,8 @@ def grep_docs(query: str, k: int = 5, scopes: list[str] | None = None,
         seen_lines.add((sf, ln))
         per_doc[sf] = per_doc.get(sf, 0) + 1
         try:
-            lines = _read_lines(base / sf)
+            fp2 = _grep_text_path(sf, base)
+            lines = _read_lines(fp2) if fp2 is not None else []
         except Exception:  # noqa: BLE001
             lines = []
         if not lines or ln > len(lines):

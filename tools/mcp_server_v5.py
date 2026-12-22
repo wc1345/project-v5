@@ -53,7 +53,10 @@ ROLES = {"boss", "admin", "sales", "pm", "rd"}
 
 _kuzu_lock = threading.Lock()
 _search_lock = threading.Lock()
+_SEARCH_LOCK_WAIT = 10.0   # 检索锁最多等这么久；拿不到就回「检索正忙」，别让后面的请求越堵越多
+_KUZU_LOCK_WAIT = 5.0
 _schema_cache: dict = {}
+_DB_TABLES_CACHE: tuple[float, set[str]] | None = None
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.streamable_http import TransportSecuritySettings
@@ -414,35 +417,41 @@ def _jsonable(v):
 def _pg():
     import psycopg2
 
-    return psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=5)
+    return psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=5,
+                            options="-c statement_timeout=15000")
 
 
 # ---------------- v5_chunks 混合检索 ----------------
 
-def _search_sync(query: str, k: int, scopes: list[str], mode: str, rerank: str):
+def _search_sync(query: str, k: int, scopes: list[str], mode: str, rerank: str,
+                 dataset: str = "synthetic"):
     if mode == "grep":
         import grep_docs_v5
 
-        hits = grep_docs_v5.grep_docs(query, k=k, scopes=list(scopes))
+        hits = grep_docs_v5.grep_docs(query, k=k, scopes=list(scopes), dataset=dataset)
         return [_jsonable(h) for h in hits]
     import retrieve_v5
 
     rr = {"auto": "auto", "on": True, "off": False}.get(rerank, "auto")
-    with _search_lock:
-        hits = retrieve_v5.search(query, k=k, role=list(scopes), mode=mode, rerank=rr)
+    if not _search_lock.acquire(timeout=_SEARCH_LOCK_WAIT):
+        return _dumps({"error": "检索通道正忙（上一条查询还没返回），请稍后再试"})
+    try:
+        hits = retrieve_v5.search(query, k=k, role=list(scopes), mode=mode, rerank=rr, dataset=dataset)
+    finally:
+        _search_lock.release()
     return [_jsonable(h) for h in hits]
 
 
 @server.tool(
     name="v5_search",
     description=(
-        "在 V5 知识库检索文档块（按当前登录账号权限自动过滤）。两种主要模式：\n"
-        "① mode=\"grep\"：直接搜原文件（.md/.log 等文本源文件），返回文件+行号+原行+前后文，不走向量模型；"
-        "制度、SOP、条款、规则、编号、原话类问题优先用它；问「有哪些制度/制度清单」用 grep + query=\"文档编号\" 一次列全。\n"
-        "② mode=\"hybrid\"（默认）：向量+关键词+字面锚点三路融合；概念/改写/模糊问法，或 grep 没有命中时用。\n"
-        "其他 mode：vec（纯向量）/ kw（纯关键词）/ lit（纯字面锚点）。\n"
-        "返回列表，每条含 chunk_id、doc_id、heading、text、source_file、doc_date、doc_type、permission；"
-        "grep 命中另带 line_no、line、match_terms。空列表表示当前账号可见范围内没有命中（不代表系统里没有）。"
+        "文档检索（按当前账号权限过滤）。返回文档块，不是结构化数表。"
+        "【何时用】制度、SOP、条款、规则、编号、原话、会议纪要、复盘类问题。"
+        "【何时不用】统计/排名/计数/趋势→v5_sql / table_query / metric_query；实体档案→entity_facts；找字段→describe。"
+        "【数据域 dataset】默认 synthetic=拟造的 V5 演示公司数据；real=真实企业的制度规范（人事/财务/合同模板）与组织架构、人员名单。"
+        "问真实企业相关问题时传 dataset=\"real\"，其他问题保持默认，别把两家混在一起答；all 只在明确要求对照时用。\n"
+        "【模式】mode=\"grep\"：直接扫文本源文件(.md/.log等)，返回文件+行号+原行+前后文，不走向量；inbox 来的 docx/pdf/xlsx 读入库时落下的解析文本副本（行号按解析文本行，同样能 grep）；制度/条款/编号/原话优先 grep；问「有哪些制度/制度清单」→ grep + query=\"文档编号\" 一次列全。mode=\"hybrid\"（默认）：向量+关键词+字面锚点三路融合，用于概念/改写/模糊问法，或 grep 没命中时。其他：vec/kw/lit。"
+        "【返回】list，每条含 chunk_id、doc_id、heading、text、source_file、doc_date、doc_type、permission；grep 命中另带 line_no、line、match_terms。空列表=当前账号在当前数据域里没命中，不代表系统里没有。"
     ),
 )
 async def v5_search(
@@ -451,6 +460,7 @@ async def v5_search(
     k: Annotated[int, Field(description="返回条数，1–30，默认 5")] = 5,
     mode: Annotated[str, Field(description="hybrid（默认，三路）/ vec / kw / lit / grep（直接搜原文件）")] = "hybrid",
     rerank: Annotated[str, Field(description="仅 hybrid 生效：auto（默认，粗排有歧义时精排）/ off")] = "auto",
+    dataset: Annotated[str, Field(description="数据域：synthetic（默认，拟造演示公司）/ real（真实企业）/ all")] = "synthetic",
 ) -> str:
     if not query or not query.strip():
         return _dumps({"error": "query 不能为空"})
@@ -465,7 +475,8 @@ async def v5_search(
     scopes = await asyncio.to_thread(_user_scopes, uid)
     if not scopes:
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
-    return await _guarded(ctx, "v5_search", _search_sync, query.strip(), k, scopes, mode, rerank)
+    ds = (dataset or "synthetic").strip().lower()
+    return await _guarded(ctx, "v5_search", _search_sync, query.strip(), k, scopes, mode, rerank, ds)
 
 
 # ---------------- 只读 SQL ----------------
@@ -473,13 +484,46 @@ async def v5_search(
 _SQL_ALLOWED_HEAD = re.compile(r"(?is)^(select|with|show|explain|values|table)\b")
 _TABLE_REF_RE = re.compile(r"(?is)\b(?:from|join)\s+(?:only\s+)?[\"`]?([A-Za-z_][A-Za-z0-9_]*)[\"`]?")
 _CTE_RE = re.compile(r"(?is)(?:\bwith\s+(?:recursive\s+)?|,)\s*[\"`]?([A-Za-z_][A-Za-z0-9_]*)[\"`]?\s*(?:\([^)]*\)\s*)?as\s*\(")
+_SQL_NON_TABLE = {
+    "select", "only", "lateral", "values", "case", "when", "cast",
+    "current_date", "current_timestamp", "current_time", "localtime", "localtimestamp",
+}
 
 
 def _sql_table_refs(sql: str) -> set[str]:
-    """粗略抽 SQL 里 FROM/JOIN 后的表名（小写）；CTE 名排除。不是完整 SQL 解析器，够做白名单。"""
-    refs = {m.group(1).lower() for m in _TABLE_REF_RE.finditer(sql)}
+    """粗略抽 SQL 里 FROM/JOIN 后的表名（小写）；CTE 名排除。
+    跳过函数调用（FROM CAST(...)）和列引用（EXTRACT(YEAR FROM t.col) → t.），不是完整解析器。"""
+    refs = set()
+    for m in _TABLE_REF_RE.finditer(sql):
+        name = m.group(1).lower()
+        tail = sql[m.end():m.end() + 8].lstrip()
+        if tail.startswith(".") or tail.startswith("("):
+            continue
+        if name in _SQL_NON_TABLE:
+            continue
+        refs.add(name)
     ctes = {m.group(1).lower() for m in _CTE_RE.finditer(sql)}
     return refs - ctes
+
+
+def _public_tables() -> set[str]:
+    """库里真实存在的 public 表（含内部表）——用来分辨「真表但没权限」和解析残留（如 EXTRACT 里的列名）。"""
+    global _DB_TABLES_CACHE
+    now = time.time()
+    if _DB_TABLES_CACHE and now - _DB_TABLES_CACHE[0] < 300:
+        return _DB_TABLES_CACHE[1]
+    try:
+        conn = _pg()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("select table_name from information_schema.tables where table_schema='public'")
+                names = {r[0].lower() for r in cur.fetchall()}
+        finally:
+            conn.close()
+        _DB_TABLES_CACHE = (now, names)
+        return names
+    except Exception:  # noqa: BLE001
+        return set()
 
 
 def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
@@ -493,7 +537,12 @@ def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
         return {"error": "只允许只读查询：SELECT / WITH / SHOW / EXPLAIN / VALUES / TABLE"}
     if allowed_tables is not None:
         refs = _sql_table_refs(s)
-        bad = sorted(t for t in refs if t not in allowed_tables)
+        known = _public_tables()
+        # 只对「库里真实存在的表」判权限；解析残留（EXTRACT 里裸列名等）交给 PostgreSQL 自己报错
+        if known:
+            bad = sorted(t for t in refs if t in known and t not in allowed_tables)
+        else:
+            bad = sorted(t for t in refs if t not in allowed_tables)
         if bad:
             return {"error": f"当前用户没有权限查询这些表: {', '.join(bad)}{hint}"}
     conn = _pg()
@@ -523,15 +572,12 @@ def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
 @server.tool(
     name="v5_sql",
     description=(
-        "对 V5 的 PostgreSQL 库执行只读 SQL（单条 SELECT/WITH，最长 10 秒，最多返回 100 行，truncated 标记是否截断）。\n"
-        "适用：统计、排名、分布、条件计数、明细查询（GROUP BY / FILTER / CASE / 子查询）；尽量一条 SQL 算完。\n"
-        "前置：表名和字段先用 describe(table=...) 查，不要猜列名。常用表：contract 合同、customer 客户、order 订单、"
-        "receipt 回款、invoice 发票、training_job 训练任务、gpu_cluster GPU集群、employee 员工、attendance_monthly 考勤、"
-        "budget 预算、project 项目、task 任务、bug 缺陷、acceptance 验收、revenue_monthly 营收。\n"
-        "限制：只读；一次一条语句（不能有分号分隔多条）；不要 SELECT * 大表；"
-        "销售行级表与脱敏表（如 contract/order/receipt/customer 等）会被拒并返回 error 与提示——此时改用 "
-        "table_query / metric_query / link_query（它们会自动按本人范围和脱敏过滤）。\n"
-        "返回 columns / rows / row_count / truncated；失败返回 error。"
+        "对 V5 的 PostgreSQL 库执行单条只读 SQL（SELECT/WITH，10 秒超时，最多返回 100 行，truncated 标记是否截断）。"
+        "【何时用】跨表关联、按部门/负责人等分组统计、排名、分布、条件计数、复杂条件——metric_query / table_query 做不到时。"
+        "【按部门统计合同额】contract.owner 存的是 employee.name，不是部门；用 JOIN employee e ON c.owner=e.name WHERE e.department='销售部'（或子查询）——metric_query 的 contract_amount 不支持「部门」维度，不要传 dimension=部门。"
+        "【前置】表名和列名先用 describe(table=...) 查，不要猜。常用表：contract 合同、customer 客户、order 订单、receipt 回款、invoice 发票、training_job 训练任务、gpu_cluster GPU集群、employee 员工、attendance_monthly 考勤、budget 预算、project 项目、task 任务、bug 缺陷、acceptance 验收、revenue_monthly 营收。"
+        "【限制】只读；一次一条语句（不能分号多句）；不要 SELECT * 大表；销售行级表与脱敏表（如 contract/order/receipt/customer 等）会被拒并返回 error 与提示——此时改用 table_query / metric_query / link_query（它们自动按本人范围和脱敏过滤）。"
+        "【返回】columns / rows / row_count / truncated；失败返回 error。"
     ),
 )
 async def v5_sql(
@@ -656,11 +702,11 @@ def _entity_sync(name: str):
 @server.tool(
     name="v5_inbox_add",
     description=(
-        "把用户明确要求「记一下 / 记住 / 补充进知识库」的零散信息写进 V5 的 inbox（marked=true 入队）。\n"
-        "后台十几秒内自动切块、向量化并更新关键词索引，之后 v5_search 可检索到；同一段文字按 hash 去重。\n"
-        "只在用户明确要求记录时调用，没让记不要写。permission 默认 internal，只能填当前账号有权限的范围（不要乱填 admin/hr）。"
-        "entities 可选（提到的实体名，注册表没有的进候选）；occurred_at 可选（ISO 时间）。"
-        "返回入队结果（job id、状态等）。"
+        "往 V5 的 inbox 写一条信息（唯一写操作）。\n"
+        "【何时用】只有用户明确说「记一下 / 记住 / 补充进知识库」时才用，没让记不要写。"
+        "【能做什么】text 压成一条要点（≤4000 字）；permission 默认 internal，只能填当前账号有权限的范围（不要乱填 admin/hr）；entities 可选（提到的实体名，注册表没有的进候选）；occurred_at 可选（ISO 时间）。"
+        "【之后】后台十几秒内自动切块、向量化并更新关键词索引，之后 v5_search 可检索到；相同文字按 hash 去重。"
+        "【返回】入队结果（job id、状态等）。"
     ),
 )
 async def v5_inbox_add(
@@ -720,7 +766,9 @@ def _kuzu_query_sync(cypher: str):
         return {"error": "空的 Cypher"}
     if _KUZU_WRITE.search(s):
         return {"error": "只允许只读 Cypher 查询（MATCH / WITH / RETURN / CALL 查询类）"}
-    with _kuzu_lock:
+    if not _kuzu_lock.acquire(timeout=_KUZU_LOCK_WAIT):
+        return {"error": "图查询正忙（上一条查询还没返回），请稍后再试"}
+    try:
         try:
             db, conn = _kuzu_connect()
         except Exception as e:  # noqa: BLE001
@@ -750,17 +798,19 @@ def _kuzu_query_sync(cypher: str):
                 db.close()
             except Exception:  # noqa: BLE001
                 pass
+    finally:
+        _kuzu_lock.release()
 
 
 @server.tool(
     name="kuzu_query",
     description=(
-        "在 V5 的 Kùzu 图（20,514 节点 / 45,102 边；40 种节点表、58 种关系表）上执行只读 Cypher，最多返回 100 行。\n"
-        "只允许只读查询（MATCH / WITH / RETURN / CALL 等），写操作会被拒绝。节点主键属性名是 _key；"
-        "关系写作 (a)-[r:rel_xxx]->(b)。\n"
-        "使用前先 describe(scope=\"graph\", table=...) 看节点/关系表和属性列（关系表还会给 from→to）。\n"
-        "例：MATCH (e:employee)-[r:rel_employee_department]->(d:department) RETURN e.name, d.name LIMIT 20\n"
-        "返回 columns / rows / row_count / truncated；出错返回 error。"
+        "在 V5 的 Kùzu 图（20,514 节点 / 45,102 边；40 种节点表、58 种关系表）上执行只读 Cypher，最多返回 100 行。"
+        "【何时用】追问实体间的关系链路、上下游、影响路径，而 entity_facts / link_query / compare 覆盖不了的自定义图查询。"
+        "【何时不用】普通统计/明细→v5_sql / table_query；相关文字材料→v5_search；单实体一跳事实→entity_facts。"
+        "【前置】先 describe(scope=\"graph\") 看节点/关系表和属性列（关系表还给 from→to）；关系写作 (a)-[r:rel_xxx]->(b)；节点主键属性名是 _key。"
+        "【限制】只读（MATCH/WITH/RETURN/CALL 等），写操作会被拒。例：MATCH (e:employee)-[r:rel_employee_department]->(d:department) RETURN e.name, d.name LIMIT 20"
+        "【返回】columns / rows / row_count / truncated；失败返回 error。"
     ),
 )
 async def kuzu_query(
@@ -771,7 +821,9 @@ async def kuzu_query(
 
 
 def _kuzu_schema_sync(table: str, keyword: str):
-    with _kuzu_lock:
+    if not _kuzu_lock.acquire(timeout=_KUZU_LOCK_WAIT):
+        return {"error": "图查询正忙（上一条查询还没返回），请稍后再试"}
+    try:
         try:
             db, conn = _kuzu_connect()
         except Exception as e:  # noqa: BLE001
@@ -817,6 +869,8 @@ def _kuzu_schema_sync(table: str, keyword: str):
                 db.close()
             except Exception:  # noqa: BLE001
                 pass
+    finally:
+        _kuzu_lock.release()
 
 
 # ---------------- 同学版智能体工具（12 个）：同一套 HMAC 身份 + 护栏 + 权限包 ----------------
@@ -826,12 +880,13 @@ def _kuzu_schema_sync(table: str, keyword: str):
 @server.tool(
     name="describe",
     description=(
-        "查看 V5 的数据目录与结构（现场查询，按当前账号权限过滤）。\n"
-        "不传 scope（默认 all）：返回当前账号可见的图谱类/关系、文档清单（分页）、表目录 base_tables、可用指标；"
-        "keyword 按表名子串过滤表目录（结果里给 matched_tables）；include_docs=false 只看计数不列文档。\n"
-        "传 table（如 contract，等价 scope=\"table\"）：返回该表字段（名称、类型）——写 SQL 或 table_query 前先看这个。\n"
-        "scope=\"graph\"：不传 table 列出全部节点表/关系表（name、type，keyword 过滤）；传 table 返回该图表的属性列与连接方向。\n"
-        "返回里 docs_hidden / docs_hidden_total 说明有哪些文档存在但当前账号看不到，别把「看不到」说成「没有」。"
+        "查看 V5 的数据目录与结构（现场查询，按当前账号权限过滤）。"
+        "【何时用】不知道有哪些表/字段/指标/文档/图关系时——写 v5_sql、table_query、metric_query 前先用它确认，不要猜列名。"
+        "【scope=all（默认）】返回当前账号可见的图谱类/关系、文档清单（分页）、表目录 base_tables、可用指标；keyword 按表名子串过滤（给 matched_tables）；include_docs=false 只看计数不列文档。"
+        "【scope=table 或传 table=xxx】返回该表字段（名称、类型）。"
+        "【scope=graph】不传 table 列全部节点表/关系表（keyword 过滤）；传 table 返回该图表的属性列与连接方向。"
+        "【数据域】文档清单默认 dataset=\"synthetic\"（拟造 V5 演示公司）；传 dataset=\"real\" 看真实企业的文档清单（制度规范、组织架构/人员名单，docx）。"
+        "【返回】JSON；docs_hidden / docs_hidden_total 说明有文档当前账号看不到——别把「看不到」说成「没有」。"
     ),
 )
 async def describe(
@@ -842,6 +897,7 @@ async def describe(
     page: Annotated[int, Field(description="文档清单页码，默认 1")] = 1,
     page_size: Annotated[int, Field(description="文档清单每页条数，默认 20")] = 20,
     include_docs: Annotated[bool, Field(description="是否列出可见文档清单，默认 true；false 只看计数")] = True,
+    dataset: Annotated[str, Field(description="文档清单的数据域：synthetic（默认，拟造演示公司）/ real（真实企业）")] = "synthetic",
 ) -> str:
     sc = (scope or "all").strip().lower()
     tb = (table or "").strip()
@@ -860,6 +916,7 @@ async def describe(
         ctx, "describe", T.tool_describe, actor, actor["role"],
         table=use_table, employee_id=actor["employee_id"],
         page=page, page_size=page_size, include_docs=bool(include_docs),
+        dataset=(dataset or "synthetic").strip().lower(),
         preview=use_table or kw or "describe",
     )
     if use_table or not kw:
@@ -880,12 +937,11 @@ async def describe(
 @server.tool(
     name="entity_facts",
     description=(
-        "查 V5 图谱中某个实体的事实（节点属性）和相邻关系（一跳）。\n"
-        "full=false（默认）：返回 facts 数组（每条带 subject、rel、object、source），适合查「某个实体有什么事实/和谁有关」；\n"
-        "full=true：返回完整档案（属性和出入边按关系类分组成 groups，适合「这家客户/这个人/这个项目到底有什么」）。\n"
-        "name 用实体名或编号（字节跳动、HT-0001、HF-054）；what 按字段/关系名收窄；reverse=true 只查指向它的关系。\n"
-        "有歧义时返回 error=ambiguous 与 candidates——先用 resolve_entity 认实体或向用户确认；"
-        "权限按当前账号过滤。返回可能带 graph（工作区图谱）。"
+        "查 V5 图谱中一个实体的事实（节点属性）和相邻关系（一跳）。"
+        "【何时用】问「某人/某客户/某项目是什么、和谁有关、有哪些属性」；先用 resolve_entity 认实体。"
+        "【参数】full=false（默认）返回 facts（每条带 subject、rel、object、source）；full=true 返回完整档案（按关系类分组 groups）；name 用实体名或编号（字节跳动、HT-0001、HF-054）；what 按字段/关系名收窄；reverse=true 只查指向它的关系。"
+        "【何时不用】数值统计/排名→metric_query / v5_sql / table_query；多实体对照→compare；单实体可算维度→assess。"
+        "【返回】facts 或 groups（可能带 graph）；有歧义时 error=ambiguous + candidates——先 resolve_entity 或向用户确认；权限按账号过滤。"
     ),
 )
 async def entity_facts(
@@ -915,18 +971,12 @@ async def entity_facts(
 @server.tool(
     name="metric_query",
     description=(
-        "查 V5 白名单指标（只读、不自由写 SQL，自动按当前账号权限过滤）。两种用法二选一：\n"
-        "a) 结构化：传 metric + period + dimension + filters。metric 可传 key 或中文名，常用 key："
-        "contract_amount、contract_count、order_amount、receipt_amount、revenue_amount、gross_margin、headcount、"
-        "budget_execution、api_usage、api_requests、api_tokens、api_error_rate、gpu_utilization、gpu_card_hours、"
-        "project_count、bug_count、customer_count、invoice_amount、receipt_overdue_rate、refund_amount。\n"
-        "period 写法：2026、2026 Q3、2026-11、2026-01~2026-11（空=全部）；"
-        "dimension 最多两个分组维度（中文别名或字段名），可用维度随指标而变：如 contract_amount 可用 客户/产品线/状态/类型/负责人/合同编号/月份/季度，不支持「部门」；"
-        "传错维度会返回 error=invalid_request，note 里有该指标的可用维度——按 note 改一次，不要连续猜。\n"
-        "filters 等值过滤，或 {\"amount\": {\"op\": \"gte\", \"value\": 100000}}。\n"
-        "b) 自然语言：传 q（如「2026 年 6 月营收」），走指标语义层匹配。\n"
-        "指标不支持返回 error=unsupported（改走 v5_sql 或 table_query）；没权限返回 error=denied。"
-        "返回 rows / table / chart / total / n / note。"
+        "查 V5 白名单指标（只读、自动按当前账号权限过滤）。"
+        "【何时用】白名单指标的统计、按维度拆分、排名、趋势。两种用法二选一："
+        "a) 结构化：metric + period + dimension + filters。metric 可传 key 或中文名；常用 key：contract_amount、contract_count、order_amount、receipt_amount、revenue_amount、gross_margin、headcount、budget_execution、api_usage、api_requests、api_tokens、api_error_rate、gpu_utilization、gpu_card_hours、project_count、bug_count、customer_count、invoice_amount、receipt_overdue_rate、refund_amount。period：2026 / 2026 Q3 / 2026-11 / 2026-01~2026-11（空=全部）；dimension 最多两个（中文别名或字段名），但可用维度随指标而变：contract_amount 可用 客户/产品线/状态/类型/负责人/合同编号/月份/季度，**不支持「部门」**——按部门统计合同额请改走 v5_sql（contract.owner JOIN employee，department='销售部'）；传错维度返回 error=invalid_request，note 里有可用维度——按 note 改一次，不要连续猜。filters 等值过滤，或 {\"amount\": {\"op\": \"gte\", \"value\": 100000}}。"
+        "b) 自然语言：传 q（如「2026 年 6 月营收」），走指标语义层匹配。"
+        "【何时不用】明细行/单列聚合→table_query；复杂统计/跨表/按部门→v5_sql；文字材料→v5_search。"
+        "【返回】rows / table / chart / total / n / note。指标不支持返回 error=unsupported（改走 v5_sql 或 table_query）；没权限返回 error=denied。"
     ),
 )
 async def metric_query(
@@ -960,14 +1010,12 @@ async def metric_query(
 @server.tool(
     name="table_query",
     description=(
-        "只读查一张 V5 业务表（按当前账号权限包的表白名单开放；销售个人账号自动按本人名下过滤，RD 敏感字段脱敏）。\n"
-        "两种用法：\n"
-        "① 明细（不传 op）：where 等值筛选，columns 选列，limit 1–50；\n"
-        "② 单列聚合（传 op）：op 只能 count / sum / avg / min / max，且必须传 column；可 group_by 最多两个字段，"
-        "结果按聚合值降序、limit 1–50。\n"
-        "table 用 describe 返回的表名；where 是 {\"列名\": 等值}；只读、不写 SQL、不跨表 JOIN。"
-        "比率/跨表指标用 metric_query；跨表链路用 link_query；自定义复杂统计用 v5_sql（若权限允许）。"
-        "返回 rows / table / n / 来源（聚合可能带 chart）。"
+        "只读查一张 V5 业务表（按当前账号权限包的表白名单开放；销售个人账号自动按本人名下过滤，RD 敏感字段脱敏）。"
+        "【何时用】① 明细（不传 op）：where 等值筛选，columns 选列，limit 1–50；② 单列聚合（传 op）：op=count/sum/avg/min/max（必须同时传 column），可 group_by 最多两个字段，结果按聚合值降序，limit 1–50。"
+        "【前置】table 用 describe 返回的表名；where 是 {\"列名\": 等值}。"
+        "【限制】只读、不写 SQL、不跨表 JOIN。"
+        "【何时不用】跨表/按部门等需要 JOIN→v5_sql；比率/跨表指标→metric_query；跨表链路→link_query。"
+        "【返回】rows / table / n / 来源（聚合可能带 chart）。"
     ),
 )
 async def table_query(
@@ -1004,11 +1052,10 @@ async def table_query(
 @server.tool(
     name="compare",
     description=(
-        "把多个实体放在同一维度上横向对照（同名档案并排）。\n"
-        "names 用逗号或顿号隔开（如「字节跳动,美团,中国移动」）；dimension 用字段名/关系名收窄（空=全部一跳事实）。\n"
-        "返回 cols（每个实体一列）、table（可直接出表）和 note；只给事实、不下结论。\n"
-        "适合 2 个及以上实体的同维度对照；单实体的全量档案用 entity_facts(full=true)，单实体可算维度用 assess。"
-        "权限按当前账号过滤。"
+        "把多个实体放在同一维度上横向对照（同名档案并排）。只给事实、不下结论。"
+        "【何时用】2 个及以上实体的同维度对照（如「A、B、C 的客户数对比」）；names 用逗号/顿号隔开；dimension 按字段名/关系名收窄（空=全部一跳事实）。"
+        "【何时不用】单实体全量档案→entity_facts(full=true)；单实体可算维度→assess；数值排名→metric_query / v5_sql。"
+        "【返回】cols（每个实体一列）、table（可直接出表）、note；权限按当前账号过滤。"
     ),
 )
 async def compare(
@@ -1030,12 +1077,10 @@ async def compare(
 @server.tool(
     name="verify",
     description=(
-        "只读核一个数：用表列聚合或指标语义层重算，和说法里的数字比对。\n"
-        "claim：要核的说法原样（必须含数字，如「2026 Q3 营业收入 4,964.5 万元」）；"
-        "metric：表列 `表名.列名`（如 contract.total_amount）或指标 key/中文名（如 headcount / 在职员工人数）；"
-        "where：可选等值条件（对象或 '列=值'）；op：表列模式的 count/sum/avg/min/max（默认 count）。\n"
-        "返回 ok(true/false/null)、claim_value、table_value、unit、diff 和 note；权限不足返回 error=denied。"
-        "只核对、不替用户下结论。"
+        "只读核一个数：用表列聚合或指标语义层重算，和说法里的数字比对。只核对、不替用户下结论。"
+        "【何时用】用户给了一个带数字的说法，要求核对/核验是否一致时。"
+        "【参数】claim：要核的说法原样（必须含数字，如「2026 Q3 营业收入 4,964.5 万元」）；metric：表列 表名.列名（如 contract.total_amount）或指标 key/中文名（如 headcount / 在职员工人数）；where：可选等值条件（对象或 '列=值'）；op：表列模式的 count/sum/avg/min/max（默认 count）。"
+        "【返回】ok(true/false/null)、claim_value、table_value、unit、diff、note；权限不足返回 error=denied。"
     ),
 )
 async def verify(
@@ -1059,9 +1104,10 @@ async def verify(
 @server.tool(
     name="assess",
     description=(
-        "把一个实体（人/客户/合同/项目/GPU 集群/API 租户）能算的维度一次算完：跨表聚合给分维度数字（带来源说明）和 table。\n"
-        "只给数、不下结论；权限不够的维度会标注限制，不泄露受保护字段。\n"
-        "先用 resolve_entity 认得实体；需要实体的事实/档案用 entity_facts；多实体同维度对照用 compare。"
+        "把一个实体（人/客户/合同/项目/GPU 集群/API 租户）能算的维度一次算完：跨表聚合给分维度数字（带来源说明）和 table。只给数、不下结论。"
+        "【何时用】要看一个实体整体表现/多项指标时；先用 resolve_entity 认得实体。"
+        "【何时不用】单个事实/档案→entity_facts；多实体同维度对照→compare；自定义统计→v5_sql。"
+        "【返回】分维度数字 + table；权限不够的维度会标注限制，不泄露受保护字段。"
     ),
 )
 async def assess(
@@ -1082,13 +1128,10 @@ async def assess(
 @server.tool(
     name="link_query",
     description=(
-        "按 schema 血缘做受控多跳关联查询（单链路 JOIN，只读、不写 SQL，1–5 跳）。\n"
-        "适合固定链路：客户→合同→订单→发票→回款、客户→项目→缺陷/里程碑、合同→回款、项目→缺陷/验收等。\n"
-        "start：起点值（实体名/编号）；start_table：起点表（留空按 start 自动解析）；start_column：起点列（可选）；"
-        "target：目标表名/中文名；path：直接给链路（如 \"customer->contract->order->invoice->receipt\"）；"
-        "hops：未传 path 时允许的最大跳数（默认 4）；filters：目标表等值/操作符过滤（跨表写 {\"表名.列名\": 值}）；"
-        "columns：要返回的列（留空=全部可见列 + 中间表主键列）；limit：默认 20。\n"
-        "返回 path / joins / rows / table / n / note；链路任一表不在当前账号权限包会被拒绝（error=denied）。"
+        "按 schema 血缘做受控多跳关联查询（单链路 JOIN，只读、不写 SQL，1–5 跳）。"
+        "【何时用】固定链路：客户→合同→订单→发票→回款、客户→项目→缺陷/里程碑、合同→回款、项目→缺陷/验收等。"
+        "【参数】start：起点值（实体名/编号）；start_table：起点表（留空按 start 自动解析）；start_column：起点列（可选）；target：目标表名/中文名；path：直接给链路（如 \"customer->contract->order->invoice->receipt\"）；hops：未传 path 时最大跳数（默认 4）；filters：目标表等值/操作符过滤（跨表写 {\"表名.列名\": 值}）；columns：要返回的列（留空=全部可见列+中间表主键列）；limit：默认 20。"
+        "【返回】path / joins / rows / table / n / note；链路任一表不在当前账号权限包会被拒绝（error=denied）。"
     ),
 )
 async def link_query(
@@ -1120,11 +1163,9 @@ async def link_query(
 @server.tool(
     name="resolve_entity",
     description=(
-        "把用户给的称呼解析成标准实体/候选/术语口径，歧义时供 clarify 点选。\n"
-        "name：待解析的名字、编号或术语（如 字节跳动、HT-0001、张伟）；kind：可选类别过滤（employee/customer/contract 等）；"
-        "context：可选上下文原句，用于候选排序；limit：候选上限，默认 8。\n"
-        "返回 status（resolved/ambiguous/term/not_found/denied）、entity（含 id/name/type/label_cn）、candidates、terms、note；"
-        "status=ambiguous 时带 error=ambiguous 与 candidates——不要猜，先向用户确认或换更具体的名字。"
+        "把用户给的称呼解析成标准实体/候选/术语口径，歧义时供 clarify 点选。"
+        "【何时用】查实体前先把「那个名字」对上号（名字/编号/术语，如 字节跳动、HT-0001、张伟）；context 给原句帮排序；kind 限定类别（employee/customer/contract 等）；limit 默认 8。"
+        "【返回】status（resolved/ambiguous/term/not_found/denied）、entity（含 id/name/type/label_cn）、candidates、terms、note；status=ambiguous 时带 error=ambiguous 与 candidates——不要猜，先向用户确认或换更具体的名字。"
     ),
 )
 async def resolve_entity(

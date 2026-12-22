@@ -36,7 +36,12 @@ python tools/run_pipeline.py --only 8_ontology,9_selfcheck
 
 - 每阶段跑完打印 ✓/✗ 和耗时；失败即停（`--continue-on-error` 可继续）
 - 日志：`data/v5/logs/pipeline_<时间>.log`
-- 每次运行记一行进 PG `pipeline_runs`（run_id、起止、状态、各阶段、本体版本、git commit）
+- 开跑时先往 PG `pipeline_runs` 写一条 `status='running'`（带 `planned` 阶段列表、本体版本、git commit），每跑完一个阶段把结果追加进 `stages`；全部结束才改成 `ok`/`failed`（中途被杀/断电时 DB 里留着 running + 已完成的阶段）
+- **中断续跑**：`python tools/run_pipeline.py --resume`（可带 run_id；不带取最近一条 running/failed 的）——按 `planned` 里第一个没 `ok` 的阶段接着跑，沿用同一个 run_id 和日志文件（日志追加）
+- **失败不坏旧数据（影子表/原子切换）**：
+  - `5_vec` 先建 `v5_chunks_new`、灌完建好索引，最后在一个事务里 `DROP TABLE v5_chunks; ALTER TABLE v5_chunks_new RENAME TO v5_chunks`（索引改名回旧名）；切换前旧表照常可读，失败/被杀只留一张 `_new` 残余（下次开跑自动清）
+  - `6_graph` 建到 `<图>.new` 目录，关库后换名（旧图先改 `.old`，换好再删）；中途失败旧图不动
+  - `7_detail` 的 `DELETE`+`INSERT` 原本就在同一个事务里，中途失败回滚，不会留半截明细
 - **跑之前先把看图服务停掉**（它占着 Kuzu 文件）；脚本会查 8770 端口并提醒
 
 ## 本体版本化
@@ -175,6 +180,8 @@ VALUES ('…', '群聊:xxx', 'internal', ARRAY['新客户名'], true);
   7_registry 重建时不会冲掉候选表
 - **候选标签跟着块走**：inbox 块上有 `candidate_entities text[]`（这条消息里被标成候选的名字），检索拿到块就能看出哪个名字是候选；非 inbox 块为 NULL
 - 检索能看到（`v5_chunks` `chunk_type='inbox'`，带 `permission`），但统计/聚合不算它
+- **数据域 dataset**：`v5_chunks.dataset` 列（默认 `synthetic`＝拟造的 V5 演示公司）。inbox 子目录的第一层名字就是 dataset：`data/v5/inbox/real/制度 规范/…`、`data/v5/inbox/real/组织架构/…` 入到 `dataset='real'`（真实企业，2026-12-22 入：13 个 docx → 67 块）；根目录直接放的文件仍是 `synthetic`。`v5_search` 和 `describe` 的 `dataset` 参数默认 `synthetic`，问真实企业时传 `real`，两边检索/文档清单不混。
+- **grep 的解析文本临时目录**：`data/v5/tmp_text/`（`V5_TEXT_TMP_DIR` 可覆盖）——inbox_entry 给 inbox 文件写一份同名 `.txt`（相对 source_file 路径）；grep 先找源文件，找不到/非纯文本（docx/pdf/xlsx）就读这里的解析文本（行号按解析文本行）。后续文档统一到一个目录时把这个临时目录转正/把 env 指过去即可。
 - 转正三条路：累计 ≥3 次 / 有带编号的证据 / 人点一下
 
 ## 约定

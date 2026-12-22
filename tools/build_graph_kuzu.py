@@ -15,6 +15,7 @@ Kùzu 两个坑（实测）：
 import json
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import kuzu
@@ -85,14 +86,41 @@ def key_of(row, pk):
     return "|".join("" if row[i] is None else str(row[i]) for i in range(len(pk)))
 
 
+def _rm(p):
+    if p.exists():
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+
+
+def swap_in(new: Path, out: Path):
+    """新图建好后换上去：out → .old，new → out，删 .old；换失败把旧的改回 out。"""
+    old = out.with_name(out.name + ".old")
+    _rm(old)
+    if out.exists():
+        last = None
+        for _ in range(10):                 # 正在跑的查询会在几秒内关掉，重试一下
+            try:
+                out.rename(old)
+                last = None
+                break
+            except OSError as e:
+                last = e
+                time.sleep(0.5)
+        if last is not None:
+            raise RuntimeError("旧图被占用，没法换名（还有进程连着它？）：%s" % last)
+    try:
+        new.rename(out)
+    except Exception:
+        if not out.exists() and old.exists():
+            old.rename(out)
+        raise
+    _rm(old)
+
+
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    if OUT.exists():
-        if OUT.is_dir():
-            shutil.rmtree(OUT)
-        else:
-            OUT.unlink()
-    db = kuzu.Database(str(OUT))
+    NEW = OUT.with_name(OUT.name + ".new")
+    _rm(NEW)                                 # 上次中途被杀留下的半截新图，直接清掉
+    db = kuzu.Database(str(NEW))
     conn = kuzu.Connection(db)
     c = pg()
     cur = c.cursor()
@@ -276,6 +304,11 @@ def main():
             print(f"  ! {rel:32s} PG {want} → 图 {got}")
     print("\n输出:", OUT)
     c.close()
+    # 先关库（Kùzu 关闭时才落盘）再换目录；中途被杀时旧图原样还在 OUT
+    conn.close()
+    db.close()
+    swap_in(NEW, OUT)
+    print("已切换：", OUT)
 
 
 if __name__ == "__main__":
