@@ -209,11 +209,12 @@ def _parse_period(period: str | None) -> tuple[str, str, str] | None:
 
     # 区间
     match = re.fullmatch(
-        r"(20\d{2})年?(?:(\d{1,2})月?)?(?:~|～|至|到|—|\.\.)(20\d{2})年?(?:(\d{1,2})月?)?",
+        r"(20\d{2})年?(?:[-/]?(\d{1,2})月?)?(?:~|～|至|到|—|\.\.)(?:(20\d{2})年?)?(?:[-/]?(\d{1,2})月?)?",
         compact,
     )
     if match:
         y1, m1, y2, m2 = match.groups()
+        y2 = y2 or y1
         sm = int(m1 or 1)
         em = int(m2 or 12)
         start, _ = _month_bounds(int(y1), sm)

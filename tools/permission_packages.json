@@ -154,6 +154,10 @@
   "mock_rd": [
    "data:internal",
    "data:rd"
+  ],
+  "demo_rd": [
+   "data:internal",
+   "data:rd"
   ]
  },
  "profiles": {
