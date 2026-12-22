@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """第一类优化：先意图分流，再走固定工具链，最后只调一次模型作答。
 
 流程（最多 2 次模型调用）：
@@ -116,10 +116,11 @@ def _planner_cfg() -> dict | None:
         return None
 
 
-def _llm(messages: list[dict], max_tokens: int = 1200, temperature: float = 0.1, timeout: float = 90) -> str:
+def _llm_ex(messages: list[dict], max_tokens: int = 1200, temperature: float = 0.1, timeout: float = 90) -> dict:
+    """调默认模型，返回调用细节（给重试用）：ok/content/finish_reason/error/usage。失败不抛异常。"""
     cfg = _planner_cfg()
     if not cfg:
-        return ""
+        return {"ok": False, "content": "", "finish_reason": "", "error": "no_model_config", "usage": {}}
     body = json.dumps({
         "model": cfg["model"], "messages": messages,
         "max_tokens": max_tokens, "temperature": temperature, "stream": False,
@@ -131,9 +132,21 @@ def _llm(messages: list[dict], max_tokens: int = 1200, temperature: float = 0.1,
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read().decode("utf-8", "replace"))
-        return str((data.get("choices") or [{}])[0].get("message", {}).get("content") or "").strip()
-    except Exception:  # noqa: BLE001
-        return ""
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "content": "", "finish_reason": "",
+                "error": f"{type(e).__name__}: {e}"[:300], "usage": {}}
+    choice = (data.get("choices") or [{}])[0] or {}
+    content = str((choice.get("message") or {}).get("content") or "").strip()
+    finish = str(choice.get("finish_reason") or "")
+    usage = data.get("usage") or {}
+    if not content:
+        err = "empty_content" + (f"/finish={finish}" if finish else "")
+        return {"ok": False, "content": "", "finish_reason": finish, "error": err, "usage": usage}
+    return {"ok": True, "content": content, "finish_reason": finish, "error": "", "usage": usage}
+
+
+def _llm(messages: list[dict], max_tokens: int = 1200, temperature: float = 0.1, timeout: float = 90) -> str:
+    return _llm_ex(messages, max_tokens=max_tokens, temperature=temperature, timeout=timeout)["content"]
 
 
 def _schema_text() -> str:
@@ -284,11 +297,18 @@ async def _mcp_call_async(tool: str, args: dict, uid: str, timeout: float = 90.0
                 return "\n".join(parts)
 
 
-def _mcp_call(tool: str, args: dict, uid: str) -> str | None:
+def _mcp_call(tool: str, args: dict, uid: str) -> str:
+    """调 MCP 工具。连不上/超时/异常不再吞成 None，而是回一个带 error 的 JSON 串，
+    让调用方（分段计划等）当工具错误处理/重规划，而不是误当成“空结果”。"""
     try:
         return asyncio.run(_mcp_call_async(tool, args, uid))
-    except Exception:  # noqa: BLE001
-        return None
+    except Exception as e:  # noqa: BLE001
+        msg = f"MCP 工具调用失败（{type(e).__name__}）: {str(e)[:200]}"
+        try:
+            _log(f"mcp fail: {tool} {msg}")
+        except Exception:  # noqa: BLE001
+            pass
+        return json.dumps({"error": msg}, ensure_ascii=False)
 
 
 _PERM_MARKERS = ("没有权限", "无权", "权限不足", "未授权", "denied", "not_visible", "没有数据权限")

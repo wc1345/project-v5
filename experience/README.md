@@ -28,8 +28,9 @@ E:\项目\.venv\Scripts\python.exe -m experience.server     # 前台
 | GET | `/api/auth/me` | 转砚台 `/api/auth/me` → web 的 user |
 | POST | `/api/auth/logout` | 204（砚台无服务端登出） |
 | GET | `/api/health` | `{ok, service, time, yuxi}` |
-| POST | `/api/agent/stream` | 建/复用砚台会话 → SSE：`status` → `result`（AgentResult）→ `done` |
-| POST | `/api/agent/ask` | 同上，一次性返回 AgentResult + `requestId` |
+| POST | `/api/agent/stream` | 建/复用砚台会话 → SSE：`status` → `result`（AgentResult）→ `done`；body 可带 `requestId`（断线重连/重放同一请求） |
+| POST | `/api/agent/ask` | 同上，一次性返回 AgentResult + `requestId`；body 可带 `requestId` |
+| GET | `/api/agent/result?requestId=` | 凭 `requestId` 取回结果：`{status:"done",result}` / `{status:"failed",error}` / `{status:"running",stage,label}`（见下「请求台账」） |
 | GET | `/api/graph/search?q=` | V5 图实体搜索（`retrieval.graph_v5.search_entities`，boss 视角） |
 | GET | `/api/graph/neighbors?focus=&depth=` | 子图（`retrieval.graph_v5.subgraph`） |
 
@@ -63,7 +64,8 @@ E:\项目\.venv\Scripts\python.exe -m experience.server     # 前台
 | `V5_GRAPH_PATH` | `E:\v5_graph\v5.kuzu` | Kuzu 图文件 |
 | `V5_GRAPH_ROLE` | `boss` | 图接口用的角色（目前全量） |
 | `V5_ROLE_MAP` | `{}` | JSON，按用户名覆盖角色映射：`{"demo_rd":"rd"}` |
-| `V5_BFF_STATE` | `experience/state/sessions.json` | 会话映射（uid + web sessionId → 砚台会话 id）持久化文件 |
+| `V5_BFF_STATE` | `experience/state/sessions.json` | 会话映射（uid + web sessionId → 砚台会话 id）持久化文件（原子写） |
+| `V5_BFF_REQUESTS` | `experience/state/requests` | 请求台账目录（每个 requestId 一个 JSON） |
 
 ## 角色映射（只影响界面，数据权限仍由 MCP 侧裁定）
 
@@ -106,9 +108,29 @@ boss 全量）看图——图谱 40 类节点/39 种关系全是业务数据，�
 
 `plan_execute.py` 在 `_run_yuxi_question` 开头把原来「模型一步一调工具」的 ReAct 循环换成：
 
-1. **同一个 V5 主模型**先出计划（不另起规划模型）：只输出 JSON `{"steps":[{"tool","args"},…]}`（≤4 步；不需要工具就 `{"steps":[],"reply":"…"}`）。计划里带当前用户姓名/部门、13 个工具 schema、表结构和可用指标。
+1. **同一个 V5 主模型**出计划（不另起规划模型）：只输出 JSON `{"steps":[{"tool","args"},…],"more":false,"hint":""}`（每段 ≤4 步；不需要工具就 `{"steps":[],"reply":"…"}`）。计划里带当前用户姓名/部门、13 个工具 schema、表结构和可用指标。
 2. **宿主按计划顺序直接执行**所有 MCP 工具（走同一 uid 的 HMAC 委托签名 + 权限），中间不再回模型。参数完全相同的步骤只执行一次。
-3. 把全部结果交给同一个模型写最终回答（`debug.mode="plan-execute"`）。执行遇到非权限错误（如维度不支持/SQL 写错）允许模型重规划一次；遇到权限拒绝直接回「当前账号没有权限…」（`plan-execute-denied`），不重试。
-4. 计划解析失败/模型空响应等任何异常 → 返回 `None`，回落砚台原有多轮链路（`yuxi-v5`）。
-5. 多轮历史存 `state/plan_history.json`（uid + web sessionId，最近 6 条），不写进砚台会话；纯闲聊 `plan-execute-reply` 也记。
+3. **分段（最多 3 段）**：需要先看结果才能定下一步的复杂题，第一段可以先探查（describe 字段/取值、指标列表），把 `more` 设为 `true` 并在 `hint` 写下一段要确认什么；宿主执行完把本段结果（截断到 1800 字/条）连同错误交给同一个模型，它再出下一段计划。续段可以直接用结果里出现的真实表名/列名/取值；说完 `{"steps":[],"done":true}` 或到 3 段上限，宿主把**全部**已执行结果交给同一个模型写最终回答。简单题一段就 `more=false`，仍是 2 次模型调用。运行模式：1 段 `plan-execute`，多段 `plan-execute-stage<N>`。
+4. 段内遇到非权限错误（如维度不支持/SQL 写错）→ 下一段带上 ERROR 结果修计划；遇到权限拒绝直接回「当前账号没有权限…」（`plan-execute-denied`），不重试。
+5. 规划调用失败（空响应/超时/被截断/不是合法 JSON/步骤无效）**不直接回落**：同一模型原地重试，最多重试 3 次（首发 + 3 次重试，共最多 4 次调用），每次规划总时限 150 秒。规划初始 `max_tokens=2400`（reasoning 会吃掉预算，1200 常光想不说），被截断时放宽到 3600；空响应/超时带上一次的错误提示重发，不是合法 JSON 把上一次输出和错因带回去重出。最后作答调用初始 `max_tokens=3000`，空内容或被截断时放宽到 4000 再试一次。重试与每段步骤数记在 `logs/plan_execute.log`。重试全失败才返回 `None`，回落砚台原有多轮链路（`yuxi-v5`）。
+6. 多轮历史存 `state/plan_history.json`（uid + web sessionId，最近 6 条），不写进砚台会话；纯闲聊 `plan-execute-reply` 也记（原子写）。
+7. **分段检查点** `state/plan_runs/<requestId>.json`（原子写）：`phase`（plan/exec/compose）、`rounds`、`executed`（已执行的步骤与结果）、`pending`（本段已定的计划+续段用消息）、`next_base`、`result`。**每执行完一个步骤就落盘**；同一 `requestId` 再次进来：上次已 `done` → 直接返回缓存结果（不再调模型/工具）；上次 `running`（进程被杀）→ 从检查点接着跑：memo 由 `executed` 重建，已做过的步骤跳过不重调，从 phase 继续。单测：段内第 2 步被杀 → 续跑只跑第 2 步（alpha 不重跑）、再进直接回缓存。
+
+## 请求台账与中断恢复（`state/requests/`）
+
+每个请求一个 JSON（`experience/state/requests/<requestId>.json`，原子写：tmp → `os.replace`）：
+
+| 字段 | 说明 |
+|---|---|
+| `requestId` / `uid` / `webSession` / `question` | 这次问答的归属（uid 是砚台 uid，如 `demo_sales`） |
+| `status` | `pending` → `running` → `done` / `failed` |
+| `stage` / `detail` | 运行进度（`understand` / `v5` / `compose` / `done`），轮询可读 |
+| `yuxi` | `{sessionId, turnId}` 已提交进砚台的那一轮（续跑时据此不再重复提交） |
+| `idem` | 跨重启复用的 `Idempotency-Key`（`create` 建会话 / `event` 提交事件）——砚台按 key 去重，不会重复建会话/重复提问 |
+| `result` / `error` | 成功时的整份 AgentResult / 失败原因 |
+
+- **POST `/api/agent/stream`、`/api/agent/ask` 的 body 可带 `requestId`**（不带就新生成，响应 `debug.requestId` 和 SSE 的 `done` 里有）。带已有 `requestId` 再提交：`done` → 直接回放上次 result（SSE 只发 `result`+`done`，不重跑）；本进程已有线程在跑 → 409；上次进程中断留下的 `running`/`pending` → 接着跑（plan_execute 从检查点续；已进砚台的沿用原 sessionId/轮次）。
+- **GET `/api/agent/result?requestId=`**（要 Bearer token，且只能取自己的请求）：`done` → `{status, result}`；`failed` → `{status, error}`；`running` → `{status:"running", stage, label}`；若该 requestId 没有线程在跑（重启前留下的）会在后台续跑，轮询即可拿到结果。
+- 失败的请求再带同一 `requestId` 进来时清空 `idem` 当新一次尝试（旧 key 会被砚台去重回原轮，不能再用）。
+- 没做：SSE 的 `Last-Event-ID` 断点重放（目前客户端断开后跑完的结果靠 `GET /api/agent/result` 取回）。
 
