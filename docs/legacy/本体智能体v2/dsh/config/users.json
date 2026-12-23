@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "iterations": 210000,
+  "users": [
+    {
+      "username": "boss",
+      "role": "boss",
+      "display": "老板 · 王总",
+      "salt": "2e17dde085630df825288d11923a14e9",
+      "hash": "7f6e4be8266a6b4b2ad706bd4a65ad5423c5dcd07ba2fc12ed02810e2bba33bf",
+      "iterations": 210000,
+      "enabled": true,
+      "created_at": "2026-12-08T16:51:55",
+      "password_changed_at": "2026-12-08T16:51:55"
+    },
+    {
+      "username": "rd",
+      "role": "rd",
+      "display": "研发 · 李工",
+      "salt": "1b882b8922915683298f0d69876747c7",
+      "hash": "b7fbbc1b9ea084c40cb8521c7c1db3e473e4243863dc237f7963efd12b0d33fe",
+      "iterations": 210000,
+      "enabled": true,
+      "created_at": "2026-12-08T16:51:55",
+      "password_changed_at": "2026-12-08T16:51:55"
+    },
+    {
+      "username": "sales",
+      "role": "sales",
+      "display": "销售 · 张经理",
+      "salt": "210e341a324c3ddf6c0f3941b67a79cf",
+      "hash": "1336104dd7dc989a8a56d6bc89bab9dd9666ef19d1519a2393f0d6c64dd37a0c",
+      "iterations": 210000,
+      "enabled": true,
+      "created_at": "2026-12-08T16:51:55",
+      "password_changed_at": "2026-12-08T16:51:55"
+    },
+    {
+      "username": "admin",
+      "role": "admin",
+      "display": "行政 · 刘主管",
+      "salt": "d19e6cc164ee60d78eb036a77790b43f",
+      "hash": "1db71d1eee3a12c4f899ac8c1302d67d43ec16abe6815839dc66a28a1c45254a",
+      "iterations": 210000,
+      "enabled": true,
+      "created_at": "2026-12-08T16:51:55",
+      "password_changed_at": "2026-12-08T16:51:55"
+    }
+  ]
+}

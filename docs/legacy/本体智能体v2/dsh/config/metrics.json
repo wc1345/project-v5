@@ -1,0 +1,22 @@
+{
+  "_comment": "指标口径表：中文说法 → (object_type, field, agg)。strict=true 表示该源表与其他交易表量级不可交叉核对。",
+  "metrics": {
+    "revenue":            { "object_type": "revenue_monthly", "field": "total_amount", "agg": "SUM", "unit": "元", "aliases": ["营收", "收入", "营业额", "销售额", "revenue"], "strict_note": "营收 = 签约额 × 确认率(0.9)，2026 约 37.31 亿 / 签约 41.46 亿；模拟数据，勿当真实财报" },
+    "profit":             { "object_type": "revenue_monthly", "field": "profit",       "agg": "SUM", "unit": "元", "aliases": ["利润", "盈利", "净利", "毛利", "赚了多少", "赚了", "赚", "profit"] },
+    "cost":               { "object_type": "revenue_monthly", "field": "cost",         "agg": "SUM", "unit": "元", "aliases": ["成本", "花费", "费用"] },
+    "gross_margin":       { "object_type": "revenue_monthly", "field": "gm_pct",       "agg": "AVG", "unit": "%", "aliases": ["毛利率", "利润率"] },
+    "contract_amount":    { "object_type": "contract",        "field": "total_amount", "agg": "SUM", "unit": "元", "aliases": ["合同金额", "签约额", "合同总额", "签了多少合同"], "strict_note": "签约口径（contract），可与 order 互核；营收表已缩放到同量级，可直接对照" },
+    "order_amount":       { "object_type": "order",           "field": "total_amount", "agg": "SUM", "unit": "元", "aliases": ["订单金额", "订单额", "下单金额"], "strict_note": "下单口径（order），可与 contract 互核；与 revenue_monthly 不可比" },
+    "invoice_amount":     { "object_type": "invoice",         "field": "total_amount", "agg": "SUM", "unit": "元", "aliases": ["发票金额", "开票额"] },
+    "receipt_amount":     { "object_type": "receipt",         "field": "amount",       "agg": "SUM", "unit": "元", "aliases": ["回款", "收款", "已收款"] },
+    "commission":         { "object_type": "commission",      "field": "amount",       "agg": "SUM", "unit": "元", "aliases": ["佣金", "提成"] },
+    "salary":             { "object_type": "salary_record",   "field": "total",        "agg": "SUM", "unit": "元", "aliases": ["薪资", "工资", "薪酬"], "sensitive": true },
+    "experiment_cost":    { "object_type": "experiment",      "field": "cost_total",   "agg": "SUM", "unit": "元", "aliases": ["训练成本", "实验成本", "GPU成本"] },
+    "gpu_cost":           { "object_type": "gpu_usage",       "field": "cost_amount",  "agg": "SUM", "unit": "元", "aliases": ["GPU花费", "算力花费"] },
+    "asset_cost":         { "object_type": "asset",           "field": "cost",         "agg": "SUM", "unit": "元", "aliases": ["资产原值", "资产成本"] },
+    "project_budget":     { "object_type": "project",         "field": "budget",       "agg": "SUM", "unit": "元", "aliases": ["项目预算", "研发投入"] },
+    "project_spent":      { "object_type": "project",         "field": "spent",        "agg": "SUM", "unit": "元", "aliases": ["项目已花", "实际投入"] },
+    "opportunity_value":  { "object_type": "opportunity",     "field": "estimated_value", "agg": "SUM", "unit": "元", "aliases": ["商机金额", "预计金额", "销售漏斗"] },
+    "dataset_size":       { "object_type": "dataset",         "field": "size_k",       "agg": "SUM", "unit": "K", "aliases": ["数据量", "数据规模", "数据集体积", "体积"] }
+  }
+}

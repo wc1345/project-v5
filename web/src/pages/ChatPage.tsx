@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Clock, RotateCcw, Sparkles, Square } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
-import { streamAgent, askOnce, ApiError } from '../api/client'
-import type { AgentResult, HistoryTurn, Role } from '../api/types'
+import { streamAgent, askOnce, cancelAgent, ApiError } from '../api/client'
+import type { ActivityStep, AgentResult, HistoryTurn, Role } from '../api/types'
 import { TopBar } from '../components/TopBar'
 import { Composer } from '../components/Composer'
 import { AnswerView } from '../components/AnswerView'
+import { ActivityTimeline } from '../components/ActivityTimeline'
 import { SessionSidebar } from '../components/SessionSidebar'
 import { Workbench, type WorkbenchTab } from '../components/Workbench'
 import { OpenUIAnswer } from '../openui/OpenUIAnswer'
@@ -73,9 +74,10 @@ const SUGGESTIONS: Record<Role, string[]> = {
   ],
 }
 
-function hasVisual(result: AgentResult): boolean {
-  return Boolean(result.graph) ||
-    result.blocks.some((block) => block.type === 'chart' || block.type === 'table')
+function hasWorkbenchVisual(result: AgentResult): boolean {
+  if (result.graph) return true
+  if (result.visualsInWorkbench === false) return false
+  return result.blocks.some((block) => block.type === 'chart' || block.type === 'table')
 }
 
 function buildHistory(list: ChatMessage[], limit = 3): HistoryTurn[] {
@@ -91,9 +93,52 @@ function buildHistory(list: ChatMessage[], limit = 3): HistoryTurn[] {
 }
 
 function pickTab(result: AgentResult): WorkbenchTab {
-  if (result.blocks.some((block) => block.type === 'chart' || block.type === 'table')) return 'data'
+  const hasVisual = result.blocks.some((block) => block.type === 'chart' || block.type === 'table')
+  if (hasVisual && result.visualsInWorkbench !== false) return 'data'
   if (result.graph) return 'graph'
+  if (hasVisual) return 'data'
   return 'sources'
+}
+
+function formatActivityDuration(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return ''
+  if (value < 1000) return `${Math.max(1, Math.round(value))}ms`
+  const seconds = value / 1000
+  if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)}s`
+  const minutes = Math.floor(seconds / 60)
+  const rest = Math.round(seconds % 60)
+  return rest ? `${minutes}分${rest}秒` : `${minutes}分`
+}
+
+function ThinkingLog({ message }: { message: Extract<ChatMessage, { role: 'assistant' }> }) {
+  const steps = message.activities || []
+  if (!steps.length) return null
+  const totalMs =
+    message.startedAt && message.finishedAt
+      ? message.finishedAt - message.startedAt
+      : steps.reduce((sum, step) => sum + (step.elapsedMs || 0), 0)
+  const durationText = formatActivityDuration(totalMs)
+  return (
+    <details className="activity-log">
+      <summary>
+        <span className="activity-log-icon" aria-hidden="true">
+          <Sparkles size={13} />
+        </span>
+        <span>查看思考过程</span>
+        <span className="activity-log-meta">
+          <span className="activity-log-count">{steps.length} 步</span>
+          {durationText && (
+            <span className="activity-log-time">
+              <Clock size={11} aria-hidden="true" />
+              {durationText}
+            </span>
+          )}
+        </span>
+        <ChevronRight size={14} className="activity-log-chevron" aria-hidden="true" />
+      </summary>
+      <ActivityTimeline steps={steps} compact />
+    </details>
+  )
 }
 
 export function ChatPage() {
@@ -108,6 +153,7 @@ export function ChatPage() {
 
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
   const [railTab, setRailTab] = useState<WorkbenchTab>('data')
   const [sidebarOpen, setSidebarOpen] = useState(
@@ -123,6 +169,12 @@ export function ChatPage() {
   const shellRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
+  const streamRef = useRef<{
+    controller: AbortController
+    requestId?: string
+    sessionId: string
+    cancelledByUser: boolean
+  } | null>(null)
   const activeAnswerId = activeSession?.activeAnswerId ?? null
 
   const activeMessage = useMemo(() => {
@@ -142,10 +194,23 @@ export function ChatPage() {
   const activeResult = activeMessage?.result ?? null
   const effectiveActiveId = activeMessage?.id ?? null
 
+  const stopStream = () => {
+    const run = streamRef.current
+    if (!run || run.cancelledByUser) return
+    run.cancelledByUser = true
+    setStopping(true)
+    void cancelAgent(run.requestId, run.sessionId).catch(() => {})
+    run.controller.abort()
+  }
+
   const scrollToAnswerStart = (messageId: string) => {
     window.setTimeout(() => {
-      const el = document.querySelector(`[data-message-id="${messageId}"]`)
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const scroller = scrollRef.current
+      const el = scroller?.querySelector(`[data-message-id="${messageId}"]`) as HTMLElement | null
+      if (!scroller || !el) return
+      const top =
+        el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      scroller.scrollTo({ top: Math.max(0, top - 12), behavior: 'smooth' })
     }, 90)
   }
 
@@ -156,7 +221,10 @@ export function ChatPage() {
   useEffect(() => {
     const last = messages[messages.length - 1]
     if (last && last.role === 'assistant' && last.uiExpected && !last.uiFailed) return
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const scroller = scrollRef.current
+    if (scroller) {
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
+    }
   }, [messages])
 
   useEffect(() => {
@@ -233,6 +301,11 @@ export function ChatPage() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      if (streamRef.current) {
+        event.preventDefault()
+        stopStream()
+        return
+      }
       if (railOpen) setRailOpen(false)
       else if (sidebarOpen) setSidebarOpen(false)
     }
@@ -273,6 +346,24 @@ export function ChatPage() {
     )
   }
 
+  const updateActivity = (sessionId: string, messageId: string, activity: ActivityStep) => {
+    updateSessionMessages(sessionId, (list) =>
+      list.map((message) => {
+        if (message.role !== 'assistant' || message.id !== messageId) return message
+        const prev = message.activities || []
+        const index = prev.findIndex((item) => item.stepId === activity.stepId)
+        const next =
+          index >= 0
+            ? prev.map((item, itemIndex) =>
+                itemIndex === index ? { ...item, ...activity } : item,
+              )
+            : [...prev, activity]
+        next.sort((a, b) => (a.seq ?? 9999) - (b.seq ?? 9999))
+        return { ...message, activities: next.slice(-60) }
+      }),
+    )
+  }
+
   const setSessionActiveAnswer = (sessionId: string, answerId: string | null) => {
     setStore((prev) => ({
       ...prev,
@@ -286,33 +377,27 @@ export function ChatPage() {
     window.setTimeout(() => document.getElementById('v5-input')?.focus(), 0)
   }
 
-  const send = async (raw: string) => {
-    const question = raw.trim()
-    if (!question || busy) return
-    const sessionId = activeSessionId
-    if (!sessionId) return
-    if (window.matchMedia('(max-width: 1120px)').matches) {
-      setRailOpen(false)
-      setSidebarOpen(false)
-    }
-
-    const history = buildHistory(messages)
-    const userId = createMessageId('u')
-    const assistantId = createMessageId('a')
-    const userMessage: ChatMessage = { id: userId, role: 'user', text: question }
-    const assistantMessage: ChatMessage = {
-      id: assistantId,
-      role: 'assistant',
-      question,
-      pending: true,
-      status: '正在理解问题',
-    }
-
-    updateSessionMessages(sessionId, (list) => [...list, userMessage, assistantMessage])
-    setInput('')
+  const runStream = async ({
+    question,
+    sessionId,
+    assistantId,
+    history,
+  }: {
+    question: string
+    sessionId: string
+    assistantId: string
+    history: HistoryTurn[]
+  }) => {
     setBusy(true)
-    setActiveCitationId(undefined)
-    setFilter(null)
+    setStopping(false)
+    const controller = new AbortController()
+    const runState = {
+      controller,
+      requestId: undefined as string | undefined,
+      sessionId,
+      cancelledByUser: false,
+    }
+    streamRef.current = runState
 
     const finish = (result: AgentResult, uiExpected = false) => {
       updateAssistant(sessionId, assistantId, {
@@ -324,10 +409,11 @@ export function ChatPage() {
         ui: uiExpected ? '' : undefined,
         uiStreaming: uiExpected,
         uiFailed: false,
+        finishedAt: Date.now(),
       })
       setSessionActiveAnswer(sessionId, assistantId)
       setRailTab(pickTab(result))
-      setRailOpen(hasVisual(result) && window.matchMedia('(min-width: 1121px)').matches)
+      setRailOpen(hasWorkbenchVisual(result) && window.matchMedia('(min-width: 1121px)').matches)
       scrollToAnswerStart(assistantId)
     }
 
@@ -341,8 +427,14 @@ export function ChatPage() {
       const result = await streamAgent(
         question,
         {
+          onRequestId: (requestId) => {
+            if (streamRef.current === runState) runState.requestId = requestId
+          },
           onStatus: (label, detail) => {
             updateAssistant(sessionId, assistantId, { status: label, statusDetail: detail })
+          },
+          onActivity: (activity) => {
+            updateActivity(sessionId, assistantId, activity)
           },
           onResult: (result, meta) => {
             finalResult = result
@@ -382,7 +474,7 @@ export function ChatPage() {
             streamError.message = err.message
           },
         },
-        undefined,
+        controller.signal,
         sessionId,
         history,
       )
@@ -405,6 +497,38 @@ export function ChatPage() {
         }
       }
     } catch (err) {
+      const aborted =
+        runState.cancelledByUser ||
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof ApiError && err.code === 'CANCELLED')
+      if (aborted) {
+        if (finalResult) {
+          finish(finalResult, uiExpected)
+          return
+        }
+        updateSessionMessages(sessionId, (list) =>
+          list.map((message) => {
+            if (message.id !== assistantId || message.role !== 'assistant') return message
+            return {
+              ...message,
+              pending: false,
+              cancelled: true,
+              status: undefined,
+              statusDetail: undefined,
+              finishedAt: Date.now(),
+              uiExpected: false,
+              uiStreaming: false,
+              uiFailed: false,
+              activities: (message.activities || []).map((step) =>
+                step.status === 'running'
+                  ? { ...step, status: 'cancelled' as const }
+                  : step,
+              ),
+            }
+          }),
+        )
+        return
+      }
       if (err instanceof ApiError && err.status === 401) {
         navigate('/login')
         return
@@ -444,8 +568,77 @@ export function ChatPage() {
         })
       }
     } finally {
+      if (streamRef.current === runState) streamRef.current = null
+      setStopping(false)
       setBusy(false)
     }
+  }
+
+  const send = async (raw: string) => {
+    const question = raw.trim()
+    if (!question || busy) return
+    const sessionId = activeSessionId
+    if (!sessionId) return
+    if (window.matchMedia('(max-width: 1120px)').matches) {
+      setRailOpen(false)
+      setSidebarOpen(false)
+    }
+
+    const history = buildHistory(messages)
+    const userId = createMessageId('u')
+    const assistantId = createMessageId('a')
+    const userMessage: ChatMessage = { id: userId, role: 'user', text: question }
+    const assistantMessage: ChatMessage = {
+      id: assistantId,
+      role: 'assistant',
+      question,
+      pending: true,
+      status: '正在理解问题',
+      activities: [],
+      startedAt: Date.now(),
+    }
+
+    updateSessionMessages(sessionId, (list) => [...list, userMessage, assistantMessage])
+    setInput('')
+    setActiveCitationId(undefined)
+    setFilter(null)
+    void runStream({ question, sessionId, assistantId, history })
+  }
+
+  const regenerate = (messageId: string) => {
+    if (busy) return
+    const sessionId = activeSessionId
+    if (!sessionId) return
+    const index = messages.findIndex(
+      (message) => message.id === messageId && message.role === 'assistant',
+    )
+    if (index < 0) return
+    const target = messages[index]
+    if (target.role !== 'assistant' || !target.question) return
+    if (window.matchMedia('(max-width: 1120px)').matches) {
+      setRailOpen(false)
+      setSidebarOpen(false)
+    }
+
+    const history = buildHistory(messages.slice(0, index))
+    updateAssistant(sessionId, messageId, {
+      pending: true,
+      cancelled: false,
+      error: undefined,
+      status: '正在理解问题',
+      statusDetail: undefined,
+      result: undefined,
+      activities: [],
+      startedAt: Date.now(),
+      finishedAt: undefined,
+      uiExpected: false,
+      ui: undefined,
+      uiStreaming: false,
+      uiFailed: false,
+    })
+    setActiveCitationId(undefined)
+    setFilter(null)
+    void runStream({ question: target.question, sessionId, assistantId: messageId, history })
   }
 
   const openCitation = (id: string) => {
@@ -467,6 +660,15 @@ export function ChatPage() {
     setSessionActiveAnswer(activeSessionId, messageId)
     setRailOpen(true)
     setRailTab(pickTab(message.result))
+  }
+
+  const openGraphFor = (messageId: string) => {
+    const message = messages.find((item) => item.id === messageId)
+    if (!message || message.role !== 'assistant' || !message.result?.graph) return
+    if (messageId !== effectiveActiveId) setFilter(null)
+    setSessionActiveAnswer(activeSessionId, messageId)
+    setRailOpen(true)
+    setRailTab('graph')
   }
 
   const handleFilterChange = (messageId: string, next: ChartFilter | null) => {
@@ -545,6 +747,7 @@ export function ChatPage() {
   if (!user) return null
 
   const isEmpty = messages.length === 0
+  const lastAssistantId = [...messages].reverse().find((message) => message.role === 'assistant')?.id
   const pending = [...messages].reverse().find(
     (message): message is Extract<ChatMessage, { role: 'assistant' }> =>
       message.role === 'assistant' && Boolean(message.pending),
@@ -669,14 +872,44 @@ export function ChatPage() {
                       >
                         {message.pending ? (
                           <div className="answer answer-pending">
-                            <div className="thinking-line">
-                              <span className="thinking-dot" />
-                              <strong>{message.status || '正在处理'}</strong>
-                              {message.statusDetail && <small>{message.statusDetail}</small>}
-                            </div>
+                            {message.activities && message.activities.length > 0 ? (
+                              <ActivityTimeline
+                                steps={message.activities}
+                                live
+                                startedAt={message.startedAt}
+                              />
+                            ) : (
+                              <div className="thinking-line">
+                                <span className="thinking-dot" />
+                                <strong>{message.status || '正在处理'}</strong>
+                                {message.statusDetail && <small>{message.statusDetail}</small>}
+                              </div>
+                            )}
                             <div className="skeleton skeleton-line" />
                             <div className="skeleton skeleton-line short" />
                             <div className="skeleton skeleton-card" />
+                          </div>
+                        ) : message.cancelled ? (
+                          <div className="answer answer-cancelled">
+                            <ThinkingLog message={message} />
+                            <div className="cancelled-banner" role="status">
+                              <span className="cancelled-mark" aria-hidden="true">
+                                <Square size={9} fill="currentColor" />
+                              </span>
+                              <div className="cancelled-copy">
+                                <strong>已停止生成</strong>
+                                <small>这次回答已中断，可以重新提问或继续追问。</small>
+                              </div>
+                              <button
+                                type="button"
+                                className="primary-ghost"
+                                onClick={() => regenerate(message.id)}
+                                disabled={busy}
+                              >
+                                <RotateCcw size={13} aria-hidden="true" />
+                                重新提问
+                              </button>
+                            </div>
                           </div>
                         ) : message.error ? (
                           <div className="answer answer-error">
@@ -685,33 +918,48 @@ export function ChatPage() {
                             <button
                               type="button"
                               className="primary-ghost"
-                              onClick={() => send(message.question)}
+                              onClick={() => regenerate(message.id)}
+                              disabled={busy}
                             >
                               重试
                             </button>
                           </div>
                         ) : message.result ? (
-                          message.uiExpected && !message.uiFailed ? (
-                            <OpenUIAnswer
-                              result={message.result}
-                              ui={message.ui || ''}
-                              streaming={Boolean(message.uiStreaming)}
-                              onCitation={(id) => openCitationFrom(message.id, id)}
-                              onAsk={send}
-                              onOpenWorkbench={() => openWorkbenchFor(message.id)}
-                              filter={message.id === effectiveActiveId ? filter : null}
-                              onFilterChange={(next) => handleFilterChange(message.id, next)}
-                            />
-                          ) : (
-                            <AnswerView
-                              result={message.result}
-                              onCitation={(id) => openCitationFrom(message.id, id)}
-                              onAsk={send}
-                              onOpenWorkbench={() => openWorkbenchFor(message.id)}
-                              filter={message.id === effectiveActiveId ? filter : null}
-                              onFilterChange={(next) => handleFilterChange(message.id, next)}
-                            />
-                          )
+                          <>
+                            <ThinkingLog message={message} />
+                            {message.uiExpected && !message.uiFailed ? (
+                              <OpenUIAnswer
+                                result={message.result}
+                                ui={message.ui || ''}
+                                streaming={Boolean(message.uiStreaming)}
+                                onCitation={(id) => openCitationFrom(message.id, id)}
+                                onAsk={send}
+                                onOpenWorkbench={() => openWorkbenchFor(message.id)}
+                                onOpenGraph={() => openGraphFor(message.id)}
+                                onRegenerate={
+                                  message.id === lastAssistantId && !busy
+                                    ? () => regenerate(message.id)
+                                    : undefined
+                                }
+                                filter={message.id === effectiveActiveId ? filter : null}
+                                onFilterChange={(next) => handleFilterChange(message.id, next)}
+                              />
+                            ) : (
+                              <AnswerView
+                                result={message.result}
+                                onCitation={(id) => openCitationFrom(message.id, id)}
+                                onAsk={send}
+                                onOpenWorkbench={() => openWorkbenchFor(message.id)}
+                                onRegenerate={
+                                  message.id === lastAssistantId && !busy
+                                    ? () => regenerate(message.id)
+                                    : undefined
+                                }
+                                filter={message.id === effectiveActiveId ? filter : null}
+                                onFilterChange={(next) => handleFilterChange(message.id, next)}
+                              />
+                            )}
+                          </>
                         ) : null}
                       </div>
                     ),
@@ -728,6 +976,8 @@ export function ChatPage() {
                   value={input}
                   onChange={setInput}
                   onSend={() => send(input)}
+                  onStop={stopStream}
+                  stopping={stopping}
                   busy={busy}
                   placeholder="继续问，或换一个角度…"
                 />

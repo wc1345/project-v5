@@ -1,0 +1,32 @@
+{
+  "_comment": "关系类型 → 中文。图谱里 relation_type 是英文枚举，展示层统一走这里，改文案不用动代码。",
+  "relations": {
+    "belongs_to": "属于",
+    "authored_by": "编写",
+    "assigned_to": "负责",
+    "includes": "包含",
+    "reviews": "评审",
+    "has_skill": "具备技能",
+    "trains": "训练",
+    "uses": "使用",
+    "created_by": "创建",
+    "based_on": "基于",
+    "for": "服务于",
+    "held_by": "主办",
+    "about": "关于",
+    "paid_to": "支付给",
+    "handled_by": "处理",
+    "issued_for": "开给",
+    "signed_with": "签约",
+    "pays": "付款",
+    "annotates": "标注",
+    "concludes": "结论",
+    "has_tag": "标签",
+    "derived_from": "源自",
+    "delivers": "交付",
+    "refunds": "退款给",
+    "related_to": "相关",
+    "improves": "改进",
+    "powers": "支撑"
+  }
+}

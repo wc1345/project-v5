@@ -38,6 +38,8 @@ function blockToMarkdown(block: Block, citations: Citation[]): string[] {
   switch (block.type) {
     case 'headline':
       return [`## ${inline(block.text, citations)}`]
+    case 'subheading':
+      return [`### ${inline(block.text, citations)}`]
     case 'metrics':
       return block.items.flatMap((item) => {
         const value = `${item.value}${item.unit || ''}`
@@ -45,6 +47,12 @@ function blockToMarkdown(block: Block, citations: Citation[]): string[] {
         return [`- **${item.label}**：${value}${delta}`]
       })
     case 'paragraph':
+      if (block.segments && block.segments.length) {
+        const text = block.segments
+          .map((segment) => (segment.bold ? `**${segment.text}**` : segment.text))
+          .join('')
+        return [inline(text, citations)]
+      }
       return [inline(block.text, citations)]
     case 'chart': {
       const table = chartToTable(block.spec)
@@ -56,6 +64,16 @@ function blockToMarkdown(block: Block, citations: Citation[]): string[] {
     }
     case 'table':
       return [block.spec.title ? `### ${block.spec.title}` : '', markdownTable(block.spec, citations)]
+    case 'progress': {
+      const unit = block.unit ? ` ${block.unit}` : ''
+      return [
+        block.title ? `### ${block.title}` : '',
+        ...block.items.map((item) => {
+          const rate = typeof item.rate === 'number' ? item.rate : item.budget > 0 ? (item.actual / item.budget) * 100 : 0
+          return `- **${item.label}**：预算 ${item.budget}${unit}，实际 ${item.actual}${unit}，执行率 ${rate.toFixed(1)}%`
+        }),
+      ]
+    }
     case 'caveat':
       return [`> **${block.title || '口径'}** ${inline(block.text, citations)}`]
     case 'clarify':
@@ -165,7 +183,12 @@ export function answerToCsv(result: AgentResult): string {
   if (!sections.length) {
     const text = result.blocks
       .map((block) => {
-        if (block.type === 'headline' || block.type === 'paragraph' || block.type === 'caveat') {
+        if (
+          block.type === 'headline' ||
+          block.type === 'subheading' ||
+          block.type === 'paragraph' ||
+          block.type === 'caveat'
+        ) {
           return block.text
         }
         return ''
@@ -183,10 +206,12 @@ export function answerToJson(result: AgentResult): string {
 }
 
 export function answerFileBase(result: AgentResult): string {
-  const firstHeadline = result.blocks.find((block) => block.type === 'headline')
+  const firstHeadline = result.blocks.find(
+    (block) => block.type === 'headline' || block.type === 'subheading',
+  )
   const raw =
     result.title ||
-    (firstHeadline && firstHeadline.type === 'headline' ? firstHeadline.text : '') ||
+    (firstHeadline ? firstHeadline.text : '') ||
     'answer'
   const base = raw
     .replace(/\[\[[^\]]+\]\]/g, '')

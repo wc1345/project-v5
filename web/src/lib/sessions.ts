@@ -1,4 +1,4 @@
-import type { AgentResult } from '../api/types'
+import type { ActivityStep, AgentResult } from '../api/types'
 
 export type ChatMessage =
   | { id: string; role: 'user'; text: string }
@@ -7,10 +7,14 @@ export type ChatMessage =
       role: 'assistant'
       question: string
       pending?: boolean
+      cancelled?: boolean
       status?: string
       statusDetail?: string
       result?: AgentResult
       error?: string
+      activities?: ActivityStep[]
+      startedAt?: number
+      finishedAt?: number
       ui?: string
       uiExpected?: boolean
       uiStreaming?: boolean

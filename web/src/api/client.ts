@@ -1,4 +1,5 @@
 import type {
+  ActivityStep,
   AgentEvent,
   AgentResult,
   GraphData,
@@ -97,7 +98,9 @@ export async function askOnce(
 }
 
 export interface StreamHandlers {
+  onRequestId?: (requestId: string) => void
   onStatus?: (label: string, detail?: string) => void
+  onActivity?: (activity: ActivityStep) => void
   onResult?: (result: AgentResult, meta?: { ui?: boolean }) => void
   onUiChunk?: (delta: string) => void
   onUiDone?: () => void
@@ -108,7 +111,7 @@ export interface StreamHandlers {
 function dispatchFrame(
   block: string,
   handlers: StreamHandlers,
-  sink: { result?: AgentResult; requestId?: string; error?: ApiError },
+  sink: { result?: AgentResult; requestId?: string; error?: ApiError; cancelled?: string },
 ): void {
   let event = 'message'
   const dataLines: string[] = []
@@ -125,14 +128,36 @@ function dispatchFrame(
   }
   const type = payload.type || event
 
-  if (type === 'status') {
+  if (type === 'start') {
+    if (payload.requestId) {
+      sink.requestId = payload.requestId
+      handlers.onRequestId?.(payload.requestId)
+    }
+  } else if (type === 'status') {
     handlers.onStatus?.(payload.label || '处理中', payload.detail)
+  } else if (type === 'activity' && payload.stepId) {
+    handlers.onActivity?.({
+      stepId: payload.stepId,
+      seq: payload.seq,
+      kind: payload.kind || 'phase',
+      status: payload.status || 'running',
+      label: payload.label || '处理中',
+      tool: payload.tool,
+      detail: payload.detail,
+      reasoning: payload.reasoning,
+      elapsedMs: payload.elapsedMs,
+      rows: payload.rows,
+      ts: payload.ts,
+      requestId: payload.requestId,
+    })
   } else if (type === 'result' && payload.result) {
     sink.result = payload.result
     handlers.onResult?.(payload.result, { ui: payload.ui })
   } else if (type === 'ui') {
     if (payload.done) handlers.onUiDone?.()
     else if (payload.delta) handlers.onUiChunk?.(payload.delta)
+  } else if (type === 'cancelled') {
+    sink.cancelled = payload.message || '已停止生成'
   } else if (type === 'done') {
     sink.requestId = payload.requestId
   } else if (type === 'error') {
@@ -140,6 +165,13 @@ function dispatchFrame(
     sink.error = err
     handlers.onError?.(err)
   }
+}
+
+export async function cancelAgent(requestId?: string, sessionId?: string): Promise<{ ok: boolean; cancelled?: boolean }> {
+  return apiFetch('/api/agent/cancel', {
+    method: 'POST',
+    body: JSON.stringify({ requestId: requestId || '', sessionId: sessionId || '' }),
+  })
 }
 
 export async function streamAgent(
@@ -166,7 +198,7 @@ export async function streamAgent(
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
-  const sink: { result?: AgentResult; requestId?: string; error?: ApiError } = {}
+  const sink: { result?: AgentResult; requestId?: string; error?: ApiError; cancelled?: string } = {}
   let buffer = ''
 
   try {
@@ -183,6 +215,7 @@ export async function streamAgent(
   }
 
   if (!sink.result) {
+    if (sink.cancelled) throw new ApiError(sink.cancelled, 0, 'CANCELLED')
     // 服务端明确发了 error 事件就原样抛出，不要退化成“流式响应不完整”再触发一次自动重问
     if (sink.error) throw sink.error
     throw new ApiError('流式响应不完整，未收到结果')
@@ -195,11 +228,13 @@ export async function fetchGraph(
   focus: string,
   depth: number | 'auto' = 'auto',
   expandType?: string,
+  mode?: 'related' | 'full',
 ): Promise<GraphData> {
   const depthPart = depth === 'auto' ? 'auto' : String(depth)
   const expandPart = expandType ? `&expand_type=${encodeURIComponent(expandType)}` : ''
+  const modePart = mode ? `&mode=${encodeURIComponent(mode)}` : ''
   return apiFetch(
-    `/api/graph/neighbors?focus=${encodeURIComponent(focus)}&depth=${depthPart}${expandPart}`,
+    `/api/graph/neighbors?focus=${encodeURIComponent(focus)}&depth=${depthPart}${expandPart}${modePart}`,
   )
 }
 

@@ -1,0 +1,3837 @@
+# 自动生成草案：请评审后手改，以本文件为唯一口径。
+# 生成：data_gen/gen_ontology_draft.py
+version: 0.1.0-draft
+updated_at: '2026-12-11'
+status: draft
+stats:
+  objects: 138474
+  relations: 172020
+  object_types: 67
+  relation_types: 27
+build_source:
+  objects: raw/canonical/object_instance.csv
+  relations: raw/canonical/relation_instance.csv
+  note: P2 起以 canonical 为构建源；structured/ 下的业务表保留作人类阅读
+objects:
+  annotation_task:
+    label: 标注任务
+    domain: rd
+    key: ant_code
+    key_columns:
+    - ant_code
+    display_column: ant_code
+    display: &id001
+      src: column
+    count: 320
+    source: raw/structured/annotation_task.csv
+    attributes:
+      ds_code:
+        type: reference
+        nullable: false
+        references:
+          type: dataset
+      annot_type:
+        type: enum
+        values:
+        - 关键点
+        - 图像分类
+        - 实体识别
+        - 对话改写
+        - 情感标注
+        - 指令跟随
+        - 文本分类
+        - 文本摘要
+        - 目标框选
+        - 语音转录
+        nullable: false
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      quality:
+        type: decimal
+        nullable: false
+      start_date:
+        type: date
+        nullable: false
+      end_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已取消
+        - 已完成
+        - 已暂停
+        - 进行中
+        nullable: false
+    observed_permissions:
+      sensitive: 320
+  asset:
+    label: 资产
+    domain: finance
+    key: ast_code
+    key_columns:
+    - ast_code
+    display_column: name
+    display: *id001
+    count: 250
+    source: raw/structured/asset.csv
+    attributes:
+      asset_type:
+        type: enum
+        values:
+        - GPU卡
+        - 手机
+        - 打印机
+        - 显示器
+        - 服务器
+        - 空调
+        - 笔记本
+        - 网络设备
+        nullable: false
+      specification:
+        type: string
+        nullable: true
+      owner_dept:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      acquire_date:
+        type: date
+        nullable: false
+      cost:
+        type: integer
+        nullable: false
+        unit: 元
+      status:
+        type: enum
+        values:
+        - 在用
+        - 已报废
+        - 维修中
+        - 闲置
+        nullable: false
+      location:
+        type: enum
+        values:
+        - 上海分公司
+        - 北京总部
+        - 深圳办事处
+        - 远程/云
+        nullable: false
+    observed_permissions:
+      admin_only: 250
+  attendance_monthly:
+    label: 考勤记录
+    domain: finance
+    key: att_code
+    key_columns:
+    - att_code
+    display_column: att_code
+    display:
+      src: template
+      fmt: '{emp_code} · {year}-{month}'
+    count: 4560
+    source: raw/structured/attendance_monthly.csv
+    attributes:
+      emp_code:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      year:
+        type: integer
+        nullable: false
+      month:
+        type: integer
+        nullable: false
+      work_days:
+        type: integer
+        nullable: false
+        unit: 天
+      leave_days:
+        type: integer
+        nullable: false
+        unit: 天
+      overtime_h:
+        type: integer
+        nullable: false
+      late_count:
+        type: integer
+        nullable: false
+        unit: 件
+      absent_days:
+        type: integer
+        nullable: false
+        unit: 天
+    observed_permissions:
+      admin_only: 4560
+  budget:
+    label: 预算
+    domain: finance
+    key: bg_code
+    key_columns:
+    - bg_code
+    display_column: bg_code
+    display: *id001
+    count: 28
+    source: raw/structured/budget.csv
+    attributes:
+      dep_code:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      fiscal_year:
+        type: integer
+        nullable: false
+      category:
+        type: enum
+        values:
+        - 云资源
+        - 人力
+        - 办公
+        - 硬件
+        - 营销
+        nullable: false
+      planned_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      actual_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      status:
+        type: enum
+        values:
+        - 已冻结
+        - 已完成
+        - 执行中
+        nullable: false
+    observed_permissions:
+      sensitive: 28
+  bug:
+    label: 缺陷
+    domain: delivery
+    key: bug_code
+    key_columns:
+    - bug_code
+    display_column: title
+    display: *id001
+    count: 2776
+    source: raw/structured/bug.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      bug_type:
+        type: enum
+        values:
+        - 兼容性
+        - 功能缺陷
+        - 安全隐患
+        - 性能问题
+        - 文档问题
+        - 用户体验
+        nullable: false
+      severity:
+        type: enum
+        values:
+        - S0-Critical
+        - S1-High
+        - S2-Medium
+        - S3-Low
+        nullable: false
+      assignee_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      reporter_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      status:
+        type: enum
+        values:
+        - Closed
+        - Confirmed
+        - Fixed
+        - InProgress
+        - Open
+        - Reopened
+        - Verified
+        nullable: false
+      created_date:
+        type: date
+        nullable: false
+      resolved_date:
+        type: date
+        nullable: true
+      target_release:
+        type: string
+        nullable: false
+    observed_permissions:
+      rd_only: 2776
+  change_order:
+    label: 变更单
+    domain: delivery
+    key: co_code
+    key_columns:
+    - co_code
+    display_column: title
+    display: *id001
+    count: 631
+    source: raw/structured/change_order.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      type:
+        type: enum
+        values:
+        - 回滚变更
+        - 常规变更
+        - 标准变更
+        - 紧急变更
+        nullable: false
+      description:
+        type: string
+        nullable: true
+      submitted_date:
+        type: date
+        nullable: false
+      approved_date:
+        type: date
+        nullable: false
+      implementer_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      status:
+        type: enum
+        values:
+        - 已取消
+        - 已完成
+        - 已批准
+        - 已驳回
+        - 待审批
+        nullable: false
+      impact_level:
+        type: enum
+        values:
+        - 中
+        - 低
+        - 紧急
+        - 高
+        nullable: false
+    observed_permissions:
+      rd_only: 631
+  cloud_bill:
+    label: 云账单
+    domain: finance
+    key: cb_code
+    key_columns:
+    - cb_code
+    display_column: cb_code
+    display: *id001
+    count: 92
+    source: raw/structured/cloud_bill.csv
+    attributes:
+      provider:
+        type: enum
+        values:
+        - AWS
+        - 华为云
+        - 火山引擎
+        - 阿里云
+        nullable: false
+      bill_month:
+        type: string
+        nullable: false
+      total_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      gpu_cost:
+        type: integer
+        nullable: false
+        unit: 元
+      storage_cost:
+        type: integer
+        nullable: false
+        unit: 元
+      network_cost:
+        type: integer
+        nullable: false
+        unit: 元
+      other_cost:
+        type: integer
+        nullable: false
+        unit: 元
+      details:
+        type: string
+        nullable: true
+    observed_permissions:
+      sensitive: 92
+  code_review:
+    label: 代码评审
+    domain: knowledge
+    key: review_code
+    key_columns:
+    - review_code
+    display_column: review_code
+    display: *id001
+    count: 2278
+    source: raw/structured/code_review.csv
+    attributes:
+      pr_code:
+        type: reference
+        nullable: false
+        references:
+          type: git_pr
+      reviewer_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      review_result:
+        type: enum
+        values:
+        - 拒绝
+        - 要求修改
+        - 通过
+        nullable: false
+      review_date:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 2278
+  commission:
+    label: 佣金
+    domain: sales
+    key: comm_code
+    key_columns:
+    - comm_code
+    display_column: comm_code
+    display:
+      src: template
+      fmt: '{emp_code} · {period}'
+    count: 739
+    source: raw/structured/commission.csv
+    attributes:
+      emp_code:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      cont_code:
+        type: reference
+        nullable: false
+        references:
+          type: contract
+      period:
+        type: enum
+        values:
+        - 2026-Q1
+        - 2026-Q2
+        - 2026-Q3
+        - 2026-Q4
+        nullable: false
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      base_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      rate:
+        type: decimal
+        nullable: false
+        unit: '%'
+      paid_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已发放
+        - 已计提
+        - 待发放
+        nullable: false
+  competition_intel:
+    label: 竞品情报
+    domain: customer
+    key: comp_code
+    key_columns:
+    - comp_code
+    display_column: comp_code
+    display: *id001
+    count: 100
+    source: raw/structured/competition_intel.csv
+    attributes:
+      lead_code:
+        type: reference
+        nullable: false
+        references:
+          type: lead
+      opp_code:
+        type: reference
+        nullable: false
+        references:
+          type: opportunity
+      competitor:
+        type: enum
+        values:
+        - MiniMax
+        - 商汤科技
+        - 月之暗面
+        - 百度智能云
+        - 科大讯飞
+        - 腾讯云
+        - 阶跃星辰
+        - 阿里云
+        - 零一万物
+        nullable: false
+      product:
+        type: enum
+        values:
+        - AI 基础设施
+        - Agent 平台
+        - 大模型 API
+        - 推荐系统
+        - 数据标注
+        - 智能客服
+        nullable: false
+      price:
+        type: string
+        nullable: false
+      strategy:
+        type: enum
+        values:
+        - 免费试用
+        - 技术方案差异化
+        - 捆绑销售
+        - 政府关系
+        - 降价竞标
+        - 高层公关
+        nullable: false
+      source_date:
+        type: date
+        nullable: false
+      note:
+        type: enum
+        values:
+        - 公开信息
+        - 合作伙伴信息
+        - 客户内部线人透露
+        - 招标公告
+        - 销售调研
+        nullable: false
+  contract:
+    label: 合同
+    domain: sales
+    key: cont_code
+    key_columns:
+    - cont_code
+    display_column: title
+    display:
+      src: prop
+      field: title
+    count: 400
+    source: raw/structured/contract.csv
+    attributes:
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      cont_type:
+        type: enum
+        values:
+        - SaaS订阅合同
+        - 服务合同
+        - 框架合同
+        - 补充协议
+        - 试用合同
+        - 采购合同
+        - 项目合同
+        nullable: false
+      template:
+        type: enum
+        values:
+        - 公司模板A
+        - 双方定制
+        - 客户提供模板
+        - 行业模板B
+        nullable: false
+      total_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      sign_date:
+        type: date
+        nullable: false
+      effective_date:
+        type: date
+        nullable: false
+      expiry_date:
+        type: date
+        nullable: false
+      payment_terms:
+        type: enum
+        values:
+        - 一次性付
+        - 分季度付
+        - 年度预付
+        - 按使用量月付
+        - 月结30天
+        - 预付30%/月结
+        nullable: false
+      currency:
+        type: enum
+        values:
+        - CNY
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      status:
+        type: enum
+        values:
+        - 已取消
+        - 已完成
+        - 已暂停
+        - 已终止
+        - 执行中
+        nullable: false
+      approval_code:
+        type: string
+        nullable: false
+  contract_clause:
+    label: 合同条款
+    domain: sales
+    key: clause_code
+    key_columns:
+    - clause_code
+    display_column: clause_code
+    display:
+      src: template
+      fmt: '{id} · {cont_code}'
+    count: 3925
+    source: raw/structured/contract_clause.csv
+    attributes:
+      cont_code:
+        type: reference
+        nullable: false
+        references:
+          type: contract
+      seq:
+        type: integer
+        nullable: false
+      section:
+        type: string
+        nullable: false
+      title:
+        type: string
+        nullable: false
+      content:
+        type: string
+        nullable: false
+      clause_type:
+        type: enum
+        values:
+        - 特殊约定
+        - 行业规范
+        - 补充条款
+        - 通用条款
+        nullable: false
+  cost_record:
+    label: 成本
+    domain: finance
+    key: cr_code
+    key_columns:
+    - cr_code
+    display_column: cr_code
+    display: *id001
+    count: 4286
+    source: raw/structured/cost_record.csv
+    attributes:
+      category:
+        type: enum
+        values:
+        - 人力成本
+        nullable: false
+      subcategory:
+        type: enum
+        values:
+        - 外包服务费
+        - 实习生工资
+        - 研发人员薪资
+        - 管理层薪酬
+        - 销售团队佣金
+        nullable: false
+      dep_code:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      account_code:
+        type: string
+        nullable: false
+      incur_date:
+        type: date
+        nullable: false
+      description:
+        type: string
+        nullable: false
+    observed_permissions:
+      sensitive: 4286
+  customer:
+    label: 客户
+    domain: customer
+    key: cust_code
+    key_columns:
+    - cust_code
+    display_column: name
+    display:
+      src: prop
+      field: name
+    count: 35
+    source: raw/structured/customer.csv
+    attributes:
+      industry:
+        type: enum
+        values:
+        - 互联网平台
+        - 传媒娱乐
+        - 医疗健康
+        - 政企服务
+        - 教育科技
+        - 智能制造
+        - 金融科技
+        - 零售电商
+        nullable: false
+      scale:
+        type: enum
+        values:
+        - 上市公司
+        - 中型企业
+        - 大型集团
+        - 小企业/初创
+        nullable: false
+      revenue_level:
+        type: enum
+        values:
+        - 亿元级
+        - 千万级
+        - 百万级
+        nullable: false
+      region:
+        type: enum
+        values:
+        - 东北
+        - 华东
+        - 华中
+        - 华北
+        - 华南
+        - 西南
+        nullable: false
+      contact_count:
+        type: integer
+        nullable: false
+        unit: 件
+      source:
+        type: enum
+        values:
+        - 合作伙伴
+        - 官网
+        - 市场活动
+        - 老客户推荐
+        nullable: false
+      first_contact:
+        type: date
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+    observed_permissions:
+      public: 35
+  customer_contact:
+    label: 客户联系人
+    domain: customer
+    key: contact_code
+    key_columns:
+    - contact_code
+    display_column: name
+    display: *id001
+    count: 162
+    source: raw/structured/customer_contact.csv
+    attributes:
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      title:
+        type: enum
+        values:
+        - CTO/CIO
+        - IT经理
+        - 业务负责人
+        - 总经理
+        - 技术总监
+        - 法务
+        - 财务经理
+        - 采购经理
+        nullable: false
+      phone:
+        type: integer
+        nullable: false
+      email:
+        type: string
+        nullable: false
+      is_decision_maker:
+        type: enum
+        values:
+        - 否
+        - 是
+        nullable: false
+  customer_followup:
+    label: 客户跟进
+    domain: customer
+    key: fu_code
+    key_columns:
+    - fu_code
+    display_column: fu_code
+    display: *id001
+    count: 432
+    source: raw/structured/customer_followup.csv
+    attributes:
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      emp_code:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      fu_date:
+        type: date
+        nullable: false
+      fu_type:
+        type: enum
+        values:
+        - 会议
+        - 拜访
+        - 方案评审
+        - 演示活动
+        - 电话
+        - 线上Demo
+        - 邮件
+        nullable: false
+      content:
+        type: enum
+        values:
+        - 完成 POC 测试，准确率达到92%，客户很满意
+        - 客户反馈上线后 Bug 较多，已派技术支持跟进
+        - 客户提出增加 RAG 模块需求，需要额外报价
+        - 客户方 CTO 换人，需要重新进行技术对接
+        - 客户评估了智云科技的智能客服方案，表示感兴趣
+        - 拜访客户总部，双方高层就战略合作交换意见
+        - 探讨大模型 API 合作事宜，客户提到预算千万级
+        - 提交了技术方案等待客户内部评审
+        - 确认采购意向，正在走内部审批流程
+        - 续约谈判：客户希望按年付方式签框架合同
+        nullable: false
+      next_action_date:
+        type: date
+        nullable: false
+  customer_risk:
+    label: 客户风险
+    domain: customer
+    key: risk_code
+    key_columns:
+    - risk_code
+    display_column: risk_code
+    display: *id001
+    count: 17
+    source: raw/structured/customer_risk.csv
+    attributes:
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      risk_type:
+        type: enum
+        values:
+        - 信用风险
+        - 合规风险
+        - 技术风险
+        - 流失风险
+        - 竞争风险
+        nullable: false
+      severity:
+        type: enum
+        values:
+        - 中
+        - 低
+        - 紧急
+        - 高
+        nullable: false
+      desc:
+        type: string
+        nullable: false
+      found_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 升级中
+        - 已处理
+        - 已接受
+        - 监控中
+        nullable: false
+  customer_tag:
+    label: 客户标签
+    domain: customer
+    key: tag_code
+    key_columns:
+    - tag_code
+    display_column: name
+    display: *id001
+    count: 30
+    source: raw/structured/customer_tag.csv
+    attributes:
+      category:
+        type: enum
+        values:
+        - 优先级
+        - 成熟度
+        - 来源
+        - 行业
+        - 规模
+        - 预算
+        nullable: false
+    observed_permissions:
+      public: 30
+  customer_tag_rel:
+    label: 客户标签关联
+    domain: customer
+    key: cust_code
+    key_columns:
+    - cust_code
+    - tag_code
+    display_column: cust_code
+    display:
+      src: template
+      fmt: '{cust_code} · {tag_code}'
+    count: 175
+    source: raw/structured/customer_tag_rel.csv
+    attributes: {}
+  dataset:
+    label: 数据集
+    domain: rd
+    key: ds_code
+    key_columns:
+    - ds_code
+    display_column: name
+    display: *id001
+    count: 4970
+    source: raw/structured/dataset.csv
+    attributes:
+      category:
+        type: enum
+        values:
+        - 通用中文语料
+        nullable: false
+      size_k:
+        type: integer
+        nullable: false
+        unit: K
+      format:
+        type: enum
+        values:
+        - Audio
+        - CSV
+        - Images
+        - JSON
+        - Parquet
+        - TFRecord
+        - Video
+        nullable: false
+      license:
+        type: enum
+        values:
+        - 不可对外
+        - 公开
+        - 内部
+        - 商业授权
+        nullable: false
+      owner_dept:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      created_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 在用
+        - 已废弃
+        - 归档
+        nullable: false
+    observed_permissions:
+      rd_only: 4970
+  department:
+    label: 部门
+    domain: hr
+    key: dept_code
+    key_columns:
+    - dept_code
+    display_column: name
+    display: *id001
+    count: 14
+    source: raw/structured/department.csv
+    attributes:
+      description:
+        type: string
+        nullable: false
+      headcount:
+        type: integer
+        nullable: false
+      parent_code:
+        type: string
+        nullable: true
+      status:
+        type: enum
+        values:
+        - 运行中
+        nullable: false
+  deploy_record:
+    label: 部署记录
+    domain: delivery
+    key: dep_code
+    key_columns:
+    - dep_code
+    display_column: dep_code
+    display: *id001
+    count: 1560
+    source: raw/structured/deploy_record.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      target_env:
+        type: enum
+        values:
+        - dev
+        - pre-production
+        - production
+        - staging
+        nullable: false
+      version:
+        type: enum
+        values:
+        - hotfix-20261015
+        - v1.0.0
+        - v1.1.0
+        - v1.1.1
+        - v1.2.0
+        - v2.0.0
+        nullable: false
+      deploy_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 失败
+        - 成功
+        - 部分成功
+        nullable: false
+      duration_min:
+        type: integer
+        nullable: false
+        unit: '%'
+      rollback_flag:
+        type: enum
+        values:
+        - 否
+        - 是
+        nullable: false
+      operator_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+    observed_permissions:
+      rd_only: 1560
+  doc:
+    label: 文档
+    domain: rd
+    key: doc_code
+    key_columns:
+    - doc_code
+    display_column: title
+    display: *id001
+    count: 98
+    source: raw/structured/doc.csv
+    attributes:
+      doc_type:
+        type: string
+        nullable: false
+      author_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      owner_dept:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      content_summary:
+        type: string
+        nullable: false
+      created_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已归档
+        - 正式版
+        - 草稿
+        nullable: false
+    observed_permissions:
+      public: 98
+  doc_commit:
+    label: 文档版本
+    domain: knowledge
+    key: doc_code
+    key_columns:
+    - doc_code
+    display_column: doc_code
+    display: *id001
+    count: 294
+    source: raw/structured/doc_commit.csv
+    attributes:
+      version:
+        type: enum
+        values:
+        - v1.0
+        - v1.1
+        - v2.0
+        nullable: false
+      author_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      commit_date:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 294
+  employee:
+    label: 员工
+    domain: hr
+    key: emp_code
+    key_columns:
+    - emp_code
+    display_column: name
+    display:
+      src: prop
+      field: name
+    count: 190
+    source: raw/structured/employee.csv
+    attributes:
+      email:
+        type: string
+        nullable: false
+      phone:
+        type: integer
+        nullable: false
+      dept_code:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      team_code:
+        type: reference
+        nullable: true
+        references:
+          type: team
+      position:
+        type: string
+        nullable: false
+      salary_grade:
+        type: enum
+        values:
+        - M5
+        - M6
+        - M7
+        - M8
+        - M9
+        - P3
+        - P4
+        - P5
+        - P6
+        - P7
+        nullable: false
+      hire_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 在职
+        - 离职
+        nullable: false
+  employee_skill:
+    label: 员工技能
+    domain: hr
+    key: emp_code
+    key_columns:
+    - emp_code
+    - skill_code
+    display_column: emp_code
+    display:
+      src: template
+      fmt: '{emp_code} · {skill_code}'
+    count: 3013
+    source: raw/structured/employee_skill.csv
+    attributes:
+      level:
+        type: enum
+        values:
+        - 专家
+        - 中级
+        - 入门
+        - 初级
+        - 高级
+        nullable: false
+      years:
+        type: decimal
+        nullable: false
+  experiment:
+    label: 实验
+    domain: rd
+    key: exp_code
+    key_columns:
+    - exp_code
+    display_column: method
+    display:
+      src: prop
+      field: method
+      max: 28
+    count: 2362
+    source: raw/structured/experiment.csv
+    attributes:
+      model_code:
+        type: reference
+        nullable: false
+        references:
+          type: model
+      base_model:
+        type: enum
+        values:
+        - Llama3
+        - ResNet
+        - 从头训练
+        nullable: false
+      gpu_type:
+        type: enum
+        values:
+        - '4090'
+        - A100
+        - A800
+        - H100
+        - V100
+        nullable: false
+      gpu_count:
+        type: integer
+        nullable: false
+        unit: 件
+      dataset_primary:
+        type: reference
+        nullable: false
+        references:
+          type: dataset
+      loss_final:
+        type: decimal
+        nullable: false
+      accuracy:
+        type: decimal
+        nullable: false
+      cost_total:
+        type: integer
+        nullable: false
+        unit: 元
+      start_date:
+        type: date
+        nullable: false
+      duration_h:
+        type: integer
+        nullable: false
+        unit: '%'
+      status:
+        type: enum
+        values:
+        - 失败
+        - 已取消
+        - 成功
+        - 进行中
+        - 部分成功
+        nullable: false
+    observed_permissions:
+      rd_only: 2362
+  experiment_conclusion:
+    label: 实验结论
+    domain: rd
+    key: conc_code
+    key_columns:
+    - conc_code
+    display_column: title
+    display: *id001
+    count: 236
+    source: raw/structured/experiment_conclusion.csv
+    attributes:
+      exp_code:
+        type: reference
+        nullable: false
+        references:
+          type: experiment
+      content:
+        type: string
+        nullable: false
+      is_decision:
+        type: enum
+        values:
+        - 否
+        - 是
+        nullable: false
+    observed_permissions:
+      rd_only: 236
+  faqs:
+    label: FAQ
+    domain: knowledge
+    key: faq_code
+    key_columns:
+    - faq_code
+    display_column: faq_code
+    display: *id001
+    count: 400
+    source: raw/structured/faqs.csv
+    attributes:
+      doc_type:
+        type: enum
+        values:
+        - API参考
+        - 使用指南
+        - 内部FAQ
+        - 制度解答
+        - 常见问题
+        nullable: false
+      question:
+        type: string
+        nullable: false
+      answer:
+        type: string
+        nullable: false
+      category:
+        type: enum
+        values:
+        - 产品
+        - 制度
+        - 技术
+        - 法务
+        - 流程
+        - 福利
+        - 财务
+        nullable: false
+      tags:
+        type: enum
+        values:
+        - Agent
+        - GPU
+        - RAG
+        - 合同
+        - 培训
+        - 大模型
+        - 报销
+        nullable: false
+      created_date:
+        type: date
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      hit_count:
+        type: integer
+        nullable: false
+        unit: 件
+      status:
+        type: enum
+        values:
+        - 已归档
+        - 正式
+        - 草稿
+        nullable: false
+    observed_permissions:
+      admin_only: 400
+  git_commit:
+    label: 代码提交
+    domain: rd
+    key: repo_code
+    key_columns:
+    - repo_code
+    display_column: repo_code
+    display:
+      src: column
+      _note: name 列已是 commit message
+    count: 25565
+    source: raw/structured/git_commit.csv
+    attributes:
+      commit_sha:
+        type: string
+        nullable: false
+      author_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      branch:
+        type: enum
+        values:
+        - develop
+        - feature/x
+        - hotfix/y
+        - main
+        - master
+        nullable: false
+      commit_date:
+        type: date
+        nullable: false
+      files_changed:
+        type: integer
+        nullable: false
+      lines_add:
+        type: integer
+        nullable: false
+      lines_del:
+        type: integer
+        nullable: false
+      message:
+        type: string
+        nullable: false
+    observed_permissions:
+      rd_only: 25565
+  git_pr:
+    label: 合并请求
+    domain: rd
+    key: pr_code
+    key_columns:
+    - pr_code
+    display_column: title
+    display: *id001
+    count: 2278
+    source: raw/structured/git_pr.csv
+    attributes:
+      repo_code:
+        type: reference
+        nullable: false
+        references:
+          type: git_repo
+      author_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      reviewer_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      status:
+        type: enum
+        values:
+        - 冲突中
+        - 已关闭
+        - 已合并
+        - 待评审
+        - 评审中
+        nullable: false
+      created_date:
+        type: date
+        nullable: false
+      merged_date:
+        type: date
+        nullable: true
+      labels:
+        type: enum
+        values:
+        - breaking-change
+        - bugfix
+        - docs
+        - enhancement
+        - performance
+        - refactor
+        - test
+        nullable: false
+    observed_permissions:
+      rd_only: 2278
+  git_repo:
+    label: 代码仓库
+    domain: rd
+    key: repo_code
+    key_columns:
+    - repo_code
+    display_column: name
+    display: *id001
+    count: 25
+    source: raw/structured/git_repo.csv
+    attributes:
+      description:
+        type: string
+        nullable: false
+      owner_dept:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      default_branch:
+        type: enum
+        values:
+        - develop
+        - main
+        - master
+        nullable: false
+      stars:
+        type: integer
+        nullable: false
+      created_date:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 25
+  git_review:
+    label: 代码评审
+    domain: rd
+    key: review_code
+    key_columns:
+    - review_code
+    display_column: review_code
+    display: *id001
+    count: 3247
+    source: raw/structured/git_review.csv
+    attributes:
+      pr_code:
+        type: reference
+        nullable: false
+        references:
+          type: git_pr
+      reviewer_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      decision:
+        type: enum
+        values:
+        - Approved
+        - Changes Requested
+        - Comment
+        - Dismissed
+        nullable: false
+      comment:
+        type: enum
+        values:
+        - LGTM
+        - 写得很好
+        - 命名不够清晰
+        - 建议加个单元测试
+        - 注意边界条件
+        - 这里可以简化一下
+        nullable: false
+      reviewed_date:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 3247
+  gpu_pool:
+    label: GPU 资源池
+    domain: finance
+    key: gpu_code
+    key_columns:
+    - gpu_code
+    display_column: gpu_code
+    display: *id001
+    count: 24
+    source: raw/structured/gpu_pool.csv
+    attributes:
+      model:
+        type: enum
+        values:
+        - AMD MI300X 192G
+        - NVIDIA A100 80G
+        - NVIDIA A800 80G
+        - NVIDIA H100 80G
+        - NVIDIA H800 80G
+        - NVIDIA RTX 4090 24G
+        - NVIDIA T4 16G
+        - NVIDIA V100 32G
+        - 华为昇腾 910B
+        nullable: false
+      count:
+        type: integer
+        nullable: false
+        unit: 件
+      total_memory_g:
+        type: integer
+        nullable: false
+      avg_utilization_pct:
+        type: decimal
+        nullable: false
+        unit: '%'
+      status:
+        type: enum
+        values:
+        - 已下线
+        - 维护中
+        - 运行中
+        nullable: false
+      location:
+        type: enum
+        values:
+        - AWS us-east
+        - Azure EastAsia
+        - 华为云
+        - 火山引擎北京
+        - 阿里云华东
+        nullable: false
+      provider:
+        type: enum
+        values:
+        - AWS
+        - 华为云
+        - 火山引擎
+        - 自建机房
+        - 阿里云
+        nullable: false
+    observed_permissions:
+      rd_only: 24
+  gpu_usage:
+    label: GPU 用量
+    domain: finance
+    key: use_code
+    key_columns:
+    - use_code
+    display_column: use_code
+    display:
+      src: template
+      fmt: '{id} · {gpu_code}'
+    count: 15000
+    source: raw/structured/gpu_usage.csv
+    attributes:
+      gpu_code:
+        type: reference
+        nullable: false
+        references:
+          type: gpu_pool
+      experiment_code:
+        type: reference
+        nullable: false
+        references:
+          type: experiment
+      gpu_hours:
+        type: decimal
+        nullable: false
+        unit: 小时
+      cost_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      start_time:
+        type: date
+        nullable: false
+      end_time:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 15000
+  incident:
+    label: 事故
+    domain: delivery
+    key: inc_code
+    key_columns:
+    - inc_code
+    display_column: title
+    display: *id001
+    count: 279
+    source: raw/structured/incident.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      inc_type:
+        type: string
+        nullable: false
+      severity:
+        type: enum
+        values:
+        - P1
+        - P2
+        - P3
+        nullable: false
+      affected_service:
+        type: string
+        nullable: true
+      root_cause:
+        type: enum
+        values:
+        - 人为失误
+        - 代码 Bug
+        - 外部依赖异常
+        - 硬件故障
+        - 资源不足
+        - 配置错误
+        nullable: false
+      first_response_date:
+        type: date
+        nullable: false
+      resolved_date:
+        type: date
+        nullable: false
+      downtime_min:
+        type: integer
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      learnings:
+        type: enum
+        values:
+        - 加资源限流
+        - 增加灾备
+        - 增加监控告警
+        - 完善文档
+        - 补充单元测试
+        nullable: false
+      is_postmortem:
+        type: enum
+        values:
+        - 否
+        - 是
+        nullable: false
+    observed_permissions:
+      rd_only: 279
+  invoice:
+    label: 发票
+    domain: sales
+    key: inv_code
+    key_columns:
+    - inv_code
+    display_column: inv_code
+    display:
+      src: template
+      fmt: '{id} · {cont_code}'
+    count: 400
+    source: raw/structured/invoice.csv
+    attributes:
+      cont_code:
+        type: reference
+        nullable: false
+        references:
+          type: contract
+      ord_code:
+        type: reference
+        nullable: false
+        references:
+          type: order
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      tax_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      currency:
+        type: enum
+        values:
+        - CNY
+        nullable: false
+      invoice_date:
+        type: date
+        nullable: false
+      due_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已全额收款
+        - 已开票
+        - 已逾期
+        - 已部分收款
+        - 待开票
+        nullable: false
+      amount_paid:
+        type: integer
+        nullable: false
+        unit: 元
+  lead:
+    label: 线索
+    domain: customer
+    key: lead_code
+    key_columns:
+    - lead_code
+    display_column: lead_code
+    display:
+      src: template
+      fmt: '{id} · {cust_code}'
+    count: 300
+    source: raw/structured/lead.csv
+    attributes:
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      source:
+        type: enum
+        values:
+        - 合作伙伴
+        - 官网
+        - 展会
+        - 市场活动
+        - 电话销售
+        - 老客户推荐
+        nullable: false
+      channel:
+        type: enum
+        values:
+        - Webinar
+        - 产品体验
+        - 客户拜访
+        - 社交媒体
+        - 行业大会
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      score:
+        type: integer
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 初步接触
+        - 已关闭
+        - 已转化
+        - 新线索
+        - 需求确认
+        nullable: false
+      first_contact:
+        type: date
+        nullable: false
+      last_activity:
+        type: date
+        nullable: false
+      estimated_value:
+        type: integer
+        nullable: false
+  loadtest_report:
+    label: 压测报告
+    domain: delivery
+    key: lt_code
+    key_columns:
+    - lt_code
+    display_column: name
+    display: *id001
+    count: 100
+    source: raw/structured/loadtest_report.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      qps_max:
+        type: integer
+        nullable: false
+      latency_p95:
+        type: integer
+        nullable: false
+      latency_p99:
+        type: integer
+        nullable: false
+      error_rate:
+        type: decimal
+        nullable: false
+        unit: '%'
+      total_duration_min:
+        type: integer
+        nullable: false
+        unit: '%'
+      report_date:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 100
+  meeting:
+    label: 会议
+    domain: knowledge
+    key: meet_code
+    key_columns:
+    - meet_code
+    display_column: title
+    display: *id001
+    count: 800
+    source: raw/structured/meeting.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      dep_code:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      meet_type:
+        type: string
+        nullable: false
+      start_time:
+        type: date
+        nullable: false
+      duration_min:
+        type: integer
+        nullable: false
+        unit: '%'
+      host_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      attendees_count:
+        type: integer
+        nullable: false
+        unit: 件
+      summary:
+        type: string
+        nullable: false
+      decision_items:
+        type: string
+        nullable: false
+      next_steps:
+        type: enum
+        values:
+        - 下一步：3天内提交方案
+        - 下一步：下周评审
+        - 下一步：月底前完成
+        - 下一步：本周内同步
+        nullable: false
+    observed_permissions:
+      admin_only: 800
+  milestone:
+    label: 里程碑
+    domain: delivery
+    key: ms_code
+    key_columns:
+    - ms_code
+    display_column: name
+    display: *id001
+    count: 535
+    source: raw/structured/milestone.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      target_date:
+        type: date
+        nullable: false
+      actual_date:
+        type: date
+        nullable: true
+      status:
+        type: enum
+        values:
+        - 已取消
+        - 已完成
+        - 已延误
+        - 进行中
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      deliverable:
+        type: enum
+        values:
+        - 可运行Demo
+        - 测试报告
+        - 生产系统
+        - 需求规格书
+        - 验收报告
+        nullable: false
+  model:
+    label: 模型
+    domain: rd
+    key: model_code
+    key_columns:
+    - model_code
+    display_column: name
+    display: *id001
+    count: 35
+    source: raw/structured/model.csv
+    attributes:
+      category:
+        type: string
+        nullable: false
+      origin_type:
+        type: enum
+        values:
+        - 开源微调
+        - 自研
+        nullable: false
+      base_model:
+        type: string
+        nullable: false
+      params_billion:
+        type: string
+        nullable: true
+      context_len:
+        type: integer
+        nullable: true
+      first_release_date:
+        type: string
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 公测中
+        - 已下线
+        - 生产中
+        - 研发中
+        nullable: false
+      license:
+        type: enum
+        values:
+        - Apache-2.0
+        - MIT
+        - 自研
+        - 非商用
+        nullable: false
+    observed_permissions:
+      rd_only: 35
+  model_perf:
+    label: 模型性能
+    domain: rd
+    key: perf_code
+    key_columns:
+    - perf_code
+    display_column: perf_code
+    display: *id001
+    count: 541
+    source: raw/structured/model_perf.csv
+    attributes:
+      mv_code:
+        type: reference
+        nullable: false
+        references:
+          type: model_version
+      metric_name:
+        type: string
+        nullable: false
+      value:
+        type: decimal
+        nullable: false
+      dataset_name:
+        type: enum
+        values:
+        - 中文基准
+        - 公开基准集A
+        - 公开基准集B
+        - 内部测试集
+        - 客户真实数据
+        nullable: false
+      measured_at:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 541
+  model_version:
+    label: 模型版本
+    domain: rd
+    key: mv_code
+    key_columns:
+    - mv_code
+    display_column: mv_code
+    display:
+      src: template
+      fmt: '{version} · {model_code}'
+    count: 119
+    source: raw/structured/model_version.csv
+    attributes:
+      model_code:
+        type: reference
+        nullable: false
+        references:
+          type: model
+      version:
+        type: enum
+        values:
+        - v1.0
+        - v2.0
+        - v3.0
+        - v4.0
+        - v5.0
+        nullable: false
+      release_date:
+        type: date
+        nullable: false
+      summary:
+        type: string
+        nullable: false
+      num_params:
+        type: string
+        nullable: true
+      perf_score:
+        type: decimal
+        nullable: false
+      is_production:
+        type: enum
+        values:
+        - 否
+        - 是
+        nullable: false
+    observed_permissions:
+      rd_only: 119
+  opportunity:
+    label: 商机
+    domain: customer
+    key: opp_code
+    key_columns:
+    - opp_code
+    display_column: opp_code
+    display:
+      src: template
+      fmt: '{id} · {cust_code}'
+    count: 150
+    source: raw/structured/opportunity.csv
+    attributes:
+      lead_code:
+        type: reference
+        nullable: false
+        references:
+          type: lead
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      stage:
+        type: enum
+        values:
+        - 丢单
+        - 发现商机
+        - 合同签署
+        - 商务谈判
+        - 报价审批
+        - 方案设计
+        - 资格验证
+        - 赢单
+        nullable: false
+      estimated_value:
+        type: integer
+        nullable: false
+      probability_pct:
+        type: integer
+        nullable: false
+        unit: '%'
+      forecast_date:
+        type: date
+        nullable: false
+      competition:
+        type: enum
+        values:
+        - 商汤
+        - 月之暗面
+        - 百度千帆
+        - 百度智能云
+        - 科大讯飞
+        - 腾讯云
+        - 阿里云
+        - 零一万物
+        nullable: true
+      win_reason:
+        type: enum
+        values:
+        - 产品不满足需求
+        - 产品竞争力
+        - 价格合理
+        - 关键人变更
+        - 内部决策慢
+        - 客户预算收紧
+        - 技术方案领先
+        - 服务承诺
+        - 竞品价格低
+        - 老客户关系
+        nullable: true
+      loss_reason:
+        type: enum
+        values:
+        - 产品不满足需求
+        - 产品竞争力
+        - 价格合理
+        - 关键人变更
+        - 内部决策慢
+        - 客户预算收紧
+        - 技术方案领先
+        - 服务承诺
+        - 竞品价格低
+        - 老客户关系
+        nullable: true
+  order:
+    label: 订单
+    domain: sales
+    key: ord_code
+    key_columns:
+    - ord_code
+    display_column: ord_code
+    display:
+      src: template
+      fmt: '{id} · {cust_code}'
+    count: 1368
+    source: raw/structured/order.csv
+    attributes:
+      cont_code:
+        type: reference
+        nullable: false
+        references:
+          type: contract
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      ord_type:
+        type: enum
+        values:
+        - 增购订单
+        - 新采购订单
+        - 框架合同下单
+        - 续费订单
+        - 试用转正订单
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已交付
+        - 已取消
+        - 已审批
+        - 已部分交付
+        - 待审批
+        - 草稿
+        nullable: false
+      total_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      quantity:
+        type: integer
+        nullable: false
+        unit: 件
+      currency:
+        type: enum
+        values:
+        - CNY
+        nullable: false
+      created_date:
+        type: date
+        nullable: false
+      expected_delivery:
+        type: date
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+  order_line:
+    label: 订单明细
+    domain: sales
+    key: line_code
+    key_columns:
+    - line_code
+    display_column: line_code
+    display:
+      src: template
+      fmt: '{id} · {prod_code}'
+    count: 4845
+    source: raw/structured/order_line.csv
+    attributes:
+      ord_code:
+        type: reference
+        nullable: false
+        references:
+          type: order
+      prod_code:
+        type: reference
+        nullable: false
+        references:
+          type: product
+      description:
+        type: string
+        nullable: false
+      qty:
+        type: integer
+        nullable: false
+      unit_price:
+        type: integer
+        nullable: false
+        unit: 元
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      delivered_qty:
+        type: integer
+        nullable: false
+  payment:
+    label: 付款
+    domain: finance
+    key: pay_code
+    key_columns:
+    - pay_code
+    display_column: pay_code
+    display: *id001
+    count: 400
+    source: raw/structured/payment.csv
+    attributes:
+      supplier_code:
+        type: reference
+        nullable: false
+        references:
+          type: supplier
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      payment_date:
+        type: date
+        nullable: false
+      bank_account:
+        type: integer
+        nullable: false
+      approver_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      status:
+        type: enum
+        values:
+        - 已取消
+        - 已支付
+        - 待支付
+        nullable: false
+      contract_ref:
+        type: reference
+        nullable: false
+        references:
+          type: contract
+    observed_permissions:
+      admin_only: 400
+  product:
+    label: 产品
+    domain: knowledge
+    key: prod_code
+    key_columns:
+    - prod_code
+    display_column: name
+    display: *id001
+    count: 34
+    source: raw/structured/product.csv
+    attributes:
+      line_code:
+        type: reference
+        nullable: false
+        references:
+          type: product_line
+      description:
+        type: string
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 公测中
+        - 已上线
+        - 已下线
+        - 规划中
+        nullable: false
+      owner_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      launch_date:
+        type: date
+        nullable: false
+      price_model:
+        type: enum
+        values:
+        - 按量计费
+        - 混合
+        - 订阅制
+        - 项目制
+        nullable: false
+      target_customers:
+        type: enum
+        values:
+        - 互联网平台
+        - 传媒娱乐
+        - 医疗健康
+        - 政企服务
+        - 教育科技
+        - 智能制造
+        - 金融科技
+        - 零售电商
+        nullable: false
+      revenue_2025:
+        type: integer
+        nullable: false
+        unit: 元
+      revenue_2026:
+        type: integer
+        nullable: false
+        unit: 元
+    observed_permissions:
+      public: 34
+  product_line:
+    label: 产品线
+    domain: knowledge
+    key: line_code
+    key_columns:
+    - line_code
+    display_column: name
+    display: *id001
+    count: 8
+    source: raw/structured/product_line.csv
+    attributes:
+      description:
+        type: string
+        nullable: false
+      owner_dept:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      launch_date:
+        type: date
+        nullable: false
+      strategy:
+        type: enum
+        values:
+        - 开源二次开发
+        - 自营开发
+        nullable: false
+    observed_permissions:
+      public: 8
+  project:
+    label: 项目
+    domain: delivery
+    key: proj_code
+    key_columns:
+    - proj_code
+    display_column: name
+    display: *id001
+    count: 120
+    source: raw/structured/project.csv
+    attributes:
+      proj_type:
+        type: enum
+        values:
+        - 内部研发
+        - 客户交付
+        nullable: false
+      customer_code:
+        type: reference
+        nullable: true
+        references:
+          type: customer
+      owner_dept:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      manager_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      prod_code:
+        type: reference
+        nullable: false
+        references:
+          type: product
+      model_code:
+        type: reference
+        nullable: true
+        references:
+          type: model
+      start_date:
+        type: date
+        nullable: false
+      planned_end:
+        type: date
+        nullable: false
+      actual_end:
+        type: date
+        nullable: true
+      budget:
+        type: integer
+        nullable: false
+        unit: 元
+      spent:
+        type: integer
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已交付
+        - 已取消
+        - 已暂停
+        - 规划中
+        - 运维中
+        - 进行中
+        nullable: false
+      milestone_count:
+        type: integer
+        nullable: false
+        unit: 件
+    observed_permissions:
+      rd_only: 120
+  proposal:
+    label: 报价单
+    domain: customer
+    key: prop_code
+    key_columns:
+    - prop_code
+    display_column: prop_code
+    display:
+      src: template
+      fmt: '{id} · {cust_code}'
+    count: 200
+    source: raw/structured/proposal.csv
+    attributes:
+      opp_code:
+        type: reference
+        nullable: false
+        references:
+          type: opportunity
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      version:
+        type: enum
+        values:
+        - v1.0
+        - v2.0
+        - v3.0
+        nullable: false
+      title:
+        type: string
+        nullable: false
+      content_summary:
+        type: string
+        nullable: false
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      created_date:
+        type: date
+        nullable: false
+      sent_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已发送
+        - 已拒绝
+        - 已确认
+        - 已被接收方打开
+        - 已过期
+        - 草稿
+        nullable: false
+      approved_by:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+  purchase_req:
+    label: 采购申请
+    domain: finance
+    key: pr_code
+    key_columns:
+    - pr_code
+    display_column: pr_code
+    display: *id001
+    count: 400
+    source: raw/structured/purchase_req.csv
+    attributes:
+      dep_code:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      applicant_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      item:
+        type: enum
+        values:
+        - GPU 云服务年付
+        - 办公用品采购
+        - 员工工牌
+        - 团建活动
+        - 培训课程
+        - 打印机
+        - 技术书籍
+        - 投影仪
+        - 服务器扩容
+        nullable: false
+      qty:
+        type: integer
+        nullable: false
+      estimated_cost:
+        type: integer
+        nullable: false
+        unit: 元
+      submit_date:
+        type: date
+        nullable: false
+      approver_emp:
+        type: enum
+        values:
+        - E
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 处理中
+        - 已取消
+        - 已完成
+        - 已批准
+        - 已驳回
+        - 待审批
+        nullable: false
+      approved_date:
+        type: date
+        nullable: false
+    observed_permissions:
+      admin_only: 400
+  receipt:
+    label: 回款
+    domain: sales
+    key: rec_code
+    key_columns:
+    - rec_code
+    display_column: rec_code
+    display:
+      src: template
+      fmt: '{id} · {cont_code}'
+    count: 321
+    source: raw/structured/receipt.csv
+    attributes:
+      inv_code:
+        type: reference
+        nullable: false
+        references:
+          type: invoice
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      received_date:
+        type: date
+        nullable: false
+      payment_method:
+        type: enum
+        values:
+        - 承兑汇票
+        - 支票
+        - 电汇
+        - 银行转账
+        nullable: false
+      bank_account:
+        type: enum
+        values:
+        - 中国银行
+        - 工商银行
+        - 建设银行
+        - 招商银行
+        nullable: false
+      receipt_no:
+        type: string
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 处理中
+        - 已到账
+        - 退票
+        nullable: false
+  refund:
+    label: 退款
+    domain: sales
+    key: ref_code
+    key_columns:
+    - ref_code
+    display_column: ref_code
+    display: *id001
+    count: 50
+    source: raw/structured/refund.csv
+    attributes:
+      ord_code:
+        type: reference
+        nullable: false
+        references:
+          type: order
+      cust_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      reason:
+        type: enum
+        values:
+        - 产品不符
+        - 价格错误
+        - 合同条款纠纷
+        - 客户要求取消
+        - 服务质量问题
+        nullable: false
+      submit_date:
+        type: date
+        nullable: false
+      approved_date:
+        type: date
+        nullable: false
+      refund_date:
+        type: date
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已完成
+        - 已批准
+        - 已拒绝
+        - 待审批
+        nullable: false
+  revenue_detail:
+    label: 营收明细
+    domain: finance
+    key: rd_code
+    key_columns:
+    - rd_code
+    display_column: rd_code
+    display:
+      src: template
+      fmt: '{id} · {customer_code}'
+    count: 3680
+    source: raw/structured/revenue_detail.csv
+    attributes:
+      rm_code:
+        type: string
+        nullable: false
+      contract_code:
+        type: reference
+        nullable: false
+        references:
+          type: contract
+      customer_code:
+        type: reference
+        nullable: false
+        references:
+          type: customer
+      product_code:
+        type: reference
+        nullable: false
+        references:
+          type: product
+      amount:
+        type: integer
+        nullable: false
+        unit: 元
+      month:
+        type: string
+        nullable: false
+    observed_permissions:
+      sensitive: 3680
+  revenue_monthly:
+    label: 月度营收
+    domain: finance
+    key: rm_code
+    key_columns:
+    - rm_code
+    display_column: rm_code
+    display:
+      src: template
+      fmt: '{year}-{month} · {product_line}'
+    count: 184
+    source: raw/structured/revenue_monthly.csv
+    attributes:
+      year:
+        type: integer
+        nullable: false
+      month:
+        type: integer
+        nullable: false
+      product_line:
+        type: enum
+        values:
+        - AI Agent 开发平台
+        - AI 基础设施服务
+        - NLP 行业解决方案
+        - 大模型 API 平台
+        - 数据标注平台
+        - 智能推荐系统
+        - 行业智能客服 SaaS
+        - 计算机视觉解决方案
+        nullable: false
+      total_amount:
+        type: integer
+        nullable: false
+        unit: 元
+      cost:
+        type: integer
+        nullable: false
+        unit: 元
+      profit:
+        type: integer
+        nullable: false
+      gm_pct:
+        type: integer
+        nullable: false
+        unit: '%'
+    observed_permissions:
+      sensitive: 184
+  salary_record:
+    label: 薪资记录
+    domain: finance
+    key: sal_code
+    key_columns:
+    - sal_code
+    display_column: sal_code
+    display:
+      src: template
+      fmt: '{emp_code} · {year}-{month}'
+    count: 4560
+    source: raw/structured/salary_record.csv
+    attributes:
+      emp_code:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      year:
+        type: integer
+        nullable: false
+      month:
+        type: integer
+        nullable: false
+      base_salary:
+        type: integer
+        nullable: false
+        unit: 元
+      bonus:
+        type: integer
+        nullable: false
+      deduction:
+        type: integer
+        nullable: false
+      total:
+        type: integer
+        nullable: false
+    observed_permissions:
+      admin_only: 4488
+      sensitive: 72
+  skill:
+    label: 技能
+    domain: hr
+    key: skill_code
+    key_columns:
+    - skill_code
+    display_column: name
+    display: *id001
+    count: 61
+    source: raw/structured/skill.csv
+    attributes:
+      category:
+        type: enum
+        values:
+        - AI专项
+        - AI框架
+        - 业务领域
+        - 云平台
+        - 基础设施
+        - 数据工程
+        - 编程语言
+        nullable: false
+      description:
+        type: string
+        nullable: false
+  sla_record:
+    label: SLA
+    domain: delivery
+    key: sla_code
+    key_columns:
+    - sla_code
+    display_column: sla_code
+    display: *id001
+    count: 267
+    source: raw/structured/sla_record.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      month:
+        type: string
+        nullable: false
+      availability_pct:
+        type: decimal
+        nullable: false
+        unit: '%'
+      avg_response_ms:
+        type: integer
+        nullable: false
+      p99_response_ms:
+        type: integer
+        nullable: false
+      mttr_h:
+        type: decimal
+        nullable: false
+    observed_permissions:
+      rd_only: 267
+  sprint:
+    label: 迭代
+    domain: delivery
+    key: sprint_code
+    key_columns:
+    - sprint_code
+    display_column: sprint_code
+    display: *id001
+    count: 1573
+    source: raw/structured/sprint.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      sprint_num:
+        type: integer
+        nullable: false
+      start_date:
+        type: date
+        nullable: false
+      end_date:
+        type: date
+        nullable: false
+      velocity:
+        type: integer
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已完成
+        - 待开始
+        - 评审中
+        - 进行中
+        nullable: false
+    observed_permissions:
+      rd_only: 1573
+  supplier:
+    label: 供应商
+    domain: finance
+    key: sup_code
+    key_columns:
+    - sup_code
+    display_column: name
+    display: *id001
+    count: 60
+    source: raw/structured/supplier.csv
+    attributes:
+      category:
+        type: enum
+        values:
+        - 云服务
+        - 办公物资
+        - 外包服务
+        - 硬件
+        - 软件
+        nullable: false
+      contact_person:
+        type: enum
+        values:
+        - 刘敏
+        - 张伟
+        - 李娜
+        - 王强
+        - 赵磊
+        - 陈晨
+        nullable: false
+      contact_phone:
+        type: integer
+        nullable: false
+      qualification:
+        type: enum
+        values:
+        - ISO27001
+        - ISO9001
+        - 一级资质
+        - 无
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 合作中
+        - 已暂停
+        - 已终止
+        nullable: false
+    observed_permissions:
+      admin_only: 60
+  task:
+    label: 任务
+    domain: delivery
+    key: tsk_code
+    key_columns:
+    - tsk_code
+    display_column: title
+    display: *id001
+    count: 15762
+    source: raw/structured/task.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      sprint_code:
+        type: reference
+        nullable: false
+        references:
+          type: sprint
+      task_type:
+        type: enum
+        values:
+        - Bug修复
+        - 功能开发
+        - 技术债务
+        - 文档编写
+        - 测试
+        - 设计
+        - 调研 spike
+        nullable: false
+      assignee_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      priority:
+        type: enum
+        values:
+        - P0
+        - P1
+        - P2
+        - P3
+        nullable: false
+      story_point:
+        type: integer
+        nullable: false
+      status:
+        type: enum
+        values:
+        - Backlog
+        - Blocked
+        - Cancelled
+        - Done
+        - InProgress
+        - InReview
+        - ToDo
+        nullable: false
+      created_date:
+        type: date
+        nullable: false
+      due_date:
+        type: date
+        nullable: false
+    observed_permissions:
+      rd_only: 15762
+  team:
+    label: 小组
+    domain: hr
+    key: team_code
+    key_columns:
+    - team_code
+    display_column: name
+    display: *id001
+    count: 28
+    source: raw/structured/team.csv
+    attributes:
+      description:
+        type: string
+        nullable: false
+      parent_dept:
+        type: reference
+        nullable: false
+        references:
+          type: department
+      team_type:
+        type: enum
+        values:
+        - 研发小组
+        nullable: false
+  test_case:
+    label: 测试用例
+    domain: delivery
+    key: tc_code
+    key_columns:
+    - tc_code
+    display_column: title
+    display: *id001
+    count: 3378
+    source: raw/structured/test_case.csv
+    attributes:
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      test_type:
+        type: enum
+        values:
+        - E2E测试
+        - 单元测试
+        - 回归测试
+        - 安全测试
+        - 性能测试
+        - 集成测试
+        nullable: false
+      priority:
+        type: enum
+        values:
+        - P0
+        - P1
+        - P2
+        - P3
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 弃用
+        - 激活
+        - 草稿
+        nullable: false
+      last_run_date:
+        type: date
+        nullable: true
+    observed_permissions:
+      rd_only: 3378
+  test_run:
+    label: 测试执行
+    domain: delivery
+    key: run_code
+    key_columns:
+    - run_code
+    display_column: run_code
+    display: *id001
+    count: 16904
+    source: raw/structured/test_run.csv
+    attributes:
+      tc_code:
+        type: reference
+        nullable: false
+        references:
+          type: test_case
+      proj_code:
+        type: reference
+        nullable: false
+        references:
+          type: project
+      executor_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      run_date:
+        type: date
+        nullable: false
+      result:
+        type: enum
+        values:
+        - 失败
+        - 跳过
+        - 通过
+        nullable: false
+      duration_ms:
+        type: integer
+        nullable: false
+        unit: '%'
+      error_msg:
+        type: enum
+        values:
+        - 依赖未就绪
+        - 断言失败
+        - 环境不稳定
+        - 超时
+        - 预期输出不匹配
+        nullable: true
+    observed_permissions:
+      rd_only: 16904
+  training_record:
+    label: 培训记录
+    domain: knowledge
+    key: tr_code
+    key_columns:
+    - tr_code
+    display_column: title
+    display: *id001
+    count: 500
+    source: raw/structured/training_record.csv
+    attributes:
+      category:
+        type: enum
+        values:
+        - 业务培训
+        - 外部课程
+        - 安全合规
+        - 技术培训
+        - 新员工入职
+        - 管理培训
+        nullable: false
+      trainer_emp:
+        type: reference
+        nullable: false
+        references:
+          type: employee
+      start_date:
+        type: date
+        nullable: false
+      duration_h:
+        type: integer
+        nullable: false
+        unit: '%'
+      participants_count:
+        type: integer
+        nullable: false
+        unit: 件
+      material_doc:
+        type: string
+        nullable: true
+      exam_score_avg:
+        type: decimal
+        nullable: false
+      status:
+        type: enum
+        values:
+        - 已取消
+        - 已完成
+        - 已归档
+        - 进行中
+        nullable: false
+      dep_code:
+        type: reference
+        nullable: false
+        references:
+          type: department
+    observed_permissions:
+      admin_only: 500
+relations:
+  about:
+    label: 关于
+    pairs:
+    - from: customer_followup
+      to: customer
+      cardinality: n:1
+      count: 432
+    - from: customer_risk
+      to: customer
+      cardinality: n:1
+      count: 17
+    - from: doc
+      to: model
+      cardinality: n:1
+      count: 32
+    - from: incident
+      to: project
+      cardinality: n:1
+      count: 279
+    - from: lead
+      to: customer
+      cardinality: n:1
+      count: 300
+    - from: opportunity
+      to: customer
+      cardinality: n:1
+      count: 150
+  annotates:
+    label: 标注
+    pairs:
+    - from: annotation_task
+      to: dataset
+      cardinality: n:1
+      count: 320
+  assigned_to:
+    label: 负责
+    pairs:
+    - from: task
+      to: employee
+      cardinality: n:1
+      count: 15762
+  authored_by:
+    label: 编写
+    pairs:
+    - from: doc
+      to: employee
+      cardinality: n:1
+      count: 98
+    - from: git_commit
+      to: employee
+      cardinality: n:1
+      count: 25565
+  based_on:
+    label: 基于
+    pairs:
+    - from: commission
+      to: contract
+      cardinality: n:1
+      count: 739
+    - from: order
+      to: contract
+      cardinality: n:1
+      count: 1368
+    - from: payment
+      to: contract
+      cardinality: n:1
+      count: 400
+  belongs_to:
+    label: 属于
+    pairs:
+    - from: asset
+      to: department
+      cardinality: n:1
+      count: 250
+    - from: asset
+      to: employee
+      cardinality: n:1
+      count: 250
+    - from: attendance_monthly
+      to: employee
+      cardinality: n:1
+      count: 4560
+    - from: bug
+      to: project
+      cardinality: n:1
+      count: 2776
+    - from: change_order
+      to: project
+      cardinality: n:1
+      count: 631
+    - from: customer_contact
+      to: customer
+      cardinality: n:1
+      count: 162
+    - from: deploy_record
+      to: project
+      cardinality: n:1
+      count: 1560
+    - from: employee
+      to: department
+      cardinality: n:1
+      count: 190
+    - from: employee
+      to: team
+      cardinality: n:1
+      count: 149
+    - from: git_commit
+      to: git_repo
+      cardinality: n:1
+      count: 25565
+    - from: git_pr
+      to: git_repo
+      cardinality: n:1
+      count: 2278
+    - from: milestone
+      to: project
+      cardinality: n:1
+      count: 535
+    - from: model_perf
+      to: model_version
+      cardinality: n:1
+      count: 541
+    - from: model_version
+      to: model
+      cardinality: n:1
+      count: 119
+    - from: order_line
+      to: order
+      cardinality: n:1
+      count: 4845
+    - from: product
+      to: product_line
+      cardinality: n:1
+      count: 34
+    - from: proposal
+      to: opportunity
+      cardinality: n:1
+      count: 200
+    - from: purchase_req
+      to: department
+      cardinality: n:1
+      count: 400
+    - from: salary_record
+      to: employee
+      cardinality: n:1
+      count: 4560
+    - from: sprint
+      to: project
+      cardinality: n:1
+      count: 1573
+    - from: task
+      to: project
+      cardinality: n:1
+      count: 15762
+    - from: team
+      to: department
+      cardinality: n:1
+      count: 28
+  concludes:
+    label: 结论
+    pairs:
+    - from: experiment_conclusion
+      to: experiment
+      cardinality: '1:1'
+      count: 236
+  created_by:
+    label: 创建
+    pairs:
+    - from: git_pr
+      to: employee
+      cardinality: n:1
+      count: 2278
+  delivers:
+    label: 交付
+    pairs:
+    - from: project
+      to: product
+      cardinality: n:1
+      count: 80
+  derived_from:
+    label: 源自
+    pairs:
+    - from: opportunity
+      to: lead
+      cardinality: n:1
+      count: 150
+  for:
+    label: 服务于
+    pairs:
+    - from: gpu_usage
+      to: experiment
+      cardinality: n:1
+      count: 15000
+    - from: invoice
+      to: customer
+      cardinality: n:1
+      count: 400
+    - from: order
+      to: customer
+      cardinality: n:1
+      count: 1368
+    - from: project
+      to: customer
+      cardinality: n:1
+      count: 80
+  handled_by:
+    label: 处理
+    pairs:
+    - from: customer_followup
+      to: employee
+      cardinality: n:1
+      count: 432
+  has_skill:
+    label: 具备技能
+    pairs:
+    - from: employee
+      to: skill
+      cardinality: n:n
+      count: 3013
+  has_tag:
+    label: 标签
+    pairs:
+    - from: customer
+      to: customer_tag
+      cardinality: n:n
+      count: 175
+  held_by:
+    label: 主办
+    pairs:
+    - from: meeting
+      to: department
+      cardinality: n:1
+      count: 800
+    - from: training_record
+      to: department
+      cardinality: n:1
+      count: 500
+  improves:
+    label: 改进
+    pairs:
+    - from: project
+      to: product
+      cardinality: n:1
+      count: 40
+  includes:
+    label: 包含
+    pairs:
+    - from: order
+      to: order_line
+      cardinality: 1:n
+      count: 4845
+    - from: order_line
+      to: product
+      cardinality: n:1
+      count: 4845
+  issued_for:
+    label: 开给
+    pairs:
+    - from: invoice
+      to: contract
+      cardinality: '1:1'
+      count: 400
+  paid_to:
+    label: 支付给
+    pairs:
+    - from: commission
+      to: employee
+      cardinality: n:1
+      count: 739
+    - from: payment
+      to: supplier
+      cardinality: n:1
+      count: 400
+  pays:
+    label: 付款
+    pairs:
+    - from: receipt
+      to: invoice
+      cardinality: n:1
+      count: 321
+  powers:
+    label: 支撑
+    pairs:
+    - from: model
+      to: product
+      cardinality: n:1
+      count: 17
+  refunds:
+    label: 退款给
+    pairs:
+    - from: refund
+      to: order
+      cardinality: '1:1'
+      count: 50
+  related_to:
+    label: 相关
+    pairs:
+    - from: refund
+      to: customer
+      cardinality: n:1
+      count: 50
+  reviews:
+    label: 评审
+    pairs:
+    - from: git_review
+      to: git_pr
+      cardinality: n:1
+      count: 3247
+  signed_with:
+    label: 签约
+    pairs:
+    - from: contract
+      to: customer
+      cardinality: n:1
+      count: 400
+  trains:
+    label: 训练
+    pairs:
+    - from: experiment
+      to: model
+      cardinality: n:1
+      count: 2362
+  uses:
+    label: 使用
+    pairs:
+    - from: experiment
+      to: dataset
+      cardinality: n:1
+      count: 2362
+    - from: gpu_usage
+      to: gpu_pool
+      cardinality: n:1
+      count: 15000
+metrics:
+  revenue:
+    object_type: revenue_monthly
+    field: total_amount
+    agg: SUM
+    unit: 元
+    aliases:
+    - 营收
+    - 收入
+    - 营业额
+    - 销售额
+    - revenue
+    strict_note: 营收 = 签约额 × 确认率(0.9)，2026 约 37.31 亿 / 签约 41.46 亿；模拟数据，勿当真实财报
+  profit:
+    object_type: revenue_monthly
+    field: profit
+    agg: SUM
+    unit: 元
+    aliases:
+    - 利润
+    - 盈利
+    - 净利
+    - 毛利
+    - 赚了多少
+    - 赚了
+    - 赚
+    - profit
+  cost:
+    object_type: revenue_monthly
+    field: cost
+    agg: SUM
+    unit: 元
+    aliases:
+    - 成本
+    - 花费
+    - 费用
+  gross_margin:
+    object_type: revenue_monthly
+    field: gm_pct
+    agg: AVG
+    unit: '%'
+    aliases:
+    - 毛利率
+    - 利润率
+  contract_amount:
+    object_type: contract
+    field: total_amount
+    agg: SUM
+    unit: 元
+    aliases:
+    - 合同金额
+    - 签约额
+    - 合同总额
+    - 签了多少合同
+    strict_note: 签约口径（contract），可与 order 互核；营收表已缩放到同量级，可直接对照
+  order_amount:
+    object_type: order
+    field: total_amount
+    agg: SUM
+    unit: 元
+    aliases:
+    - 订单金额
+    - 订单额
+    - 下单金额
+    strict_note: 下单口径（order），可与 contract 互核；与 revenue_monthly 不可比
+  invoice_amount:
+    object_type: invoice
+    field: total_amount
+    agg: SUM
+    unit: 元
+    aliases:
+    - 发票金额
+    - 开票额
+  receipt_amount:
+    object_type: receipt
+    field: amount
+    agg: SUM
+    unit: 元
+    aliases:
+    - 回款
+    - 收款
+    - 已收款
+  commission:
+    object_type: commission
+    field: amount
+    agg: SUM
+    unit: 元
+    aliases:
+    - 佣金
+    - 提成
+  salary:
+    object_type: salary_record
+    field: total
+    agg: SUM
+    unit: 元
+    aliases:
+    - 薪资
+    - 工资
+    - 薪酬
+    sensitive: true
+  experiment_cost:
+    object_type: experiment
+    field: cost_total
+    agg: SUM
+    unit: 元
+    aliases:
+    - 训练成本
+    - 实验成本
+    - GPU成本
+  gpu_cost:
+    object_type: gpu_usage
+    field: cost_amount
+    agg: SUM
+    unit: 元
+    aliases:
+    - GPU花费
+    - 算力花费
+  asset_cost:
+    object_type: asset
+    field: cost
+    agg: SUM
+    unit: 元
+    aliases:
+    - 资产原值
+    - 资产成本
+  project_budget:
+    object_type: project
+    field: budget
+    agg: SUM
+    unit: 元
+    aliases:
+    - 项目预算
+    - 研发投入
+  project_spent:
+    object_type: project
+    field: spent
+    agg: SUM
+    unit: 元
+    aliases:
+    - 项目已花
+    - 实际投入
+  opportunity_value:
+    object_type: opportunity
+    field: estimated_value
+    agg: SUM
+    unit: 元
+    aliases:
+    - 商机金额
+    - 预计金额
+    - 销售漏斗
+  dataset_size:
+    object_type: dataset
+    field: size_k
+    agg: SUM
+    unit: K
+    aliases:
+    - 数据量
+    - 数据规模
+    - 数据集体积
+    - 体积
+permissions:
+  levels:
+  - admin_only
+  - internal
+  - public
+  - rd_only
+  - sensitive
+  role_map:
+    boss:
+    - public
+    - internal
+    - rd_only
+    - admin_only
+    - sensitive
+    rd:
+    - public
+    - internal
+    - rd_only
+    sales:
+    - public
+    - internal
+    admin:
+    - public
+    - internal
+    - admin_only

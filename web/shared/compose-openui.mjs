@@ -44,14 +44,21 @@ export function blockToOpenUI(block) {
   switch (block.type) {
     case 'headline':
       return `Headline(${str(block.text)})`
+    case 'subheading':
+      return `Subheading(${str(block.text)}, ${literal(block.level || 2)}${refsArg(block.refs)})`
     case 'metrics':
       return `Metrics(${literal(block.items || [])})`
     case 'paragraph':
+      if (Array.isArray(block.segments) && block.segments.length) {
+        return `RichParagraph(${literal(block.segments)}${refsArg(block.refs)})`
+      }
       return `Paragraph(${str(block.text)}${refsArg(block.refs)})`
     case 'chart':
       return `ChartBlock(${literal(block.spec || {})})`
     case 'table':
       return `TableBlock(${literal(block.spec || {})})`
+    case 'progress':
+      return `ProgressBlock(${literal({ title: block.title || '', items: block.items || [], unit: block.unit || '', refs: block.refs || [] })})`
     case 'caveat':
       return `Caveat(${str(block.text)}, ${str(block.title || '')}${refsArg(block.refs)})`
     case 'clarify':
@@ -63,20 +70,58 @@ export function blockToOpenUI(block) {
   }
 }
 
+const LAYOUT_TEMPLATES = new Set(['overview', 'comparison', 'investigation', 'report'])
+
+function normalizeTemplate(value) {
+  return LAYOUT_TEMPLATES.has(value) ? value : 'report'
+}
+
 export function composeOpenUI(result) {
   let blocks = Array.isArray(result?.blocks) ? result.blocks : []
   // visualsInWorkbench：可视化块只在右侧「数据」工作区展示，答案区只留文字块
   if (result?.visualsInWorkbench) {
     blocks = blocks.filter((block) => block.type !== 'chart' && block.type !== 'table')
   }
-  const parts = []
+  const template = normalizeTemplate(result?.uiRecipe?.layoutTemplate)
+  const entries = []
   for (const block of blocks) {
     const expr = blockToOpenUI(block)
     if (!expr) continue
-    parts.push({ id: `b${parts.length + 1}`, expr })
+    entries.push({ block, expr })
   }
 
-  const lines = [`root = AnswerLayout([${parts.map((part) => part.id).join(', ')}])`]
+  if (template === 'investigation') {
+    const graph = result?.graph
+    if (graph && graph.center) {
+      const paragraphIndex = entries.findIndex((entry) => entry.block?.type === 'paragraph')
+      const insertAt = paragraphIndex >= 0 ? paragraphIndex + 1 : entries.length
+      entries.splice(insertAt, 0, {
+        expr: `GraphMini(${str(graph.center.label || '实体关系')})`,
+      })
+    }
+  }
+
+  const sectionTitles = blocks
+    .filter((block) => block && block.type === 'subheading' && typeof block.text === 'string' && block.text.trim())
+    .map((block) => block.text.trim())
+    .slice(0, 8)
+  if (sectionTitles.length >= 3) {
+    const paragraphIndex = entries.findIndex((entry) => entry.block?.type === 'paragraph')
+    const insertAt = paragraphIndex >= 0 ? paragraphIndex + 1 : 0
+    entries.splice(insertAt, 0, { expr: `SectionNav(${literal(sectionTitles)})` })
+  }
+  const followUps = Array.isArray(result?.followUps)
+    ? result.followUps.filter((item) => typeof item === 'string' && item.trim()).slice(0, 3)
+    : []
+  if (followUps.length) {
+    entries.push({ expr: `FollowUps(${literal(followUps)})` })
+  }
+
+  const parts = entries.map((entry, index) => ({ id: `b${index + 1}`, expr: entry.expr }))
+  const rootCall = template === 'report'
+    ? `AnswerLayout([${parts.map((part) => part.id).join(', ')}])`
+    : `AnswerLayout([${parts.map((part) => part.id).join(', ')}], ${str(template)})`
+  const lines = [`root = ${rootCall}`]
   for (const part of parts) lines.push(`${part.id} = ${part.expr}`)
   return lines.join('\n')
 }

@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智云科技 · 知识图谱问答</title>
+<script src="/static/echarts.min.js"></script>
+<style>
+  :root{
+    --bg:#fff; --panel:#F7F8FA; --card:#fff; --line:#E5E6EB; --text:#1D2129;
+    --sub:#86909C; --brand:#165DFF; --err:#F53F3F;
+    --c-customer:#165DFF; --c-sales:#00B42A; --c-rd:#722ED1; --c-delivery:#FF7D00;
+    --c-finance:#F53F3F; --c-hr:#14C9C9; --c-knowledge:#86909C; --c-query:#1D2129;
+    --c-other:#C9CDD4;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+    color:var(--text);background:var(--bg);overflow:hidden;
+  }
+  #app{height:100%;display:flex;transition:background .2s}
+
+  /* ================= 首屏（干净） ================= */
+  #idle{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:24px;transition:opacity .2s;
+  }
+  #idle .logo{font-size:38px}
+  #idle h1{font-size:19px;font-weight:600;margin:14px 0 6px}
+  #idle .sub{font-size:12.5px;color:var(--sub);margin-bottom:26px}
+  .composer{width:100%;max-width:660px;position:relative}
+  .composer textarea{
+    width:100%;min-height:56px;max-height:160px;resize:none;padding:17px 92px 17px 16px;
+    font-size:14.5px;line-height:1.5;font-family:inherit;color:var(--text);
+    border:1px solid var(--line);border-radius:12px;outline:none;background:#fff;
+    box-shadow:0 2px 14px rgba(0,0,0,.05);transition:border-color .15s;
+  }
+  .composer textarea:focus{border-color:var(--brand)}
+  .send{
+    position:absolute;right:10px;bottom:10px;height:36px;padding:0 16px;border:0;
+    border-radius:8px;background:var(--brand);color:#fff;font-size:13.5px;font-weight:600;
+    cursor:pointer;
+  }
+  .send:disabled{opacity:.5;cursor:not-allowed}
+  .examples{width:100%;max-width:660px;margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+  .ex{
+    border:1px solid var(--line);background:#fff;border-radius:16px;padding:6px 13px;
+    font-size:12.5px;color:#4E5969;cursor:pointer;transition:all .15s;
+  }
+  .ex:hover{border-color:var(--brand);color:var(--brand);background:#F2F7FF}
+
+  /* ================= 对话态 ================= */
+  #chat{flex:1;display:none;min-width:0;flex-direction:column}
+  #app.chatmode #idle{display:none}
+  #app.chatmode #chat{display:flex}
+  .topbar{
+    height:48px;flex:0 0 48px;display:flex;align-items:center;gap:10px;
+    padding:0 18px;border-bottom:1px solid var(--line);
+  }
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;
+    background:#F2F7FF;color:var(--brand);border-radius:14px;padding:4px 11px;
+  }
+  .topbar .who{font-size:12.5px;color:var(--sub)}
+  .topbar .spacer{flex:1}
+  .ghost{
+    border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 11px;
+    font-size:12.5px;color:#4E5969;cursor:pointer;
+  }
+  .ghost:hover{border-color:var(--brand);color:var(--brand)}
+
+  .stream{flex:1;overflow-y:auto;padding:22px 18px 8px}
+  .msg{max-width:760px;margin:0 auto 18px}
+  .msg .role{font-size:11.5px;color:var(--sub);margin-bottom:5px}
+  .msg.user .bubble{
+    background:#F2F7FF;border-radius:10px;padding:11px 14px;font-size:14px;display:inline-block;
+  }
+  .msg.bot .bubble{
+    background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 15px;
+    font-size:14px;line-height:1.68;white-space:pre-wrap;word-break:break-word;
+  }
+  .meta{font-size:11.5px;color:var(--sub);margin-top:7px;display:flex;flex-wrap:wrap;gap:10px}
+  .meta .pill{background:var(--panel);border-radius:10px;padding:2px 8px}
+  .sec{margin:2px 0 9px}
+  .sec .sh{font-size:11.5px;font-weight:600;color:var(--brand);margin-bottom:2px}
+  .sec .sb{font-size:13.5px;line-height:1.65;white-space:pre-wrap}
+  .cites{margin-top:8px;display:grid;gap:6px}
+  .cite{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;background:#FAFBFC}
+  .cite summary{cursor:pointer;color:#4E5969}
+  .cite .cb{margin-top:5px;color:var(--sub);line-height:1.55;white-space:pre-wrap}
+  .trace{margin-top:7px;font-size:11.5px;color:var(--sub)}
+  .trace summary{cursor:pointer}
+  .trace .step{margin:3px 0 0 10px}
+  .typing{color:var(--sub);font-size:13px}
+
+  .inputbar{flex:0 0 auto;padding:12px 18px 18px}
+  .inputbar .composer{max-width:760px;margin:0 auto}
+
+  /* ================= 右侧看板 ================= */
+  #rail{
+    flex:0 0 0;width:0;overflow:hidden;background:var(--panel);
+    border-left:1px solid var(--line);display:flex;flex-direction:column;
+    transition:width .22s cubic-bezier(.22,.61,.36,1),flex-basis .22s cubic-bezier(.22,.61,.36,1);
+  }
+  #rail.open{flex-basis:38%;width:38%;min-width:360px;max-width:720px}
+  .railhead{
+    height:44px;flex:0 0 44px;display:flex;align-items:center;gap:8px;padding:0 12px;
+    border-bottom:1px solid var(--line);background:#fff;
+  }
+  .railhead .t{font-size:12.5px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  .seg button{
+    border:0;background:#fff;font-size:11.5px;padding:4px 8px;cursor:pointer;color:#4E5969;
+  }
+  .seg button.on{background:var(--brand);color:#fff}
+  .railbody{flex:1;overflow-y:auto;padding:12px}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .kpi .l{font-size:11px;color:var(--sub);margin-bottom:4px}
+  .kpi .v{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+  .block{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
+  .block .h{
+    font-size:11.5px;color:var(--sub);padding:8px 12px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:6px;
+  }
+  .block .h .r{margin-left:auto;font-size:11px}
+  #chart{height:210px}
+  #graph{height:400px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px;font-size:11px;color:#4E5969}
+  .legend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
+  .empty{padding:26px 14px;text-align:center;color:var(--sub);font-size:12.5px;line-height:1.7}
+  .deny{background:#FFF1F0;border:1px solid #FFCCC7;border-radius:10px;padding:12px;font-size:12.5px;color:#A8071A;line-height:1.7}
+  .skeleton{background:linear-gradient(90deg,#EEF0F3 25%,#F7F8FA 37%,#EEF0F3 63%);background-size:400% 100%;animation:sk 1.2s infinite}
+  @keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}
+  .sk-card{height:56px;border-radius:10px;margin-bottom:8px}
+  .sk-chart{height:180px;border-radius:10px;margin-bottom:8px}
+
+  @media (max-width:1080px){
+    #rail.open{flex-basis:0;width:0;min-width:0}
+    #app.railmobile #rail.open{
+      position:fixed;inset:0 0 0 auto;width:92%;min-width:0;max-width:none;z-index:30;
+      box-shadow:-8px 0 24px rgba(0,0,0,.12);
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ 首屏：干净 ============ -->
+  <section id="idle">
+    <div class="logo">🧠</div>
+    <h1>智云科技 · 知识图谱问答</h1>
+    <div class="sub" id="idleSub">严格依据图谱取数 · 不编造</div>
+    <div class="composer">
+      <textarea id="idleInput" placeholder="问点什么，例如：Q3各产品线营收"></textarea>
+      <button class="send" id="idleSend">发送</button>
+    </div>
+    <div class="examples" id="idleExamples"></div>
+  </section>
+
+  <!-- ============ 对话态 ============ -->
+  <section id="chat">
+    <div class="topbar">
+      <span class="badge" id="roleBadge">—</span>
+      <span class="who" id="whoami"></span>
+      <span class="spacer"></span>
+      <button class="ghost" id="toggleRail">看板</button>
+      <button class="ghost" id="logout">退出</button>
+    </div>
+    <div class="stream" id="stream"></div>
+    <div class="inputbar">
+      <div class="composer">
+        <textarea id="chatInput" placeholder="继续问…"></textarea>
+        <button class="send" id="chatSend">发送</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 右侧看板 ============ -->
+  <aside id="rail">
+    <div class="railhead">
+      <span class="t" id="railTitle">看板</span>
+      <span class="seg" id="depthSeg">
+        <button data-d="auto" class="on">自动</button>
+        <button data-d="1">1 跳</button>
+        <button data-d="2">2 跳</button>
+        <button data-d="3">3 跳</button>
+      </span>
+      <button class="ghost" id="closeRail" style="padding:3px 8px">×</button>
+    </div>
+    <div class="railbody" id="railBody">
+      <div class="empty">提问后，这里会显示与问题相关的看板与知识图谱</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+/* ============================ 基础 ============================ */
+const $ = id => document.getElementById(id);
+const DOMAIN_COLOR = {
+  customer:'#165DFF', sales:'#00B42A', rd:'#722ED1', delivery:'#FF7D00',
+  finance:'#F53F3F', hr:'#14C9C9', knowledge:'#86909C', query:'#1D2129', other:'#C9CDD4'
+};
+const DOMAIN_LABEL = {
+  customer:'客户', sales:'销售', rd:'研发', delivery:'交付运维',
+  finance:'财务资产', hr:'人事', knowledge:'知识', query:'问题', other:'其他'
+};
+let TOKEN = localStorage.getItem('kg_token');
+let ME = null;
+let currentCenter = null;      // {type,id}
+let lastViz = null;
+let chartInst = null, graphInst = null;
+
+const EXAMPLES = {
+  boss:  ['Q3利润多少','Q3各产品线营收','Top 5 客户是谁','各部门人数'],
+  rd:    ['DeepMind Pro','活跃 Bug 按严重度分布','最近的 Incident','我们有多少实验'],
+  sales: ['字节跳动','字节跳动的合同','Top10 客户营收排名','销售佣金'],
+  admin: ['各部门人数','张三薪资','采购申请','培训记录'],
+};
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN, ...(opts.headers||{}) }
+  });
+  if (r.status === 401) { localStorage.removeItem('kg_token'); location.replace('/login'); throw new Error('401'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+  return data;
+}
+
+/* ============================ 启动 ============================ */
+(async function boot(){
+  if (!TOKEN) { location.replace('/login'); return; }
+  try {
+    ME = await api('/api/auth/me');
+  } catch (e) { return; }
+  $('roleBadge').textContent = `${ME.emoji} ${ME.label}`;
+  $('whoami').textContent = ME.name || ME.username;
+  $('idleSub').textContent = `${ME.emoji} ${ME.label} · 可见 ${ME.visible_types.length} 类对象 · 严格依据图谱取数`;
+  $('idleExamples').innerHTML = (EXAMPLES[ME.role] || EXAMPLES.boss)
+    .map(q => `<button class="ex">${q}</button>`).join('');
+  $('idleExamples').addEventListener('click', e => {
+    const b = e.target.closest('.ex'); if (!b) return;
+    $('idleInput').value = b.textContent; $('idleInput').focus();
+  });
+})();
+
+/* ============================ 提问 ============================ */
+async function streamAsk(question, onEvent) {
+  const r = await fetch('/api/agent/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN },
+    body: JSON.stringify({ question, role: ME.role, session_id: 'ui-' + ME.username })
+  });
+  if (r.status === 401) { localStorage.removeItem('kg_token'); location.replace('/login'); throw new Error('401'); }
+  if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  const res = {};
+  let buf = '', sawData = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const frames = buf.split('\n\n');
+    buf = frames.pop();
+    for (const frame of frames) {
+      let typ = 'message', data = '';
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('event: ')) typ = line.slice(7).trim();
+        else if (line.startsWith('data: ')) data += line.slice(6);
+      }
+      if (!data) continue;
+      let ev;
+      try { ev = JSON.parse(data); } catch (_) { continue; }
+      ev.type = ev.type || typ;
+      if (ev.type === 'data') { Object.assign(res, ev); sawData = true; }
+      else if (ev.type === 'basis') { res.evidence = ev.evidence || []; res.citations = ev.citations || []; }
+      else if (ev.type === 'done') Object.assign(res, ev);
+      if (onEvent) onEvent(ev);
+    }
+  }
+  if (!sawData) throw new Error('流式响应不完整');
+  return res;
+}
+
+function updateTyping(el, ev) {
+  const t = el && el.querySelector('.typing');
+  if (!t) return;
+  if (ev.type === 'route') t.textContent = '已识别意图，正在规划…';
+  else if (ev.type === 'plan') t.textContent = '规划工具链：' + ((ev.tools || []).join(' → ') || '兜底');
+  else if (ev.type === 'step') t.textContent = '调用 ' + ev.tool + '…';
+  else if (ev.type === 'tool') t.textContent = ev.tool + ' 返回 ' + (ev.rows ?? 0) + ' 行（' + (ev.ms ?? 0) + 'ms）';
+  else if (ev.type === 'data') t.textContent = '正在装配答案…';
+}
+
+async function ask(question) {
+  question = (question || '').trim();
+  if (!question) return;
+
+  $('app').classList.add('chatmode');
+  pushUser(question);
+  const typing = pushTyping();
+  $('idleInput').value = ''; $('chatInput').value = '';
+  setBusy(true);
+
+  let botEl = null, botRes = null, typingGone = false;
+  const dropTyping = () => { if (!typingGone) { typing.remove(); typingGone = true; } };
+  // 分两段渲染：answer=工具答案先出；answer_update/data=综合完成后原地更新
+  const paint = patch => {
+    botRes = { ...(botRes || {}), ...patch };
+    botEl = botEl ? (fillBot(botEl, botRes), botEl) : pushBot(botRes);
+    scrollBottom();
+  };
+
+  try {
+    let res;
+    try {
+      res = await streamAsk(question, ev => {
+        if (ev.type === 'answer' && ev.answer) {
+          dropTyping();
+          paint({ answer: ev.answer, answer_source: ev.answer_source || 'tools',
+                  confidence: ev.confidence ?? 0.9, entry: 'agent',
+                  citations: [], trace: [], synth_live: true });
+          if (ev.visualization) { openRail(); renderViz(ev.visualization, question); }
+        } else if (ev.type === 'answer_update' && ev.answer) {
+          paint({ answer: ev.answer, answer_source: ev.answer_source || 'llm',
+                  synth_live: false });
+        } else if (ev.type === 'basis' && botEl) {
+          // 引用/证据也可能先到：不必等综合，卡片先展示
+          paint({ evidence: ev.evidence || [], citations: ev.citations || [] });
+        } else {
+          updateTyping(typing, ev);
+        }
+      });
+    } catch (e) {
+      // 流式不可用（旧代理/断流）时回退一次性接口，保证答案不丢
+      res = await api('/api/qa/ask', {
+        method: 'POST',
+        body: JSON.stringify({ question, role: ME.role, session_id: 'ui-' + ME.username })
+      });
+    }
+    dropTyping();
+    if (botEl) fillBot(botEl, res); else pushBot(res);
+    if (res.visualization) { openRail(); renderViz(res.visualization, question); }
+    else { renderNoViz(res); }
+  } catch (err) {
+    dropTyping();
+    const fail = { answer: '查询失败：' + err.message, confidence: 0, parsed_intent: 'error' };
+    if (botEl) fillBot(botEl, fail); else pushBot(fail);
+  } finally {
+    setBusy(false);
+  }
+}
+
+function setBusy(b) {
+  ['idleSend','chatSend'].forEach(id => { $(id).disabled = b; });
+  ['idleInput','chatInput'].forEach(id => { $(id).disabled = b; });
+}
+
+function pushUser(text) {
+  const el = document.createElement('div');
+  el.className = 'msg user';
+  el.innerHTML = `<div class="role">${ME.emoji} ${ME.label}</div>
+                  <div class="bubble">${esc(text)}</div>`;
+  $('stream').appendChild(el);
+  scrollBottom();
+}
+
+function pushTyping() {
+  const el = document.createElement('div');
+  el.className = 'msg bot';
+  el.innerHTML = `<div class="role">知识图谱</div><div class="typing">正在查图谱…</div>`;
+  $('stream').appendChild(el);
+  scrollBottom();
+  return el;
+}
+
+function botHtml(res) {
+  const conf = (res.confidence ?? 0).toFixed(2);
+  const ev = (res.evidence || []).length;
+  const intent = res.parsed_intent || '-';
+  const confNum = res.confidence ?? 0;
+  // 来源与置信度要让用户看得见：同一句话可能是规则算的，也可能是 LLM 兜的
+  const SRC = { plan: '规划器', rule: '规则引擎', llm: 'LLM', tools: '工具' };
+  const SRC_TIP = {
+    plan: '规划器精确分支：指标口径 / 类型列举 / 分布统计，确定性结果',
+    rule: '旧策略命中：实体查找、聚合、排名等',
+    llm: '大模型兜底生成（已过只读/白名单/字段/权限校验），结果不如规则确定',
+    tools: '智能体工具直接取数，尚未经过 LLM 综合'
+  };
+  const src = SRC[res.answer_source] || '-';
+  const mode = res.refused ? '拒答' : (res.entry === 'agent' ? 'agent' : (res.entry || 'fallback'));
+  const confColor = confNum >= 0.85 ? '#00B42A' : (confNum >= 0.6 ? '#4E5969' : '#D25F00');
+  return `<div class="role">知识图谱</div>
+    <div class="bubble">${renderAnswer(res.answer || '（空）')}</div>
+    ${renderCitations(res.citations)}
+    ${renderTrace(res.trace)}
+    <div class="meta">
+      <span class="pill">意图 ${esc(intent)}</span>
+      <span class="pill">模式 ${esc(mode)}</span>
+      <span class="pill" style="color:${confColor}" title="${esc((res.confidence_basis || []).join(' / '))}">置信度 ${conf}</span>
+      <span class="pill" title="${esc(SRC_TIP[res.answer_source] || '')}">来源 ${esc(src)}</span>
+      ${res.reviewed ? `<span class="pill" style="color:#D25F00" title="规则引擎只给出模糊兜底答案，已由 LLM 重查接管">已复核</span>` : ''}
+      ${ (res.aggregate_basis && ev === 0)
+          ? `<span class="pill">聚合口径</span>`
+          : `<span class="pill">证据 ${ev} 个节点</span>` }
+      ${res.caliber ? `<span class="pill" style="color:#D25F00" title="${esc(res.caliber.note)}">口径 ${esc(res.caliber.metric)}</span>` : ''}
+      ${res.role_note ? `<span class="pill" style="color:#F53F3F">${esc(res.role_note)}</span>` : ''}
+      ${res.synth_live ? `<span class="pill" style="color:#4E5969">综合中…</span>` : ''}
+    </div>`;
+}
+
+function pushBot(res) {
+  const el = document.createElement('div');
+  el.className = 'msg bot';
+  el.innerHTML = botHtml(res);
+  $('stream').appendChild(el);
+  scrollBottom();
+  return el;
+}
+
+/* 流式分两段时复用同一个气泡：工具答案先出，综合完成后再原地更新 */
+function fillBot(el, res) {
+  if (!el) return;
+  el.innerHTML = botHtml(res);
+  scrollBottom();
+}
+
+/* 五段式渲染：有【结论/数据/依据/口径/来源】就分段，否则原样显示 */
+function renderAnswer(text) {
+  const names = '结论|数据|依据|口径|来源';
+  const re = new RegExp('【(' + names + ')】', 'g');
+  const marks = [];
+  let m;
+  while ((m = re.exec(text))) marks.push({ name: m[1], start: m.index, end: re.lastIndex });
+  if (!marks.length) return `<div class="sb">${esc(text)}</div>`;
+  return marks.map((x, i) => {
+    const body = text.slice(x.end, i + 1 < marks.length ? marks[i + 1].start : text.length).trim();
+    return `<div class="sec"><div class="sh">${x.name}</div><div class="sb">${esc(body)}</div></div>`;
+  }).join('');
+}
+
+/* 引用卡片：标题 · 章节 · doc_id/版本/生效日，点击展开原文片段 */
+function renderCitations(cites) {
+  if (!cites || !cites.length) return '';
+  return `<div class="cites">${cites.slice(0, 6).map(c => {
+    const title = c.title || c.doc_id || c.name || c.object_id || '引用';
+    const sec = c.section ? `§${c.section}` : '';
+    const meta = [c.doc_id || c.object_id, c.version, c.effective_date].filter(Boolean).join(' · ');
+    const snip = c.snippet || c.text || '';
+    return `<details class="cite"><summary>《${esc(title)}》${esc(sec)}${meta ? `　${esc(meta)}` : ''}</summary>
+      <div class="cb">${esc(snip)}</div></details>`;
+  }).join('')}</div>`;
+}
+
+/* 工具轨迹：只展示用户需要看的步骤、条数、耗时、降级/错误 */
+function renderTrace(trace) {
+  if (!trace || !trace.length) return '';
+  return `<details class="trace"><summary>工具轨迹（${trace.length} 步）</summary>${trace.map(t => {
+    const extra = [t.degrade ? `降级 ${t.degrade}` : '', t.error ? `错误 ${t.error}` : '']
+      .filter(Boolean).join(' · ');
+    return `<div class="step">${t.step}. ${esc(t.tool)} · ${t.rows ?? 0} 条 · ${t.ms ?? 0}ms${extra ? ' · ' + esc(extra) : ''}</div>`;
+  }).join('')}</details>`;
+}
+
+function scrollBottom(){ const s = $('stream'); s.scrollTop = s.scrollHeight; }
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ============================ 右侧看板 ============================ */
+function openRail(){ $('rail').classList.add('open'); }
+function closeRail(){ $('rail').classList.remove('open'); }
+$('closeRail').onclick = closeRail;
+$('toggleRail').onclick = () => $('rail').classList.contains('open') ? closeRail() : openRail();
+
+function renderNoViz(res) {
+  // 无数据 / 拒答 → 右栏保持关闭，维持干净
+  if (!res || res.confidence > 0) return;
+  openRail();
+  $('railTitle').textContent = '没有取到数据';
+  $('railBody').innerHTML = `<div class="empty">
+      这个问题的答案无法从图谱中得到，所以不展示看板。<br>
+      <span style="font-size:11.5px">严格模式下宁可留白，也不编造图表。</span>
+    </div>`;
+}
+
+function renderViz(viz, question) {
+  lastViz = viz;
+  const g = viz.graph;
+  $('railTitle').textContent = question.slice(0, 28) + (question.length > 28 ? '…' : '');
+
+  if (g && g.blocked) {
+    $('railBody').innerHTML = `<div class="deny">
+        <b>该对象不在你的可见域内</b><br>${esc(g.reason || '')}<br>
+        <span style="font-size:11.5px">你的角色：${esc(ME.label)}。换个问法或换角色登录可查看。</span>
+      </div>`;
+    return;
+  }
+
+  let html = '';
+  if (viz.cards && viz.cards.length) {
+    html += `<div class="kpis">` + viz.cards.slice(0, 4).map(c =>
+      `<div class="kpi"><div class="l">${esc(c.label)}</div><div class="v">${esc(c.fmt)}</div></div>`
+    ).join('') + `</div>`;
+  }
+  if (viz.chart) {
+    html += `<div class="block"><div class="h">${esc(viz.chart.series[0].name)} · ${esc(viz.chart.unit)}</div>
+             <div id="chart"></div></div>`;
+  }
+  if (g) {
+    const st = g.stats || {};
+    html += `<div class="block">
+      <div class="h">关系网
+        <span class="r">${st.shown || 0} 块 · ${st.depth || '?'} 跳${st.folded ? ` · 折叠 ${st.folded}` : ''}${st.hidden_by_permission ? ` · 越权隐藏 ${st.hidden_by_permission}` : ''}</span>
+      </div>
+      <div id="graph"></div>
+      <div class="legend">${Object.entries(DOMAIN_LABEL).filter(([k]) =>
+        (g.nodes || []).some(n => n.domain === k)).map(([k, label]) =>
+        `<span><i style="background:${DOMAIN_COLOR[k]}"></i>${label}</span>`).join('')}
+        <span style="margin-left:auto;color:#86909C">点节点下钻 · 点 +N 展开</span>
+      </div></div>`;
+  }
+  $('railBody').innerHTML = html || '<div class="empty">无可视化内容</div>';
+  if (viz.chart) drawChart(viz.chart);
+  if (g) { currentCenter = { type: g.center.type, id: g.center.id }; drawGraph(g); }
+}
+
+function drawChart(chart) {
+  const el = $('chart'); if (!el) return;
+  if (chartInst) { chartInst.dispose(); chartInst = null; }
+  chartInst = echarts.init(el);
+  const horizontal = !!chart.horizontal;
+  const vals = chart.series[0].data;
+  chartInst.setOption({
+    grid: { left: horizontal ? 92 : 44, right: 16, top: 12, bottom: horizontal ? 24 : 42 },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'shadow' },
+      formatter: p => {
+        const it = Array.isArray(p) ? p[0] : p;
+        const v = horizontal ? it.value : it.value;
+        return `${it.name}<br><b>${fmtNum(v)}</b> ${chart.unit}`;
+      }
+    },
+    xAxis: horizontal
+      ? { type: 'value', axisLabel: { fontSize: 10, formatter: v => fmtNum(v) }, splitLine: { lineStyle: { color: '#F2F3F5' } } }
+      : { type: 'category', data: chart.categories, axisLabel: { fontSize: 10, interval: 0, rotate: 28, width: 70, overflow: 'truncate' }, axisTick: { show: false } },
+    yAxis: horizontal
+      ? { type: 'category', data: chart.categories, axisLabel: { fontSize: 10, width: 84, overflow: 'truncate' }, axisTick: { show: false } }
+      : { type: 'value', axisLabel: { fontSize: 10, formatter: v => fmtNum(v) }, splitLine: { lineStyle: { color: '#F2F3F5' } } },
+    series: [{
+      type: 'bar', data: vals, barMaxWidth: 22,
+      itemStyle: { color: '#165DFF', borderRadius: horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0] },
+      label: { show: vals.length <= 10, position: horizontal ? 'right' : 'top', fontSize: 10, formatter: p => fmtNum(p.value) }
+    }]
+  });
+}
+
+function fmtNum(v) {
+  const n = Number(v) || 0, a = Math.abs(n);
+  if (a >= 1e8) return (n / 1e8).toFixed(2) + '亿';
+  if (a >= 1e4) return (n / 1e4).toFixed(1) + '万';
+  return String(Math.round(n));
+}
+
+/* 径向布局：中心 + 一跳圆环 + 二/三跳按父节点扇形展开 */
+function layoutRadial(nodes, edges) {
+  const pos = {}, byDepth = {};
+  const center = nodes.find(n => n.depth === 0) || nodes[0];
+  nodes.forEach(n => { if (n !== center) (byDepth[n.depth] = byDepth[n.depth] || []).push(n); });
+  pos[center.key] = [0, 0];
+  const R = { 1: 190, 2: 330, 3: 455 };
+  const d1 = byDepth[1] || [], n1 = Math.max(d1.length, 1);
+  d1.forEach((n, i) => {
+    const ang = -Math.PI / 2 + i * 2 * Math.PI / n1;
+    pos[n.key] = [R[1] * Math.cos(ang), R[1] * Math.sin(ang)];
+    n._ang = ang;
+  });
+  const parentOf = {};
+  edges.forEach(e => { parentOf[e.target] = e.source; });
+  [2, 3].forEach(d => {
+    const groups = {};
+    (byDepth[d] || []).forEach(n => {
+      let p = parentOf[n.key];
+      if (!p || !(p in pos)) p = center.key;
+      (groups[p] = groups[p] || []).push(n);
+    });
+    Object.entries(groups).forEach(([pk, kids]) => {
+      const base = pos[pk] ? Math.atan2(pos[pk][1], pos[pk][0]) : 0;
+      const half = (Math.PI / n1) * 0.85;
+      const step = kids.length === 1 ? 0 : (2 * half) / (kids.length - 1);
+      kids.forEach((n, j) => {
+        const ang = base - half + step * j;
+        const rad = R[d] || 455;
+        pos[n.key] = [rad * Math.cos(ang), rad * Math.sin(ang)];
+      });
+    });
+  });
+  return pos;
+}
+
+function drawGraph(g) {
+  const el = $('graph'); if (!el) return;
+  if (graphInst) { graphInst.dispose(); graphInst = null; }
+  graphInst = echarts.init(el);
+  const pos = layoutRadial(g.nodes, g.edges);
+  const drawn = new Set(g.nodes.map(n => n.key));
+
+  const eNodes = g.nodes.map(n => {
+    const isCenter = n.depth === 0;
+    const [x, y] = pos[n.key] || [0, 0];
+    const color = DOMAIN_COLOR[n.domain] || '#C9CDD4';
+    const label = n.name || n.id;
+    return {
+      id: n.key, name: label, x, y, depth: n.depth, domain: n.domain,
+      agg: !!n.agg, type: n.type, objectId: n.id, highlight: !!n.highlight,
+      symbol: n.agg ? 'roundRect' : (n.type === '_query' ? 'roundRect' : 'circle'),
+      symbolSize: isCenter ? 62 : (n.agg ? 26 : (n.depth === 1 ? 26 : 18)),
+      itemStyle: {
+        color: n.agg ? '#F2F3F5' : color,
+        borderColor: n.highlight ? '#F53F3F' : '#fff',
+        borderWidth: isCenter ? 4 : (n.highlight ? 3 : 2),
+        shadowBlur: isCenter ? 18 : 6,
+        shadowColor: 'rgba(0,0,0,.12)'
+      },
+      label: {
+        show: true,
+        position: isCenter ? 'inside' : (Math.cos(Math.atan2(y, x)) >= 0 ? 'right' : 'left'),
+        distance: 5, fontSize: isCenter ? 12 : 10.5,
+        fontWeight: isCenter ? 600 : 400,
+        color: isCenter ? '#fff' : '#1D2129',
+        textBorderColor: isCenter ? 'transparent' : '#fff', textBorderWidth: 3,
+        formatter: () => label.length > 12 ? label.slice(0, 12) + '…' : label
+      }
+    };
+  });
+
+  const eLinks = g.edges.filter(e => drawn.has(e.source) && drawn.has(e.target)).map(e => {
+    const incident = e.source === g.center.key || e.target === g.center.key;
+    return {
+      source: e.source, target: e.target, relation: e.relation_cn || e.relation,
+      lineStyle: { color: incident ? '#B8C0CC' : '#DCDFE4', width: incident ? 1.4 : 1, curveness: .06 },
+      label: incident ? {
+        show: true, fontSize: 9, color: '#4E5969', formatter: () => e.relation,
+        backgroundColor: 'rgba(255,255,255,.94)', padding: [1, 4], borderRadius: 3
+      } : { show: false }
+    };
+  });
+
+  graphInst.setOption({
+    backgroundColor: 'transparent',
+    tooltip: {
+      backgroundColor: '#fff', borderColor: '#E5E6EB', textStyle: { color: '#1D2129', fontSize: 12 },
+      extraCssText: 'box-shadow:0 4px 16px rgba(0,0,0,.12);border-radius:8px;',
+      formatter: p => {
+        if (p.dataType === 'edge') return `<b>${p.data.relation}</b>`;
+        const d = p.data;
+        return `<b>${esc(d.name)}</b><br>类型：${esc(d.type_cn || d.type)}<br>编码：${d.objectId}` +
+               (d.agg ? '<br><span style="color:#86909C">点击展开这一组</span>'
+                      : (d.depth ? '<br><span style="color:#86909C">点击以它为中心重画</span>' : ''));
+      }
+    },
+    series: [{
+      type: 'graph', layout: 'none', data: eNodes, links: eLinks,
+      roam: true, draggable: true, zoom: 1, scaleLimit: { min: .35, max: 3 },
+      // 67 个节点挤在一起时标签会糊成一片：只保留不重叠的，其余悬停再看
+      labelLayout: { hideOverlap: true },
+      edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 4.5,
+      emphasis: { focus: 'adjacency', lineStyle: { width: 2.4, color: '#165DFF' } },
+      blur: { itemStyle: { opacity: .22 }, label: { opacity: .22 }, lineStyle: { opacity: .06 } }
+    }]
+  }, true);
+
+  graphInst.on('click', p => {
+    if (p.dataType !== 'node' || !p.data) return;
+    const d = p.data;
+    if (d.agg) return expandAgg(d.type);
+    if (d.type === '_query') return;
+    drillDown(d.type, d.objectId, d.name);
+  });
+}
+
+async function drillDown(type, id, name) {
+  try {
+    const g = await api(`/api/graph/neighbors?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`);
+    if (g.blocked) { alert(g.reason); return; }
+    currentCenter = { type, id };
+    const viz = { ...(lastViz || {}), graph: g, cards: [], chart: null };
+    lastViz = viz;
+    $('railTitle').textContent = name || `${type} · ${id}`;
+    $('railBody').innerHTML = `
+      <div class="block"><div class="h">关系网
+        <span class="r">${(g.stats||{}).shown||0} 块 · ${(g.stats||{}).depth||'?'} 跳</span>
+      </div><div id="graph"></div>
+      <div class="legend"><span style="color:#86909C">点节点继续下钻</span></div></div>`;
+    drawGraph(g);
+  } catch (e) { alert('取图失败：' + e.message); }
+}
+
+async function expandAgg(type) {
+  if (!currentCenter) return;
+  try {
+    const g = await api(`/api/graph/neighbors?type=${encodeURIComponent(currentCenter.type)}`
+      + `&id=${encodeURIComponent(currentCenter.id)}&expand_type=${encodeURIComponent(type)}`);
+    lastViz = { ...(lastViz||{}), graph: g };
+    drawGraph(g);
+  } catch (e) { alert('展开失败：' + e.message); }
+}
+
+/* 深度切换 */
+$('depthSeg').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...$('depthSeg').children].forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  if (!currentCenter) return;
+  const d = b.dataset.d;
+  const qs = d === 'auto' ? '' : `&depth=${d}`;
+  try {
+    const g = await api(`/api/graph/neighbors?type=${encodeURIComponent(currentCenter.type)}`
+      + `&id=${encodeURIComponent(currentCenter.id)}${qs}`);
+    lastViz = { ...(lastViz||{}), graph: g };
+    drawGraph(g);
+  } catch (err) { alert('切换失败：' + err.message); }
+});
+
+/* ============================ 事件绑定 ============================ */
+$('idleSend').onclick = () => ask($('idleInput').value);
+$('chatSend').onclick = () => ask($('chatInput').value);
+['idleInput','chatInput'].forEach(id => {
+  $(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(e.target.value); }
+  });
+});
+$('logout').onclick = async () => {
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch(_) {}
+  localStorage.removeItem('kg_token'); localStorage.removeItem('kg_me');
+  location.replace('/login');
+};
+window.addEventListener('resize', () => {
+  chartInst && chartInst.resize();
+  graphInst && graphInst.resize();
+});
+</script>
+</body>
+</html>

@@ -14,6 +14,8 @@ interface Props {
   onCitation: (id: string) => void
   onAsk: (question: string) => void
   onOpenWorkbench?: () => void
+  onOpenGraph?: () => void
+  onRegenerate?: () => void
   filter?: ChartFilter | null
   onFilterChange?: (filter: ChartFilter | null) => void
 }
@@ -25,6 +27,8 @@ export function OpenUIAnswer({
   onCitation,
   onAsk,
   onOpenWorkbench,
+  onOpenGraph,
+  onRegenerate,
   filter = null,
   onFilterChange,
 }: Props) {
@@ -44,6 +48,7 @@ export function OpenUIAnswer({
         onCitation={onCitation}
         onAsk={onAsk}
         onOpenWorkbench={onOpenWorkbench}
+        onRegenerate={onRegenerate}
         filter={filter}
         onFilterChange={onFilterChange}
       />
@@ -51,7 +56,15 @@ export function OpenUIAnswer({
   }
 
   const waitingForFirstBlock = streaming && (!ui || !ui.includes('\n'))
-  const actions = { citations: result.citations, onCitation, onAsk, filter, onFilterChange }
+  const actions = {
+    citations: result.citations,
+    onCitation,
+    onAsk,
+    filter,
+    onFilterChange,
+    graph: result.graph ?? null,
+    onOpenGraph,
+  }
 
   return (
     <AnswerView
@@ -59,6 +72,7 @@ export function OpenUIAnswer({
       onCitation={onCitation}
       onAsk={onAsk}
       onOpenWorkbench={onOpenWorkbench}
+      onRegenerate={onRegenerate}
       filter={filter}
       onFilterChange={onFilterChange}
     >

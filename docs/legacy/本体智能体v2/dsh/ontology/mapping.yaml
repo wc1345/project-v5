@@ -1,0 +1,2837 @@
+# 自动生成草案：请评审后手改，以本文件为唯一口径。
+# 生成：data_gen/gen_ontology_draft.py
+version: 0.1.0-draft
+updated_at: '2026-12-11'
+status: draft
+tables:
+  annotation_task:
+    file: raw/structured/annotation_task.csv
+    object_type: annotation_task
+    key_columns:
+    - ant_code
+    columns:
+      ant_code:
+        role: key
+      ds_code:
+        role: foreign_key
+        target_type: dataset
+        target_key: ds_code
+      annot_type:
+        role: attribute
+      amount:
+        role: attribute
+      quality:
+        role: attribute
+      start_date:
+        role: attribute
+      end_date:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  asset:
+    file: raw/structured/asset.csv
+    object_type: asset
+    key_columns:
+    - ast_code
+    columns:
+      ast_code:
+        role: key
+      asset_type:
+        role: attribute
+      name:
+        role: display
+      specification:
+        role: attribute
+      owner_dept:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      acquire_date:
+        role: attribute
+      cost:
+        role: attribute
+      status:
+        role: attribute
+      location:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  attendance_monthly:
+    file: raw/structured/attendance_monthly.csv
+    object_type: attendance_monthly
+    key_columns:
+    - att_code
+    columns:
+      att_code:
+        role: key
+      emp_code:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      year:
+        role: attribute
+      month:
+        role: attribute
+      work_days:
+        role: attribute
+      leave_days:
+        role: attribute
+      overtime_h:
+        role: attribute
+      late_count:
+        role: attribute
+      absent_days:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  budget:
+    file: raw/structured/budget.csv
+    object_type: budget
+    key_columns:
+    - bg_code
+    columns:
+      bg_code:
+        role: key
+      dep_code:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      fiscal_year:
+        role: attribute
+      category:
+        role: attribute
+      planned_amount:
+        role: attribute
+      actual_amount:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  bug:
+    file: raw/structured/bug.csv
+    object_type: bug
+    key_columns:
+    - bug_code
+    columns:
+      bug_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      title:
+        role: display
+      bug_type:
+        role: attribute
+      severity:
+        role: attribute
+      assignee_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      reporter_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      status:
+        role: attribute
+      created_date:
+        role: attribute
+      resolved_date:
+        role: attribute
+      target_release:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  change_order:
+    file: raw/structured/change_order.csv
+    object_type: change_order
+    key_columns:
+    - co_code
+    columns:
+      co_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      type:
+        role: attribute
+      title:
+        role: display
+      description:
+        role: attribute
+      submitted_date:
+        role: attribute
+      approved_date:
+        role: attribute
+      implementer_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      status:
+        role: attribute
+      impact_level:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  cloud_bill:
+    file: raw/structured/cloud_bill.csv
+    object_type: cloud_bill
+    key_columns:
+    - cb_code
+    columns:
+      cb_code:
+        role: key
+      provider:
+        role: attribute
+      bill_month:
+        role: attribute
+      total_amount:
+        role: attribute
+      gpu_cost:
+        role: attribute
+      storage_cost:
+        role: attribute
+      network_cost:
+        role: attribute
+      other_cost:
+        role: attribute
+      details:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  code_review:
+    file: raw/structured/code_review.csv
+    object_type: code_review
+    key_columns:
+    - review_code
+    columns:
+      review_code:
+        role: key
+      pr_code:
+        role: foreign_key
+        target_type: git_pr
+        target_key: pr_code
+      reviewer_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      review_result:
+        role: attribute
+      review_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  commission:
+    file: raw/structured/commission.csv
+    object_type: commission
+    key_columns:
+    - comm_code
+    columns:
+      comm_code:
+        role: key
+      emp_code:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      cont_code:
+        role: foreign_key
+        target_type: contract
+        target_key: cont_code
+      period:
+        role: attribute
+      amount:
+        role: attribute
+      base_amount:
+        role: attribute
+      rate:
+        role: attribute
+      paid_date:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  competition_intel:
+    file: raw/structured/competition_intel.csv
+    object_type: competition_intel
+    key_columns:
+    - comp_code
+    columns:
+      comp_code:
+        role: key
+      lead_code:
+        role: foreign_key
+        target_type: lead
+        target_key: lead_code
+      opp_code:
+        role: foreign_key
+        target_type: opportunity
+        target_key: opp_code
+      competitor:
+        role: attribute
+      product:
+        role: attribute
+      price:
+        role: attribute
+      strategy:
+        role: attribute
+      source_date:
+        role: attribute
+      note:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  contract:
+    file: raw/structured/contract.csv
+    object_type: contract
+    key_columns:
+    - cont_code
+    columns:
+      cont_code:
+        role: key
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      cont_type:
+        role: attribute
+      template:
+        role: attribute
+      title:
+        role: display
+      total_amount:
+        role: attribute
+      sign_date:
+        role: attribute
+      effective_date:
+        role: attribute
+      expiry_date:
+        role: attribute
+      payment_terms:
+        role: attribute
+      currency:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      status:
+        role: attribute
+      approval_code:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  contract_clause:
+    file: raw/structured/contract_clause.csv
+    object_type: contract_clause
+    key_columns:
+    - clause_code
+    columns:
+      clause_code:
+        role: key
+      cont_code:
+        role: foreign_key
+        target_type: contract
+        target_key: cont_code
+      seq:
+        role: attribute
+      section:
+        role: attribute
+      title:
+        role: attribute
+      content:
+        role: attribute
+      clause_type:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  cost_record:
+    file: raw/structured/cost_record.csv
+    object_type: cost_record
+    key_columns:
+    - cr_code
+    columns:
+      cr_code:
+        role: key
+      category:
+        role: attribute
+      subcategory:
+        role: attribute
+      dep_code:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      amount:
+        role: attribute
+      account_code:
+        role: attribute
+      incur_date:
+        role: attribute
+      description:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  customer:
+    file: raw/structured/customer.csv
+    object_type: customer
+    key_columns:
+    - cust_code
+    columns:
+      cust_code:
+        role: key
+      name:
+        role: display
+      industry:
+        role: attribute
+      scale:
+        role: attribute
+      revenue_level:
+        role: attribute
+      region:
+        role: attribute
+      contact_count:
+        role: attribute
+      source:
+        role: attribute
+      first_contact:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  customer_contact:
+    file: raw/structured/customer_contact.csv
+    object_type: customer_contact
+    key_columns:
+    - contact_code
+    columns:
+      contact_code:
+        role: key
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      name:
+        role: display
+      title:
+        role: attribute
+      phone:
+        role: attribute
+      email:
+        role: attribute
+      is_decision_maker:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  customer_followup:
+    file: raw/structured/customer_followup.csv
+    object_type: customer_followup
+    key_columns:
+    - fu_code
+    columns:
+      fu_code:
+        role: key
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      emp_code:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      fu_date:
+        role: attribute
+      fu_type:
+        role: attribute
+      content:
+        role: attribute
+      next_action_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  customer_risk:
+    file: raw/structured/customer_risk.csv
+    object_type: customer_risk
+    key_columns:
+    - risk_code
+    columns:
+      risk_code:
+        role: key
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      risk_type:
+        role: attribute
+      severity:
+        role: attribute
+      desc:
+        role: attribute
+      found_date:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  customer_tag:
+    file: raw/structured/customer_tag.csv
+    object_type: customer_tag
+    key_columns:
+    - tag_code
+    columns:
+      tag_code:
+        role: key
+      name:
+        role: display
+      category:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  customer_tag_rel:
+    file: raw/structured/customer_tag_rel.csv
+    object_type: customer_tag_rel
+    key_columns:
+    - cust_code
+    - tag_code
+    columns:
+      cust_code:
+        role: key
+      tag_code:
+        role: key
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  dataset:
+    file: raw/structured/dataset.csv
+    object_type: dataset
+    key_columns:
+    - ds_code
+    columns:
+      ds_code:
+        role: key
+      name:
+        role: display
+      category:
+        role: attribute
+      size_k:
+        role: attribute
+      format:
+        role: attribute
+      license:
+        role: attribute
+      owner_dept:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      created_date:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  department:
+    file: raw/structured/department.csv
+    object_type: department
+    key_columns:
+    - dept_code
+    columns:
+      dept_code:
+        role: key
+      name:
+        role: display
+      description:
+        role: attribute
+      headcount:
+        role: attribute
+      parent_code:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  deploy_record:
+    file: raw/structured/deploy_record.csv
+    object_type: deploy_record
+    key_columns:
+    - dep_code
+    columns:
+      dep_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      target_env:
+        role: attribute
+      version:
+        role: attribute
+      deploy_date:
+        role: attribute
+      status:
+        role: attribute
+      duration_min:
+        role: attribute
+      rollback_flag:
+        role: attribute
+      operator_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  doc:
+    file: raw/structured/doc.csv
+    object_type: doc
+    key_columns:
+    - doc_code
+    columns:
+      doc_code:
+        role: key
+      title:
+        role: display
+      doc_type:
+        role: attribute
+      author_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      owner_dept:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      content_summary:
+        role: attribute
+      created_date:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  doc_commit:
+    file: raw/structured/doc_commit.csv
+    object_type: doc_commit
+    key_columns:
+    - doc_code
+    - version
+    columns:
+      doc_code:
+        role: key
+      version:
+        role: attribute
+      author_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      commit_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  employee:
+    file: raw/structured/employee.csv
+    object_type: employee
+    key_columns:
+    - emp_code
+    columns:
+      emp_code:
+        role: key
+      name:
+        role: display
+      email:
+        role: attribute
+      phone:
+        role: attribute
+      dept_code:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      team_code:
+        role: foreign_key
+        target_type: team
+        target_key: team_code
+      position:
+        role: attribute
+      salary_grade:
+        role: attribute
+      hire_date:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  employee_skill:
+    file: raw/structured/employee_skill.csv
+    object_type: employee_skill
+    key_columns:
+    - emp_code
+    - skill_code
+    columns:
+      emp_code:
+        role: key
+      skill_code:
+        role: key
+      level:
+        role: attribute
+      years:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  experiment:
+    file: raw/structured/experiment.csv
+    object_type: experiment
+    key_columns:
+    - exp_code
+    columns:
+      exp_code:
+        role: key
+      model_code:
+        role: foreign_key
+        target_type: model
+        target_key: model_code
+      base_model:
+        role: attribute
+      method:
+        role: display
+      gpu_type:
+        role: attribute
+      gpu_count:
+        role: attribute
+      dataset_primary:
+        role: foreign_key
+        target_type: dataset
+        target_key: ds_code
+      loss_final:
+        role: attribute
+      accuracy:
+        role: attribute
+      cost_total:
+        role: attribute
+      start_date:
+        role: attribute
+      duration_h:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  experiment_conclusion:
+    file: raw/structured/experiment_conclusion.csv
+    object_type: experiment_conclusion
+    key_columns:
+    - conc_code
+    columns:
+      conc_code:
+        role: key
+      exp_code:
+        role: foreign_key
+        target_type: experiment
+        target_key: exp_code
+      title:
+        role: display
+      content:
+        role: attribute
+      is_decision:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  faqs:
+    file: raw/structured/faqs.csv
+    object_type: faqs
+    key_columns:
+    - faq_code
+    columns:
+      faq_code:
+        role: key
+      doc_type:
+        role: attribute
+      question:
+        role: attribute
+      answer:
+        role: attribute
+      category:
+        role: attribute
+      tags:
+        role: attribute
+      created_date:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      hit_count:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  git_commit:
+    file: raw/structured/git_commit.csv
+    object_type: git_commit
+    key_columns:
+    - commit_sha
+    columns:
+      commit_sha:
+        role: key
+      repo_code:
+        role: foreign_key
+        target_type: git_repo
+        target_key: repo_code
+      author_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      branch:
+        role: attribute
+      commit_date:
+        role: attribute
+      files_changed:
+        role: attribute
+      lines_add:
+        role: attribute
+      lines_del:
+        role: attribute
+      message:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  git_pr:
+    file: raw/structured/git_pr.csv
+    object_type: git_pr
+    key_columns:
+    - pr_code
+    columns:
+      pr_code:
+        role: key
+      repo_code:
+        role: foreign_key
+        target_type: git_repo
+        target_key: repo_code
+      title:
+        role: display
+      author_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      reviewer_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      status:
+        role: attribute
+      created_date:
+        role: attribute
+      merged_date:
+        role: attribute
+      labels:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  git_repo:
+    file: raw/structured/git_repo.csv
+    object_type: git_repo
+    key_columns:
+    - repo_code
+    columns:
+      repo_code:
+        role: key
+      name:
+        role: display
+      description:
+        role: attribute
+      owner_dept:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      default_branch:
+        role: attribute
+      stars:
+        role: attribute
+      created_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  git_review:
+    file: raw/structured/git_review.csv
+    object_type: git_review
+    key_columns:
+    - review_code
+    columns:
+      review_code:
+        role: key
+      pr_code:
+        role: foreign_key
+        target_type: git_pr
+        target_key: pr_code
+      reviewer_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      decision:
+        role: attribute
+      comment:
+        role: attribute
+      reviewed_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  gpu_pool:
+    file: raw/structured/gpu_pool.csv
+    object_type: gpu_pool
+    key_columns:
+    - gpu_code
+    columns:
+      gpu_code:
+        role: key
+      model:
+        role: attribute
+      count:
+        role: attribute
+      total_memory_g:
+        role: attribute
+      avg_utilization_pct:
+        role: attribute
+      status:
+        role: attribute
+      location:
+        role: attribute
+      provider:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  gpu_usage:
+    file: raw/structured/gpu_usage.csv
+    object_type: gpu_usage
+    key_columns:
+    - use_code
+    columns:
+      use_code:
+        role: key
+      gpu_code:
+        role: foreign_key
+        target_type: gpu_pool
+        target_key: gpu_code
+      experiment_code:
+        role: foreign_key
+        target_type: experiment
+        target_key: exp_code
+      gpu_hours:
+        role: attribute
+      cost_amount:
+        role: attribute
+      start_time:
+        role: attribute
+      end_time:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  incident:
+    file: raw/structured/incident.csv
+    object_type: incident
+    key_columns:
+    - inc_code
+    columns:
+      inc_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      title:
+        role: display
+      inc_type:
+        role: attribute
+      severity:
+        role: attribute
+      affected_service:
+        role: attribute
+      root_cause:
+        role: attribute
+      first_response_date:
+        role: attribute
+      resolved_date:
+        role: attribute
+      downtime_min:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      learnings:
+        role: attribute
+      is_postmortem:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  invoice:
+    file: raw/structured/invoice.csv
+    object_type: invoice
+    key_columns:
+    - inv_code
+    columns:
+      inv_code:
+        role: key
+      cont_code:
+        role: foreign_key
+        target_type: contract
+        target_key: cont_code
+      ord_code:
+        role: foreign_key
+        target_type: order
+        target_key: ord_code
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      amount:
+        role: attribute
+      tax_amount:
+        role: attribute
+      currency:
+        role: attribute
+      invoice_date:
+        role: attribute
+      due_date:
+        role: attribute
+      status:
+        role: attribute
+      amount_paid:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  lead:
+    file: raw/structured/lead.csv
+    object_type: lead
+    key_columns:
+    - lead_code
+    columns:
+      lead_code:
+        role: key
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      source:
+        role: attribute
+      channel:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      score:
+        role: attribute
+      status:
+        role: attribute
+      first_contact:
+        role: attribute
+      last_activity:
+        role: attribute
+      estimated_value:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  loadtest_report:
+    file: raw/structured/loadtest_report.csv
+    object_type: loadtest_report
+    key_columns:
+    - lt_code
+    columns:
+      lt_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      name:
+        role: display
+      qps_max:
+        role: attribute
+      latency_p95:
+        role: attribute
+      latency_p99:
+        role: attribute
+      error_rate:
+        role: attribute
+      total_duration_min:
+        role: attribute
+      report_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  meeting:
+    file: raw/structured/meeting.csv
+    object_type: meeting
+    key_columns:
+    - meet_code
+    columns:
+      meet_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      dep_code:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      title:
+        role: display
+      meet_type:
+        role: attribute
+      start_time:
+        role: attribute
+      duration_min:
+        role: attribute
+      host_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      attendees_count:
+        role: attribute
+      summary:
+        role: attribute
+      decision_items:
+        role: attribute
+      next_steps:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  milestone:
+    file: raw/structured/milestone.csv
+    object_type: milestone
+    key_columns:
+    - ms_code
+    columns:
+      ms_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      name:
+        role: display
+      target_date:
+        role: attribute
+      actual_date:
+        role: attribute
+      status:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      deliverable:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  model:
+    file: raw/structured/model.csv
+    object_type: model
+    key_columns:
+    - model_code
+    columns:
+      model_code:
+        role: key
+      name:
+        role: display
+      category:
+        role: attribute
+      origin_type:
+        role: attribute
+      base_model:
+        role: attribute
+      params_billion:
+        role: attribute
+      context_len:
+        role: attribute
+      first_release_date:
+        role: attribute
+      status:
+        role: attribute
+      license:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  model_perf:
+    file: raw/structured/model_perf.csv
+    object_type: model_perf
+    key_columns:
+    - perf_code
+    columns:
+      perf_code:
+        role: key
+      mv_code:
+        role: foreign_key
+        target_type: model_version
+        target_key: mv_code
+      metric_name:
+        role: attribute
+      value:
+        role: attribute
+      dataset_name:
+        role: attribute
+      measured_at:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  model_version:
+    file: raw/structured/model_version.csv
+    object_type: model_version
+    key_columns:
+    - mv_code
+    columns:
+      mv_code:
+        role: key
+      model_code:
+        role: foreign_key
+        target_type: model
+        target_key: model_code
+      version:
+        role: attribute
+      release_date:
+        role: attribute
+      summary:
+        role: attribute
+      num_params:
+        role: attribute
+      perf_score:
+        role: attribute
+      is_production:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  opportunity:
+    file: raw/structured/opportunity.csv
+    object_type: opportunity
+    key_columns:
+    - opp_code
+    columns:
+      opp_code:
+        role: key
+      lead_code:
+        role: foreign_key
+        target_type: lead
+        target_key: lead_code
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      stage:
+        role: attribute
+      estimated_value:
+        role: attribute
+      probability_pct:
+        role: attribute
+      forecast_date:
+        role: attribute
+      competition:
+        role: attribute
+      win_reason:
+        role: attribute
+      loss_reason:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  order:
+    file: raw/structured/order.csv
+    object_type: order
+    key_columns:
+    - ord_code
+    columns:
+      ord_code:
+        role: key
+      cont_code:
+        role: foreign_key
+        target_type: contract
+        target_key: cont_code
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      ord_type:
+        role: attribute
+      status:
+        role: attribute
+      total_amount:
+        role: attribute
+      quantity:
+        role: attribute
+      currency:
+        role: attribute
+      created_date:
+        role: attribute
+      expected_delivery:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  order_line:
+    file: raw/structured/order_line.csv
+    object_type: order_line
+    key_columns:
+    - line_code
+    columns:
+      line_code:
+        role: key
+      ord_code:
+        role: foreign_key
+        target_type: order
+        target_key: ord_code
+      prod_code:
+        role: foreign_key
+        target_type: product
+        target_key: prod_code
+      description:
+        role: attribute
+      qty:
+        role: attribute
+      unit_price:
+        role: attribute
+      amount:
+        role: attribute
+      delivered_qty:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  payment:
+    file: raw/structured/payment.csv
+    object_type: payment
+    key_columns:
+    - pay_code
+    columns:
+      pay_code:
+        role: key
+      supplier_code:
+        role: foreign_key
+        target_type: supplier
+        target_key: null
+      amount:
+        role: attribute
+      payment_date:
+        role: attribute
+      bank_account:
+        role: attribute
+      approver_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      status:
+        role: attribute
+      contract_ref:
+        role: foreign_key
+        target_type: contract
+        target_key: cont_code
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  product:
+    file: raw/structured/product.csv
+    object_type: product
+    key_columns:
+    - prod_code
+    columns:
+      prod_code:
+        role: key
+      name:
+        role: display
+      line_code:
+        role: foreign_key
+        target_type: product_line
+        target_key: line_code
+      description:
+        role: attribute
+      status:
+        role: attribute
+      owner_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      launch_date:
+        role: attribute
+      price_model:
+        role: attribute
+      target_customers:
+        role: attribute
+      revenue_2025:
+        role: attribute
+      revenue_2026:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  product_line:
+    file: raw/structured/product_line.csv
+    object_type: product_line
+    key_columns:
+    - line_code
+    columns:
+      line_code:
+        role: key
+      name:
+        role: display
+      description:
+        role: attribute
+      owner_dept:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      launch_date:
+        role: attribute
+      strategy:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  project:
+    file: raw/structured/project.csv
+    object_type: project
+    key_columns:
+    - proj_code
+    columns:
+      proj_code:
+        role: key
+      name:
+        role: display
+      proj_type:
+        role: attribute
+      customer_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      owner_dept:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      manager_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      prod_code:
+        role: foreign_key
+        target_type: product
+        target_key: prod_code
+      model_code:
+        role: foreign_key
+        target_type: model
+        target_key: model_code
+      start_date:
+        role: attribute
+      planned_end:
+        role: attribute
+      actual_end:
+        role: attribute
+      budget:
+        role: attribute
+      spent:
+        role: attribute
+      status:
+        role: attribute
+      milestone_count:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  proposal:
+    file: raw/structured/proposal.csv
+    object_type: proposal
+    key_columns:
+    - prop_code
+    columns:
+      prop_code:
+        role: key
+      opp_code:
+        role: foreign_key
+        target_type: opportunity
+        target_key: opp_code
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      version:
+        role: attribute
+      title:
+        role: attribute
+      content_summary:
+        role: attribute
+      amount:
+        role: attribute
+      created_date:
+        role: attribute
+      sent_date:
+        role: attribute
+      status:
+        role: attribute
+      approved_by:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  purchase_req:
+    file: raw/structured/purchase_req.csv
+    object_type: purchase_req
+    key_columns:
+    - pr_code
+    columns:
+      pr_code:
+        role: key
+      dep_code:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      applicant_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      item:
+        role: attribute
+      qty:
+        role: attribute
+      estimated_cost:
+        role: attribute
+      submit_date:
+        role: attribute
+      approver_emp:
+        role: attribute
+      status:
+        role: attribute
+      approved_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  receipt:
+    file: raw/structured/receipt.csv
+    object_type: receipt
+    key_columns:
+    - rec_code
+    columns:
+      rec_code:
+        role: key
+      inv_code:
+        role: foreign_key
+        target_type: invoice
+        target_key: inv_code
+      amount:
+        role: attribute
+      received_date:
+        role: attribute
+      payment_method:
+        role: attribute
+      bank_account:
+        role: attribute
+      receipt_no:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  refund:
+    file: raw/structured/refund.csv
+    object_type: refund
+    key_columns:
+    - ref_code
+    columns:
+      ref_code:
+        role: key
+      ord_code:
+        role: foreign_key
+        target_type: order
+        target_key: ord_code
+      cust_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      amount:
+        role: attribute
+      reason:
+        role: attribute
+      submit_date:
+        role: attribute
+      approved_date:
+        role: attribute
+      refund_date:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  revenue_detail:
+    file: raw/structured/revenue_detail.csv
+    object_type: revenue_detail
+    key_columns:
+    - rd_code
+    columns:
+      rd_code:
+        role: key
+      rm_code:
+        role: attribute
+      contract_code:
+        role: foreign_key
+        target_type: contract
+        target_key: cont_code
+      customer_code:
+        role: foreign_key
+        target_type: customer
+        target_key: cust_code
+      product_code:
+        role: foreign_key
+        target_type: product
+        target_key: prod_code
+      amount:
+        role: attribute
+      month:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  revenue_monthly:
+    file: raw/structured/revenue_monthly.csv
+    object_type: revenue_monthly
+    key_columns:
+    - rm_code
+    columns:
+      rm_code:
+        role: key
+      year:
+        role: attribute
+      month:
+        role: attribute
+      product_line:
+        role: attribute
+      total_amount:
+        role: attribute
+      cost:
+        role: attribute
+      profit:
+        role: attribute
+      gm_pct:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  salary_record:
+    file: raw/structured/salary_record.csv
+    object_type: salary_record
+    key_columns:
+    - sal_code
+    columns:
+      sal_code:
+        role: key
+      emp_code:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      year:
+        role: attribute
+      month:
+        role: attribute
+      base_salary:
+        role: attribute
+      bonus:
+        role: attribute
+      deduction:
+        role: attribute
+      total:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  skill:
+    file: raw/structured/skill.csv
+    object_type: skill
+    key_columns:
+    - skill_code
+    columns:
+      skill_code:
+        role: key
+      name:
+        role: display
+      category:
+        role: attribute
+      description:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  sla_record:
+    file: raw/structured/sla_record.csv
+    object_type: sla_record
+    key_columns:
+    - sla_code
+    columns:
+      sla_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      month:
+        role: attribute
+      availability_pct:
+        role: attribute
+      avg_response_ms:
+        role: attribute
+      p99_response_ms:
+        role: attribute
+      mttr_h:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  sprint:
+    file: raw/structured/sprint.csv
+    object_type: sprint
+    key_columns:
+    - sprint_code
+    columns:
+      sprint_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      sprint_num:
+        role: attribute
+      start_date:
+        role: attribute
+      end_date:
+        role: attribute
+      velocity:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  supplier:
+    file: raw/structured/supplier.csv
+    object_type: supplier
+    key_columns:
+    - sup_code
+    columns:
+      sup_code:
+        role: key
+      name:
+        role: display
+      category:
+        role: attribute
+      contact_person:
+        role: attribute
+      contact_phone:
+        role: attribute
+      qualification:
+        role: attribute
+      status:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  task:
+    file: raw/structured/task.csv
+    object_type: task
+    key_columns:
+    - tsk_code
+    columns:
+      tsk_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      sprint_code:
+        role: foreign_key
+        target_type: sprint
+        target_key: sprint_code
+      title:
+        role: display
+      task_type:
+        role: attribute
+      assignee_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      priority:
+        role: attribute
+      story_point:
+        role: attribute
+      status:
+        role: attribute
+      created_date:
+        role: attribute
+      due_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  team:
+    file: raw/structured/team.csv
+    object_type: team
+    key_columns:
+    - team_code
+    columns:
+      team_code:
+        role: key
+      name:
+        role: display
+      description:
+        role: attribute
+      parent_dept:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      team_type:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  test_case:
+    file: raw/structured/test_case.csv
+    object_type: test_case
+    key_columns:
+    - tc_code
+    columns:
+      tc_code:
+        role: key
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      title:
+        role: display
+      test_type:
+        role: attribute
+      priority:
+        role: attribute
+      status:
+        role: attribute
+      last_run_date:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  test_run:
+    file: raw/structured/test_run.csv
+    object_type: test_run
+    key_columns:
+    - run_code
+    columns:
+      run_code:
+        role: key
+      tc_code:
+        role: foreign_key
+        target_type: test_case
+        target_key: tc_code
+      proj_code:
+        role: foreign_key
+        target_type: project
+        target_key: proj_code
+      executor_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      run_date:
+        role: attribute
+      result:
+        role: attribute
+      duration_ms:
+        role: attribute
+      error_msg:
+        role: attribute
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  training_record:
+    file: raw/structured/training_record.csv
+    object_type: training_record
+    key_columns:
+    - tr_code
+    columns:
+      tr_code:
+        role: key
+      title:
+        role: display
+      category:
+        role: attribute
+      trainer_emp:
+        role: foreign_key
+        target_type: employee
+        target_key: emp_code
+      start_date:
+        role: attribute
+      duration_h:
+        role: attribute
+      participants_count:
+        role: attribute
+      material_doc:
+        role: attribute
+      exam_score_avg:
+        role: attribute
+      status:
+        role: attribute
+      dep_code:
+        role: foreign_key
+        target_type: department
+        target_key: dept_code
+      canonical_id:
+        role: canonical_id
+      canonical_name:
+        role: canonical_name
+      permission_scope:
+        role: meta
+      permission_level:
+        role: meta
+      source_system:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta
+      confidence:
+        role: meta
+  _edges:
+    file: raw/structured/_edges.csv
+    kind: relation_source
+    columns:
+      from_type:
+        role: subject_type
+      from_id:
+        role: subject_id
+      to_type:
+        role: object_type
+      to_id:
+        role: object_id
+      relation_type:
+        role: predicate
+      source_system:
+        role: meta
+      confidence:
+        role: meta
+      effective_from:
+        role: meta
+      effective_to:
+        role: meta

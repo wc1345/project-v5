@@ -137,6 +137,10 @@ export function Workbench({
 }: Props) {
   const sourceRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [graph, setGraph] = useState<GraphData | null>(result?.graph ?? null)
+  const [relatedGraph, setRelatedGraph] = useState<GraphData | null>(result?.graph ?? null)
+  const [graphMode, setGraphMode] = useState<'related' | 'full'>(
+    result?.graph ? 'related' : 'full',
+  )
   const [graphHistory, setGraphHistory] = useState<GraphData[]>([])
   const [graphLoading, setGraphLoading] = useState(false)
   const [graphError, setGraphError] = useState('')
@@ -145,7 +149,10 @@ export function Workbench({
 
   useEffect(() => {
     graphReqRef.current += 1
-    setGraph(result?.graph ?? null)
+    const initial = result?.graph ?? null
+    setGraph(initial)
+    setRelatedGraph(initial)
+    setGraphMode(initial ? 'related' : 'full')
     setGraphHistory([])
     setGraphLoading(false)
     setGraphError('')
@@ -154,19 +161,25 @@ export function Workbench({
 
   const loadWorkbenchGraph = async (
     focus: string,
-    options: { depth?: number | 'auto'; expandType?: string; pushHistory?: boolean } = {},
+    options: {
+      depth?: number | 'auto'
+      expandType?: string
+      pushHistory?: boolean
+      mode?: 'related' | 'full'
+    } = {},
   ) => {
-    const { depth = 'auto', expandType, pushHistory = true } = options
+    const { depth = 'auto', expandType, pushHistory = true, mode } = options
     const requestId = graphReqRef.current + 1
     graphReqRef.current = requestId
     if (pushHistory && graph) {
       setGraphHistory((stack) => [...stack, graph])
     }
+    if (mode) setGraphMode(mode)
     setGraphLoading(true)
     setGraphError('')
     setSelectedNode(null)
     try {
-      const data = await fetchGraph(focus, depth, expandType)
+      const data = await fetchGraph(focus, depth, expandType, mode)
       if (requestId !== graphReqRef.current) return
       setGraph(data)
     } catch (err) {
@@ -180,14 +193,36 @@ export function Workbench({
     }
   }
 
+  const showRelatedGraph = () => {
+    if (!relatedGraph || graphLoading) return
+    graphReqRef.current += 1
+    setGraph(relatedGraph)
+    setGraphMode('related')
+    setGraphHistory([])
+    setGraphLoading(false)
+    setGraphError('')
+    setSelectedNode(null)
+  }
+
+  const showFullGraph = () => {
+    if (!graph || graphLoading) return
+    const focus = graph.center.id
+    setGraphHistory([])
+    void loadWorkbenchGraph(focus, { depth: 'auto', mode: 'full', pushHistory: false })
+  }
+
   const drillToNode = (node: GraphNode) => {
     if (!graph || node.id === graph.center.id) return
-    void loadWorkbenchGraph(node.id, { depth: 'auto' })
+    void loadWorkbenchGraph(node.id, { depth: 'auto', mode: 'full' })
   }
 
   const expandAggregate = (node: GraphNode) => {
     if (!graph) return
-    void loadWorkbenchGraph(graph.center.id, { depth: 'auto', expandType: node.type })
+    void loadWorkbenchGraph(graph.center.id, {
+      depth: 'auto',
+      expandType: node.type,
+      mode: 'full',
+    })
   }
 
   const goBackGraph = () => {
@@ -196,6 +231,7 @@ export function Workbench({
     graphReqRef.current += 1
     setGraphHistory((stack) => stack.slice(0, -1))
     setGraph(previous)
+    setGraphMode(previous.meta?.mode === 'related' ? 'related' : 'full')
     setGraphLoading(false)
     setGraphError('')
     setSelectedNode(null)
@@ -219,7 +255,14 @@ export function Workbench({
   useEffect(() => {
     if (tab === 'sources' && activeCitationId) {
       const el = sourceRefs.current[activeCitationId]
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      const scroller = el?.closest('.workbench-body') as HTMLElement | null
+      if (!el || !scroller) return
+      const top =
+        scroller.scrollTop +
+        (el.getBoundingClientRect().top - scroller.getBoundingClientRect().top) -
+        scroller.clientHeight / 2 +
+        el.offsetHeight / 2
+      scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
     }
   }, [tab, activeCitationId])
 
@@ -382,6 +425,26 @@ export function Workbench({
                   <strong>{graph?.center.label || result.graph?.center.label}</strong>
                 </div>
                 <div className="graph-panel-actions">
+                  <div className="graph-mode-switch" role="group" aria-label="图谱视图模式">
+                    <button
+                      type="button"
+                      className={graphMode === 'related' ? 'active' : ''}
+                      aria-pressed={graphMode === 'related'}
+                      disabled={!relatedGraph || graphLoading}
+                      onClick={showRelatedGraph}
+                    >
+                      相关视图
+                    </button>
+                    <button
+                      type="button"
+                      className={graphMode === 'full' ? 'active' : ''}
+                      aria-pressed={graphMode === 'full'}
+                      disabled={!graph || graphLoading}
+                      onClick={showFullGraph}
+                    >
+                      全貌
+                    </button>
+                  </div>
                   {graphHistory.length > 0 && (
                     <button
                       type="button"
@@ -434,7 +497,9 @@ export function Workbench({
               <div className="graph-panel-foot">
                 <span>
                   {graph
-                    ? `${graph.stats?.nodes ?? graph.nodes.length} 个节点 · ${graph.stats?.edges ?? graph.edges.length} 条关系`
+                    ? `${graph.stats?.nodes ?? graph.nodes.length} 个节点 · ${graph.stats?.edges ?? graph.edges.length} 条关系 · ${
+                        graphMode === 'related' ? '相关视图（已过滤无关节点）' : '全貌（当前节点全部关系）'
+                      }`
                     : '暂无可展示的关系'}
                 </span>
                 <button type="button" className="text-action" onClick={openFullGraph}>

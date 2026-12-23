@@ -6,6 +6,10 @@ export interface ChartFilter {
   value?: number
 }
 
+export function supportsCategoryFilter(type: ChartSpec['type']): boolean {
+  return !['scatter', 'radar', 'heatmap', 'gauge'].includes(type)
+}
+
 export function chartToTable(spec: ChartSpec): TableSpec {
   const columns = ['类别', ...spec.series.map((series) => series.name)]
   const rows = spec.categories.map((category, index) => [

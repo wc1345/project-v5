@@ -1,0 +1,23 @@
+# 运行时密钥
+.env
+
+# 虚拟环境
+.venv/
+__pycache__/
+*.py[cod]
+
+# 数据库与构建产物（可由 raw/构建脚本重建）
+data/db/
+data/build/
+# 大体量派生语料（本地保留，不入库；docs/eval 仍跟踪）
+data/raw/canonical/
+data/raw/tables_aligned/
+data/raw/structured/
+data/raw/structured_pre_p25/
+
+# 本地密钥
+dsh/config/.auth_secret
+
+# 运行日志
+dsh/reports/
+*.log

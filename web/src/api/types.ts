@@ -30,17 +30,45 @@ export interface Metric {
   unit?: string
   delta?: string
   trend?: 'up' | 'down' | 'flat'
+  period?: string
+  target?: string
+  progress?: number
   refs?: string[]
 }
 
+export type ChartType =
+  | 'bar'
+  | 'horizontalBar'
+  | 'line'
+  | 'area'
+  | 'donut'
+  | 'pie'
+  | 'stackedBar'
+  | 'groupedBar'
+  | 'scatter'
+  | 'radar'
+  | 'heatmap'
+  | 'funnel'
+  | 'gauge'
+
+export interface ChartOption {
+  type: ChartType
+  label: string
+}
+
 export interface ChartSpec {
-  type: 'bar' | 'line'
+  type: ChartType
   title?: string
   categories: string[]
   series: { name: string; data: number[] }[]
   unit?: string
   horizontal?: boolean
   refs?: string[]
+  chartOptions?: ChartOption[]
+  items?: { name: string; value: number }[]
+  points?: { name?: string; x: number; y: number }[]
+  heatmap?: { x: string[]; y: string[]; data: [number, number, number][] }
+  gauge?: { value: number; min?: number; max?: number; name?: string }
 }
 
 export interface TableSpec {
@@ -76,11 +104,19 @@ export interface GraphData {
     nodes: number
     edges: number
     depth?: number
+    mode?: 'related' | 'full' | string
     auto_depth?: boolean
     degree_1hop?: number
     folded?: number
     by_depth?: Record<string, number>
     truncated?: boolean
+    question_entities?: string[]
+  }
+  meta?: {
+    mode?: 'related' | 'full' | string
+    focus?: string
+    availableModes?: string[]
+    questionEntities?: string[]
   }
 }
 
@@ -90,15 +126,29 @@ export interface ClarifyOption {
   description?: string
 }
 
+export interface ProgressItem {
+  label: string
+  budget: number
+  actual: number
+  rate?: number
+}
+
 export type Block =
   | { type: 'headline'; text: string; refs?: string[] }
+  | { type: 'subheading'; text: string; level?: number; refs?: string[] }
   | { type: 'metrics'; items: Metric[]; refs?: string[] }
-  | { type: 'paragraph'; text: string; refs?: string[] }
+  | { type: 'paragraph'; text: string; segments?: TextSegment[]; refs?: string[] }
   | { type: 'chart'; spec: ChartSpec; refs?: string[] }
   | { type: 'table'; spec: TableSpec; refs?: string[] }
+  | { type: 'progress'; title?: string; items: ProgressItem[]; unit?: string; refs?: string[] }
   | { type: 'caveat'; title?: string; text: string; refs?: string[] }
   | { type: 'clarify'; question: string; options: ClarifyOption[]; refs?: string[] }
   | { type: 'chips'; items: string[]; refs?: string[] }
+
+export interface TextSegment {
+  text: string
+  bold?: boolean
+}
 
 export interface Scope {
   period?: string
@@ -126,6 +176,18 @@ export interface DebugInfo {
   requestId?: string
 }
 
+export type LayoutTemplate = 'overview' | 'comparison' | 'investigation' | 'report'
+
+export interface UiRecipe {
+  visualComponent?: 'chart' | 'table'
+  chartType?: ChartType
+  visualPlacement?: 'workbench' | 'inline'
+  visualPosition?: 'after_summary' | 'end'
+  layoutTemplate?: LayoutTemplate
+  reason?: string
+  source?: 'model' | 'fallback' | string
+}
+
 export interface AgentResult {
   id: string
   status: AnswerStatus
@@ -138,10 +200,27 @@ export interface AgentResult {
   debug?: DebugInfo
   /** 为 true 时 chart/table 块只在右侧「数据」工作区展示，不进答案区（砚台体验层用） */
   visualsInWorkbench?: boolean
+  /** 本次回答的 OpenUI 展示配方（组件/图表类型/位置）；缺失时走确定性默认渲染 */
+  uiRecipe?: UiRecipe
+}
+
+export interface ActivityStep {
+  stepId: string
+  seq?: number
+  kind: 'phase' | 'reasoning' | 'tool' | 'answer' | 'note'
+  status: 'running' | 'done' | 'error' | 'cancelled'
+  label: string
+  tool?: string
+  detail?: string
+  reasoning?: string
+  elapsedMs?: number
+  rows?: number | null
+  ts?: string
+  requestId?: string
 }
 
 export interface AgentEvent {
-  type: 'status' | 'result' | 'ui' | 'done' | 'error'
+  type: 'start' | 'status' | 'activity' | 'result' | 'ui' | 'cancelled' | 'done' | 'error'
   label?: string
   detail?: string
   result?: AgentResult
@@ -150,6 +229,16 @@ export interface AgentEvent {
   code?: string
   /** result 事件：本次是否还会跟随 ui 事件 */
   ui?: boolean
+  /** activity 事件：执行步骤 */
+  stepId?: string
+  seq?: number
+  kind?: ActivityStep['kind']
+  status?: ActivityStep['status']
+  tool?: string
+  reasoning?: string
+  elapsedMs?: number
+  rows?: number | null
+  ts?: string
   /** ui 事件：OpenUI Lang 增量 */
   delta?: string
   /** ui 事件：界面文本是否已经发完 */

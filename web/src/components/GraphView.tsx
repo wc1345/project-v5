@@ -124,7 +124,8 @@ export function GraphView({
     const types = Array.from(new Set(data.nodes.map((n) => n.type)))
     const textColor = dark ? '#e7efe9' : '#303640'
     const muted = dark ? 'rgba(231,239,233,.55)' : '#7b818a'
-    const lineColor = dark ? 'rgba(173,203,190,.34)' : '#d9d4c8'
+    const lineColor = dark ? 'rgba(173,203,190,.58)' : '#9c9586'
+    const edgeText = dark ? 'rgba(231,239,233,.82)' : '#625d53'
     const positions = layout === 'radial' ? radialPositions(data.nodes, data.edges, data.center.id) : {}
 
     const seriesData = data.nodes.map((node) => {
@@ -168,19 +169,13 @@ export function GraphView({
     const seriesLinks = data.edges.map((edge) => ({
       source: edge.source,
       target: edge.target,
+      edgeId: edge.id,
+      rel: edge.label,
       lineStyle: {
         color: lineColor,
-        width: 1.1,
+        width: compact ? 1.8 : 2.4,
+        opacity: 0.95,
         curveness: 0.06,
-      },
-      label: {
-        show: !compact && data.edges.length <= 8,
-        formatter: edge.label,
-        color: muted,
-        fontSize: 9,
-        backgroundColor: dark ? 'rgba(14,20,20,.72)' : 'rgba(255,253,248,.92)',
-        padding: [1, 4],
-        borderRadius: 3,
       },
     }))
 
@@ -195,20 +190,30 @@ export function GraphView({
         formatter: (params: unknown) => {
           const p = params as { dataType?: string; data?: Record<string, unknown> }
           if (p.dataType === 'edge') {
-            return `<b>${escapeHtml(p.data?.label || '关系')}</b>`
+            const edgeId = String(p.data?.edgeId || '')
+            const edge = data.edges.find((item) => item.id === edgeId)
+            const sourceNode = data.nodes.find((item) => item.id === edge?.source)
+            const targetNode = data.nodes.find((item) => item.id === edge?.target)
+            const rel = edge?.label || String(p.data?.rel || '关系')
+            const path = sourceNode && targetNode
+              ? `<div style="margin-top:4px;color:${muted}">${escapeHtml(sourceNode.label)} → ${escapeHtml(targetNode.label)}</div>`
+              : ''
+            return `<b>${escapeHtml(rel)}</b>${path}`
           }
-          const node = p.data as (GraphNode & { type?: string }) | undefined
-          const props = (node?.props || {}) as Record<string, string>
+          const raw = p.data as Record<string, unknown> | undefined
+          const nodeId = String(raw?.nodeId || raw?.id || '')
+          const fullNode = data.nodes.find((item) => item.id === nodeId)
+          const props = (fullNode?.props || {}) as Record<string, string>
           const lines = Object.entries(props)
-            .slice(0, 4)
+            .slice(0, 8)
             .map(([k, v]) => `${escapeHtml(k)}：${escapeHtml(v)}`)
-          const hint = node?.agg
+          const hint = fullNode?.agg
             ? '<br/><span style="opacity:.65">点击展开这一组</span>'
-            : node?.id !== data.center.id
+            : nodeId !== data.center.id
               ? '<br/><span style="opacity:.65">点击以它为中心跳转</span>'
               : ''
-          return `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(node?.label || '')}</div>` +
-            `<div style="color:${muted}">${escapeHtml(node?.type || '')}</div>` +
+          return `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(fullNode?.label || raw?.name || '')}</div>` +
+            `<div style="color:${muted}">${escapeHtml(fullNode?.typeLabel || fullNode?.type || '')}</div>` +
             (lines.length ? `<div style="margin-top:4px">${lines.join('<br/>')}</div>` : '') +
             hint
         },
@@ -219,6 +224,7 @@ export function GraphView({
           layout: layout === 'radial' ? 'none' : layout,
           roam: true,
           draggable: true,
+          nodeScaleRatio: 1,
           scaleLimit: { min: 0.35, max: 3 },
           data: seriesData,
           links: seriesLinks,
@@ -233,8 +239,19 @@ export function GraphView({
             layoutAnimation: true,
           } : undefined,
           edgeSymbol: ['none', 'arrow'],
-          edgeSymbolSize: 4,
-          labelLayout: { hideOverlap: true },
+          edgeSymbolSize: 6,
+          edgeLabel: {
+            show: !compact && data.edges.length > 0,
+            formatter: (params: unknown) => {
+              const payload = params as { data?: { rel?: string } }
+              return String(payload.data?.rel || '')
+            },
+            color: edgeText,
+            fontSize: 9.5,
+            backgroundColor: dark ? 'rgba(14,20,20,.78)' : 'rgba(255,253,248,.94)',
+            padding: [1, 4],
+            borderRadius: 3,
+          },
           emphasis: {
             focus: 'adjacency',
             lineStyle: { width: 2.2, color: '#2f6fed' },

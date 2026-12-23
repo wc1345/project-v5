@@ -6,6 +6,7 @@ import {
   Download,
   FileText,
   Filter,
+  RotateCcw,
   ScanSearch,
   ShieldAlert,
   Sparkles,
@@ -31,6 +32,7 @@ interface Props {
   onCitation: (id: string) => void
   onAsk: (question: string) => void
   onOpenWorkbench?: () => void
+  onRegenerate?: () => void
   filter?: ChartFilter | null
   onFilterChange?: (filter: ChartFilter | null) => void
   children?: ReactNode
@@ -45,7 +47,7 @@ function ScopeTags({ result }: { result: AgentResult }) {
     scope.grain ? `${scope.grain}粒度` : undefined,
     scope.source,
   ].filter(Boolean) as string[]
-  if (!tags.length) return null
+  if (!tags.length && !scope.note) return null
   return (
     <div className="scope-tags">
       {tags.map((tag) => (
@@ -53,6 +55,11 @@ function ScopeTags({ result }: { result: AgentResult }) {
           {tag}
         </span>
       ))}
+      {scope.note && (
+        <span className="scope-tag scope-note" title={scope.note}>
+          口径说明
+        </span>
+      )}
     </div>
   )
 }
@@ -207,16 +214,37 @@ export function renderBlock(
           <InlineText text={block.text} citations={citations} onOpen={onCitation} />
         </h2>
       )
+    case 'subheading':
+      return (
+        <h3 className="answer-subheading" key={index}>
+          <InlineText text={block.text} citations={citations} onOpen={onCitation} />
+        </h3>
+      )
     case 'metrics':
       return (
         <div className="metric-grid" key={index}>
           {block.items.map((item) => (
             <div className="metric-card" key={item.label}>
-              <div className="metric-label">{item.label}</div>
+              <div className="metric-head">
+                <div className="metric-label">{item.label}</div>
+                {item.period && <span className="metric-period">{item.period}</span>}
+              </div>
               <div className="metric-value">
                 {item.value}
                 {item.unit && <span className="metric-unit">{item.unit}</span>}
               </div>
+              {typeof item.progress === 'number' && (
+                <div
+                  className="metric-progress"
+                  role="progressbar"
+                  aria-valuenow={Math.round(item.progress)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <span style={{ width: `${Math.max(0, Math.min(100, item.progress))}%` }} />
+                </div>
+              )}
+              {item.target && <div className="metric-target">{item.target}</div>}
               {item.delta && (
                 <div className={`metric-delta trend-${item.trend || 'flat'}`}>
                   {item.delta}
@@ -227,10 +255,69 @@ export function renderBlock(
           ))}
         </div>
       )
+    case 'progress': {
+      const unit = block.unit ? ` ${block.unit}` : ''
+      return (
+        <div className="progress-card" key={index}>
+          {block.title && <div className="progress-title">{block.title}</div>}
+          <div className="progress-list">
+            {block.items.map((item) => {
+              const rate =
+                typeof item.rate === 'number' && Number.isFinite(item.rate)
+                  ? item.rate
+                  : item.budget > 0
+                    ? (item.actual / item.budget) * 100
+                    : 0
+              const diff = item.actual - item.budget
+              return (
+                <div className="progress-row" key={item.label}>
+                  <div className="progress-row-head">
+                    <strong>{item.label}</strong>
+                    <span>
+                      {item.actual.toLocaleString('zh-CN')} / {item.budget.toLocaleString('zh-CN')}
+                      {unit}
+                    </span>
+                  </div>
+                  <div className="progress-track" aria-hidden="true">
+                    <span
+                      className={`progress-fill ${rate > 100 ? 'is-over' : ''}`}
+                      style={{ width: `${Math.max(0, Math.min(100, rate))}%` }}
+                    />
+                  </div>
+                  <div className="progress-meta">
+                    <span>执行率 {rate.toFixed(1)}%</span>
+                    <small>
+                      {diff >= 0 ? '高于预算 ' : '低于预算 '}
+                      {Math.abs(diff).toLocaleString('zh-CN', { maximumFractionDigits: 1 })}
+                      {unit}
+                    </small>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          <RefChips refs={refs} citations={citations} onOpen={onCitation} />
+        </div>
+      )
+    }
     case 'paragraph':
       return (
         <p className="answer-paragraph" key={index}>
-          <InlineText text={block.text} citations={citations} onOpen={onCitation} />
+          {block.segments && block.segments.length > 0 ? (
+            block.segments.map((segment, segmentIndex) =>
+              segment.bold ? (
+                <strong className="answer-bold" key={segmentIndex}>
+                  <InlineText text={segment.text} citations={citations} onOpen={onCitation} />
+                </strong>
+              ) : (
+                <span key={segmentIndex}>
+                  <InlineText text={segment.text} citations={citations} onOpen={onCitation} />
+                </span>
+              ),
+            )
+          ) : (
+            <InlineText text={block.text} citations={citations} onOpen={onCitation} />
+          )}
           <RefChips refs={refs} citations={citations} onOpen={onCitation} />
         </p>
       )
@@ -334,6 +421,7 @@ export function AnswerView({
   onCitation,
   onAsk,
   onOpenWorkbench,
+  onRegenerate,
   filter = null,
   onFilterChange,
   children,
@@ -360,6 +448,12 @@ export function AnswerView({
           {hasVisuals && onOpenWorkbench && (
             <button type="button" className="text-action" onClick={onOpenWorkbench}>
               在工作区打开
+            </button>
+          )}
+          {onRegenerate && (
+            <button type="button" className="text-action" onClick={onRegenerate}>
+              <RotateCcw size={13} aria-hidden="true" />
+              重新生成
             </button>
           )}
           <AnswerExportMenu result={result} />
@@ -393,7 +487,7 @@ export function AnswerView({
             )}
       </div>
 
-      {result.followUps && result.followUps.length > 0 && (
+      {!children && result.followUps && result.followUps.length > 0 && (
         <div className="follow-ups">
           <span className="follow-label">继续追问</span>
           <div className="follow-list">
@@ -409,29 +503,6 @@ export function AnswerView({
             ))}
           </div>
         </div>
-      )}
-
-      {result.debug?.trace && result.debug.trace.length > 0 && (
-        <details className="debug-details">
-          <summary>开发信息</summary>
-          <div className="debug-body">
-            <div className="debug-meta">
-              {result.debug.mode && <span>mode: {result.debug.mode}</span>}
-              {result.debug.answerSource && <span>source: {result.debug.answerSource}</span>}
-              {result.debug.requestId && <span>request: {result.debug.requestId}</span>}
-            </div>
-            <ol>
-              {result.debug.trace.map((step) => (
-                <li key={step.step}>
-                  {step.tool}
-                  {step.rows != null ? ` · ${step.rows} 行` : ''}
-                  {step.ms != null ? ` · ${step.ms}ms` : ''}
-                  {step.ok === false ? ' · 失败' : ''}
-                </li>
-              ))}
-            </ol>
-          </div>
-        </details>
       )}
     </article>
   )

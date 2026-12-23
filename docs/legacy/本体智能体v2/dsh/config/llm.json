@@ -1,0 +1,9 @@
+{
+  "_comment": "LLM 兜底通道配置。key 不入库：优先环境变量 KG_LLM_KEY，其次 ai企业/.env 的 DEEPSEEK_API_KEY，最后回落到本机 DSH 凭据文件。",
+  "base": "http://47.109.16.128/v1",
+  "model": "deepseek-v4.1-flash",
+  "timeout": 30,
+  "max_tokens": 1500,
+  "note": "DeepSeek 中转站；可用模型见 GET {base}/models（auto / deepseek-v4.1-flash / deepseek-v4-pro ...），deepseek-chat 在该站不存在",
+  "legacy_disabled": "原 SiliconFlow + LLM_API_KEY 通道已停用"
+}

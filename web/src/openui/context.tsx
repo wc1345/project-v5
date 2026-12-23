@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { Citation } from '../api/types'
+import type { Citation, GraphData } from '../api/types'
 import type { ChartFilter } from '../lib/chart'
 
 export interface AnswerActions {
@@ -8,6 +8,8 @@ export interface AnswerActions {
   onAsk: (question: string) => void
   filter?: ChartFilter | null
   onFilterChange?: (filter: ChartFilter | null) => void
+  graph?: GraphData | null
+  onOpenGraph?: () => void
 }
 
 const AnswerActionsContext = createContext<AnswerActions | null>(null)
