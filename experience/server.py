@@ -46,6 +46,7 @@ from pathlib import Path
 
 from . import blocks as B
 from . import request_log as RL
+from . import usage as U
 
 HERE = Path(__file__).resolve().parent
 PLATFORM_ROOT = HERE.parent
@@ -172,19 +173,15 @@ def _has_hr_perm(uid: str) -> bool:
 
 
 def _role_from_scopes(scopes: list[str]) -> str | None:
-    """权限包 scope → 界面四角色；没授权返回 None。"""
-    s = set(scopes)
-    if not s:
+    """权限包 scope → 界面四角色；唯一一份在 retrieval/actor.role_from_scopes。
+    匹配不上返回 None（fail-closed）。"""
+    try:
+        if str(V5_ROOT) not in sys.path:
+            sys.path.insert(0, str(V5_ROOT))
+        from retrieval.actor import role_from_scopes   # noqa: PLC0415
+        return role_from_scopes(scopes)
+    except Exception:  # noqa: BLE001
         return None
-    if {"internal", "sales", "rd", "admin", "hr"} <= s:
-        return "boss"
-    if "rd" in s and "sales" not in s and "admin" not in s:
-        return "rd"
-    if "sales" in s:
-        return "sales"
-    if "admin" in s or "hr" in s:
-        return "admin"
-    return "sales"
 
 
 def _employee_id(uid: str) -> str:
@@ -267,6 +264,43 @@ def _user_scopes(uid: str) -> list[str]:
         return []
 
 
+def _health_deps() -> dict:
+    """健康探针：砚台 / MCP / v5 PG 三样都报出来（前端/运维能看是哪一环挂了）。"""
+    deps = {"yuxi": "down", "mcp": "down", "pg": "down"}
+    try:
+        deps["yuxi"] = _yuxi("GET", "/api/system/ready", timeout=3).get("status", "ok")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import urllib.request as _ur
+        tok = os.environ.get("V5_MCP_TOKEN", "").strip()
+        if not tok:
+            p = Path.home() / ".v5_mcp_token"
+            if p.exists():
+                tok = p.read_text(encoding="utf-8").strip()
+        req = _ur.Request(os.environ.get("V5_MCP_HEALTH", "http://127.0.0.1:8771/health"),
+                          headers={"X-V5-Token": tok})
+        with _ur.urlopen(req, timeout=3) as r:
+            j = json.loads(r.read().decode("utf-8", "replace"))
+            deps["mcp"] = "ok" if j.get("status") == "ok" else str(j.get("status") or "down")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import psycopg2
+        c = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3,
+                             options="-c statement_timeout=3000")
+        try:
+            with c.cursor() as cur:
+                cur.execute("select 1")
+                cur.fetchone()
+            deps["pg"] = "ok"
+        finally:
+            c.close()
+    except Exception:  # noqa: BLE001
+        pass
+    return deps
+
+
 def _user_tables(uid: str) -> set[str]:
     """用户 → 权限中间表 → 可见表名集合（图接口按节点 type 套这份表名过滤）。"""
     try:
@@ -306,166 +340,9 @@ def _filter_graph(g, uid: str) -> dict | None:
     return out
 
 
-# ---------------- 问答：Yuxi 会话 → AgentResult ----------------
-
-def _submit_question(token: str, uid: str, question: str, web_session_id: str,
-                     request_id: str | None = None) -> tuple[str, str | None, str | None]:
-    """提交问题，返回 (yuxi_session_id, 上一轮 turn_id, 新会话的首 turn_id)。
-
-    幂等键（建会话、提交事件各一个）记在请求台账里：同一 requestId 跨进程重启再发时仍用同一个键，
-    砚台按 key 去重，不会重复建会话或重复提问。
-    """
-    key = (uid, web_session_id)
-    rec = RL.load(request_id) if request_id else None
-    idem = dict((rec or {}).get("idem") or {})
-
-    def _save_idem() -> None:
-        if request_id:
-            RL.update(request_id, idem=dict(idem))
-
-    with _SESS_LOCK:
-        sid = _SESSIONS.get(key)
-    if not sid:
-        # 同一个 Idempotency-Key 重试：砚台对重复 key 返回同一会话和回执，不会重复建会话
-        ck = idem.get("create") or str(uuid.uuid4())
-        idem["create"] = ck
-        _save_idem()
-        d = _yuxi_retry("POST", "/api/v1/agents/sessions", token=token,
-                        body={"agent_id": AGENT_SLUG, "input": question},
-                        headers={"Idempotency-Key": ck}, timeout=120, attempts=3)
-        sid = d["id"]
-        with _SESS_LOCK:
-            _SESSIONS[key] = sid
-        _save_sessions()
-        tid = ((d.get("yuxi") or {}).get("current_turn") or {}).get("id")
-        if request_id:
-            RL.update(request_id, yuxi={"sessionId": sid, "turnId": tid})
-        return sid, None, tid
-
-    s = _yuxi_get(token, f"/api/v1/agents/sessions/{sid}", attempts=3, timeout=60)
-    prev = ((s.get("yuxi") or {}).get("current_turn") or {}).get("id")
-    ek = idem.get("event") or str(uuid.uuid4())
-    idem["event"] = ek
-    _save_idem()
-    try:
-        # 同一 key 重试：网络抖动/超时但砚台已收到时，重复提交不会多出一条消息
-        _yuxi_retry("POST", f"/api/v1/agents/sessions/{sid}/events", token=token,
-                    body={"events": [{"type": "agent.session.input.message",
-                                      "input": [{"role": "user", "content": [{"type": "input_text", "text": question}]}]}]},
-                    headers={"Idempotency-Key": ek}, timeout=120, attempts=3)
-    except YuxiError as e:
-        if e.status == 404:      # 砚台那边会话没了（比如平台重建）→ 清掉映射，重开个会话再提交
-            with _SESS_LOCK:
-                _SESSIONS.pop(key, None)
-            _save_sessions()
-            idem.pop("create", None)
-            idem.pop("event", None)
-            _save_idem()
-            return _submit_question(token, uid, question, web_session_id, request_id)
-        raise
-    if request_id:
-        RL.update(request_id, yuxi={"sessionId": sid, "turnId": None})
-    return sid, prev, None
-
-
-def _wait_turn(token: str, sid: str, prev_turn_id: str | None, first_turn_id: str | None,
-               timeout: float = 300, on_tick=None) -> dict:
-    """等这一轮跑完；返回 session 对象（附 _turn）。
-
-    轮询遇到短暂连接失败（Yuxi/网络抖动）继续等，连续失败多次才报错；
-    每 ~10 秒调一次 on_tick（给 SSE 发心跳，防代理/浏览器空闲断开）。
-    """
-    deadline = time.time() + timeout
-    next_tick = time.time() + 10
-    poll_errors = 0
-    while time.time() < deadline:
-        try:
-            s = _yuxi_get(token, f"/api/v1/agents/sessions/{sid}", attempts=2, timeout=30)
-            poll_errors = 0
-        except YuxiError as e:
-            if e.status < 500:
-                raise
-            poll_errors += 1
-            if poll_errors >= 10:
-                raise YuxiError(502, f"和砚台平台断了联系（{e.message}），请稍后重试") from None
-            time.sleep(0.4)
-            continue
-        if on_tick and time.time() >= next_tick:
-            try:
-                on_tick()
-            except Exception:  # noqa: BLE001
-                pass
-            next_tick = time.time() + 10
-        ct = (s.get("yuxi") or {}).get("current_turn") or {}
-        tid, st = ct.get("id"), ct.get("status")
-        if ct.get("waitpoint"):
-            raise YuxiError(409, "需要人工确认/审批，当前体验层不支持")
-        terminal = st in ("completed", "failed", "cancelled", "error")
-        if prev_turn_id is not None:
-            # 多轮：等出现新的 turn（id 不同）并跑到终态
-            done = tid != prev_turn_id and terminal
-        else:
-            done = terminal and bool(tid)
-        if done:
-            s["_turn"] = ct
-            return s
-        time.sleep(0.4)
-    raise YuxiError(504, "等砚台回答超时（可能还在重试网络），请稍后再看或重试")
-
-
-def _turn_error_detail(token: str, sid: str, turn_id: str) -> str:
-    """读这一轮的失败原因（砚台 turn detail 的 error 字段），读不到就空串。"""
-    try:
-        d = _yuxi_get(token, f"/api/v1/agents/sessions/{sid}/turns/{turn_id}", attempts=2, timeout=20)
-        err = d.get("error")
-        if isinstance(err, dict):
-            return str(err.get("message") or err.get("detail") or err.get("code") or err)[:200]
-        return str(err or "")[:200]
-    except Exception:  # noqa: BLE001
-        return ""
-
-
-def _friendly_turn_error(status: str, detail: str) -> str:
-    low = (detail or "").lower()
-    net = any(k in low for k in (
-        "timeout", "timed out", "connection", "network", "connect", "502", "503", "504",
-        "apiconnection", "apitimeout", "service unavailable", "remote protocol", "network is unreachable",
-    ))
-    if status == "cancelled":
-        return "这一轮被取消了，还没答完；需要的话重新问一次"
-    if net:
-        return "模型服务刚才网络中断/超时了，这次没答完，请稍后重试"
-    msg = "这次处理失败了，请稍后重试"
-    if detail:
-        msg += f"（{detail[:100]}）"
-    return msg
-
-
-def _turn_items(token: str, sid: str) -> list[dict]:
-    items, after = [], None
-    while True:
-        p = f"/api/v1/agents/sessions/{sid}/items?limit=100&order=asc" + (f"&after={after}" if after else "")
-        d = _yuxi_get(token, p, attempts=3, timeout=60)
-        items.extend(d.get("data") or [])
-        if not d.get("has_more"):
-            return items
-        after = d.get("last_id")
-
-
-def _flat(o) -> str:
-    if o is None:
-        return ""
-    if isinstance(o, str):
-        return o
-    if isinstance(o, list):
-        return "\n".join(_flat(x) for x in o)
-    if isinstance(o, dict):
-        return str(o.get("text", "")) if "text" in o else json.dumps(o, ensure_ascii=False)
-    return str(o)
-
-
 def _assemble_result(answer: str, turn_items: list[dict], uid: str, request_id: str,
-                     mode: str = "yuxi-v5") -> dict:
+                     mode: str = "yuxi-v5", unverified: list[str] | None = None,
+                     usage: dict | None = None) -> dict:
     """回答文本 + turn_items → 前端要的 AgentResult（blocks / citations / graph / trace）。"""
     citations, sql_results = B.collect_from_tools(turn_items)
     answer_blocks = B.answer_to_blocks(answer)
@@ -490,12 +367,16 @@ def _assemble_result(answer: str, turn_items: list[dict], uid: str, request_id: 
     prefix = "scn-" if str(mode).startswith("scenario") else "yuxi-"
     result = {
         "id": prefix + uuid.uuid4().hex[:8],
-        "status": B.classify_status(answer, citations),
+        "status": B.classify_status(answer, citations, unverified),
         "blocks": blocks,
         "citations": citations,
         "visualsInWorkbench": True,   # chart/table 只在右侧「数据」工作区展示，答案区只留文字
         "debug": {"trace": trace, "mode": mode, "requestId": request_id},
     }
+    if unverified:
+        result["debug"]["unverifiedNumbers"] = list(unverified)[:20]
+    if usage:
+        result["debug"]["usage"] = dict(usage)
     if graph:
         result["graph"] = graph
     scope = B.build_scope(answer, sql_results, citations)
@@ -543,19 +424,39 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
         RL.update(request_id, status="running", stage="understand", detail="正在理解问题", error=None)
         _status("正在理解问题", "understand")
 
-        # 计划-执行循环：同一个主模型先出工具计划 → 宿主直接执行 → 主模型作答（默认开；失败回落砚台）
+        # 配额闸（默认 V5_QUOTA_ENFORCE=0 = 只记账不拦人；要开限制才设 1）
+        try:
+            if U.should_block(str(uid)):
+                raise YuxiError(429, "今日用量已达配额，明天再试")
+        except YuxiError:
+            raise
+        except Exception:  # noqa: BLE001
+            pass
+
+        # 计划-执行循环（唯一引擎：LangGraph 版 plan_graph；classic 已移出项目备份）
         if os.environ.get("V5_PLAN_EXECUTE", "1") == "1":
             pe = None
             try:
-                from . import plan_execute
-                pe = plan_execute.run(str(uid), question, web_session_id, request_id=request_id)
+                from . import plan_graph
+                pe = plan_graph.run(str(uid), question, web_session_id, request_id=request_id)
             except Exception:  # noqa: BLE001
                 pe = None
             if pe:
                 _status("正在查询 V5 数据", "v5")
+                usage = pe.get("usage") if isinstance(pe.get("usage"), dict) else None
+                if usage is not None:
+                    try:
+                        rec_u = RL.load(request_id) or {}
+                        if not rec_u.get("usageRecorded"):
+                            U.record(str(uid), usage, request_id)
+                            RL.update(request_id, usageRecorded=True)
+                    except Exception:  # noqa: BLE001
+                        pass
                 result = _assemble_result(
                     pe["answer"], pe["turn_items"], str(uid), request_id,
                     mode=str(pe.get("mode") or "plan-execute"),
+                    unverified=pe.get("unverified"),
+                    usage=usage,
                 )
                 RL.update(request_id, status="done", stage="done", detail="已完成", result=result)
                 return result, request_id
@@ -577,35 +478,9 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
                 RL.update(request_id, status="done", stage="done", detail="已完成", result=result)
                 return result, request_id
 
-        rec_y = (RL.load(request_id) or {}).get("yuxi") or {}
-        if rec_y.get("sessionId"):
-            # 断点续跑且上次已把问题提交进砚台（有 sessionId）→ 不重复提交，直接等/取回这一轮
-            sid, prev_turn, first_turn = str(rec_y["sessionId"]), None, None
-        else:
-            sid, prev_turn, first_turn = _submit_question(token, uid, question, web_session_id, request_id)
-        _status("正在查询 V5 数据", "v5")
-        s = _wait_turn(token, sid, prev_turn, first_turn, timeout=timeout, on_tick=on_tick)
-        ct = s.get("_turn") or (s.get("yuxi") or {}).get("current_turn") or {}
-        turn_id = ct.get("id")
-        if turn_id:
-            RL.update(request_id, yuxi={"sessionId": sid, "turnId": turn_id})
-        if ct.get("status") and ct.get("status") != "completed":
-            detail = _turn_error_detail(token, sid, str(turn_id or ""))
-            raise YuxiError(502, _friendly_turn_error(str(ct.get("status")), detail))
-        _status("正在整理答案", "compose")
-        items = _turn_items(token, sid)
-        turn_items = [x for x in items if (not turn_id or x.get("turn_id") == turn_id)]
-
-        msgs = [x for x in turn_items if x.get("type") == "message" and x.get("role") == "assistant"]
-        finals = [x for x in msgs if str(x.get("phase") or "") != "commentary"]
-        pick = (finals or msgs)[-1] if (finals or msgs) else None
-        answer = _flat((pick or {}).get("content")) if pick else ""
-        if not answer.strip():
-            raise YuxiError(502, "这次没有拿到模型回答（可能网络中断或执行失败），请稍后重试")
-
-        result = _assemble_result(answer, turn_items, str(uid), request_id, mode="yuxi-v5")
-        RL.update(request_id, status="done", stage="done", detail="已完成", result=result)
-        return result, request_id
+        # 砚台 agent 回落已切掉（2026-12-23）：plan-execute 规划失败就明确报错让用户重试，
+        # 不再提交到砚台 /api/v1/agents/sessions 多轮循环。砚台只剩登录/账号/模型配置在用。
+        raise YuxiError(502, "这次没规划出可用的查询计划，请重试一次（问题拆小一点也行）")
     except YuxiError as e:
         RL.update(request_id, status="failed", stage="failed", detail="失败", error=e.message)
         raise
@@ -693,18 +568,20 @@ def _graph_from_turn(turn_items: list[dict], answer: str, uid: str = "") -> dict
                             break
                     if focus:
                         break
-    if not graph_related:
+    if not graph_related or not uid:
         return None
     if not focus:
         focus = _guess_entity_from_answer(answer)
     if not focus:
         return None
     try:
-        g = _graph().subgraph(str(focus), role=GRAPH_ROLE, depth=2)
-        if uid:
-            return _filter_graph(g, uid)
+        act = _actor_for(str(uid))
+        if not act or not act.get("role"):
+            return None
+        g = _graph_as(act, "subgraph", str(focus), role=act["role"], depth=2,
+                      employee_id=act.get("employee_id") or "")
         if isinstance(g, dict) and g.get("nodes") and not g.get("error"):
-            return g
+            return _filter_graph(g, uid)
     except Exception:  # noqa: BLE001
         pass
     return None
@@ -793,12 +670,10 @@ class Handler(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(parsed.query)
         try:
             if path == "/api/health":
-                y = "down"
-                try:
-                    y = _yuxi("GET", "/api/system/ready", timeout=5).get("status", "ok")
-                except Exception:  # noqa: BLE001
-                    pass
-                self._json(200, {"ok": y == "ready", "service": "v5-experience", "yuxi": y,
+                deps = _health_deps()
+                y = deps["yuxi"]
+                self._json(200, {"ok": y == "ready" and deps["mcp"] == "ok" and deps["pg"] == "ok",
+                                 "service": "v5-experience", "yuxi": y, "deps": deps,
                                  "time": datetime.now(timezone.utc).isoformat()})
                 return
             if path == "/api/auth/me":
@@ -812,6 +687,20 @@ class Handler(BaseHTTPRequestHandler):
                     self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
                     return
                 self._json(200, _web_user(y))
+                return
+            if path == "/api/usage":
+                # 当前登录账号当天的模型用量 + 配额状态（默认只记账不限制）
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                self._json(200, U.status(uid))
                 return
             if path == "/api/agent/result":
                 # 凭 requestId 取回结果（断线/重启后不用重新提问）：

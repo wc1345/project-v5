@@ -478,8 +478,10 @@ def build_scope(answer: str, sql_results: list[dict], citations: list[dict]) -> 
     return scope or None
 
 
-def classify_status(answer: str, citations: list[dict]) -> str:
-    """回答 → 前端 5 态之一（verified / analysis / denied / not_found / clarify）。"""
+def classify_status(answer: str, citations: list[dict], unverified: list[str] | None = None) -> str:
+    """回答 → 前端 5 态之一（verified / analysis / denied / not_found / clarify）。
+    verified 只在「有引用且数字核数通过（unverified 是空列表）」时；unverified=None 表示没核过 → 最多 analysis。
+    5 态枚举是前端契约（web/src/types.ts），不新增值。"""
     t = (answer or "").strip()
     if (any(k in t for k in ("无权", "权限不足", "无权限", "权限受限", "受限数据", "被系统拦下"))
             or re.search(r"没有.{0,12}权限", t) or re.search(r"权限.{0,8}(没有开通|未开通|不足)", t)):
@@ -488,4 +490,4 @@ def classify_status(answer: str, citations: list[dict]) -> str:
         return "not_found"
     if t.endswith(("？", "?")) or any(k in t for k in ("需要确认一下", "想确认一下", "是指哪")):
         return "clarify"
-    return "verified" if citations else "analysis"
+    return "verified" if (citations and unverified is not None and not unverified) else "analysis"

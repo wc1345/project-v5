@@ -1,36 +1,38 @@
 # -*- coding: utf-8 -*-
-"""计划-执行循环（同一个主模型出计划，宿主执行，再让主模型作答）。
+"""V5 计划-执行引擎（LangGraph StateGraph 版）。
 
-和之前的 scenario.py 不同：这里不用单独的“小模型/路由”，也不限定单条固定链路——
-同一个 V5 数据助手模型先输出 JSON 计划（每段 1–4 个工具调用，参数自包含），
-宿主把这几个调用按顺序执行完，再把结果交回同一个模型。
-**分段**：最多 _MAX_ROUNDS 段；模型可以在第一段只做探查（看表/字段/口径/样例值），
-把 more 设为 true，宿主执行完把结果回给它，它再据此出下一段计划；说 done 后宿主统一作答。
-计划执行有错（非权限类）允许在下一段修一次；权限拒绝直接回无权，不重试。
-规划调用失败（空响应/超时/被截断/不是合法 JSON）先原地重试，最多重试 _PLAN_RETRIES 次；
-都不成才返回 None，回落砚台原来的多轮链路。
+模型先出 JSON 计划 → 宿主在 exec_one 节点直接调 MCP → 分段/核数/作答；
+状态由 PostgresSaver 落盘（v5_langgraph 库），同一 requestId 被杀后可从节点断点续跑；
+连不上 PG 退回 InMemorySaver。（classic 手写版 plan_execute.py 2026-12-23 已移到
+room/backup/classic-plan_execute-20261223/，不在项目里。）
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
 import threading
 import time
 import uuid
+from decimal import Decimal
 from pathlib import Path
+
+from typing import Any, TypedDict
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
 
 from . import scenario as S
 
 HERE = Path(__file__).resolve().parent
 HIST_FILE = HERE / "state" / "plan_history.json"
-_STATE_DIR = HERE / "state" / "plan_runs"   # 未跑完/已跑完的分段检查点（每个 request_id 一个文件）
-_STATE_LOCK = threading.Lock()
-_LOG_FILE = HERE / "logs" / "plan_execute.log"
+_LOG_FILE = HERE / "logs" / "plan_graph.log"
 _MAX_STEPS = 4
 _MAX_ROUNDS = 3              # 分段上限：探查 → 计算 → 补查/核对
 _PLAN_RETRIES = 3            # 规划失败后原地重试的次数（首发 1 次 + 重试 3 次，共最多 4 次模型调用）
 _PLAN_DEADLINE = 150.0       # 规划阶段总时限（秒），到点就不再发起新的重试
+_RUN_DEADLINE = float(os.environ.get("V5_RUN_DEADLINE", "180"))  # 整个请求的硬时限（秒），含规划/执行/作答
 _PLAN_MAX_TOKENS = 2400        # 规划也在吃 reasoning token：1200 经常光想不说（content 空、finish=length）
 _PLAN_MAX_TOKENS_RETRY = 3600  # 被 max_tokens 截断后放宽到这一档
 _COMPOSE_MAX_TOKENS = 3000
@@ -38,15 +40,43 @@ _COMPOSE_MAX_TOKENS_RETRY = 4000
 _HIST_LOCK = threading.Lock()
 _HISTORY: dict[str, list[dict]] | None = None
 _TOOLS_CACHE: tuple[float, list[dict]] | None = None
+_LOG_RID: contextvars.ContextVar[str] = contextvars.ContextVar("plan_log_rid", default="")
 
 
 def _log(msg: str) -> None:
     try:
+        rid = _LOG_RID.get()
+        prefix = f"[{rid}] " if rid else ""
         _LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         with _LOG_FILE.open("a", encoding="utf-8") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(msg)[:600].replace("\n", " ") + "\n")
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + prefix + str(msg)[:600].replace("\n", " ") + "\n")
     except Exception:  # noqa: BLE001
         pass
+
+
+def _add_usage(acc: dict | None, resp: dict) -> None:
+    """把一次 _llm_ex 的 usage 累加进本次请求的用量桶（成功失败都算一次调用）。"""
+    if acc is None:
+        return
+    acc["calls"] = int(acc.get("calls") or 0) + 1
+    u = (resp or {}).get("usage")
+    if not isinstance(u, dict):
+        return
+    try:
+        p = int(u.get("prompt_tokens", u.get("input_tokens")) or 0)
+    except Exception:  # noqa: BLE001
+        p = 0
+    try:
+        c = int(u.get("completion_tokens", u.get("output_tokens")) or 0)
+    except Exception:  # noqa: BLE001
+        c = 0
+    try:
+        t = int(u.get("total_tokens") or (p + c))
+    except Exception:  # noqa: BLE001
+        t = p + c
+    acc["prompt_tokens"] = int(acc.get("prompt_tokens") or 0) + p
+    acc["completion_tokens"] = int(acc.get("completion_tokens") or 0) + c
+    acc["total_tokens"] = int(acc.get("total_tokens") or 0) + t
 
 
 def _load_hist() -> dict[str, list[dict]]:
@@ -73,8 +103,21 @@ def _remember(uid: str, sid: str, q: str, a: str) -> None:
         h = _load_hist()
         key = _hist_key(uid, sid)
         arr = list(h.get(key) or [])
-        arr.append({"q": q, "a": a})
+        now = time.time()
+        arr.append({"q": q, "a": a, "ts": int(now)})
         h[key] = arr[-6:]
+        # 清理：30 天没动的会话历史删掉；key 太多时只留最近 500 个
+        try:
+            cut = now - 30 * 86400
+            kept = {k: v for k, v in h.items()
+                    if v and (v[-1].get("ts") is None or float(v[-1].get("ts") or 0) >= cut)}
+            if len(kept) > 500:
+                old = sorted(kept, key=lambda k: float((kept[k][-1] or {}).get("ts") or 0))[: len(kept) - 500]
+                for k in old:
+                    kept.pop(k, None)
+            h.clear(); h.update(kept)     # 原地改：_HISTORY 缓存与落盘保持一致
+        except Exception:  # noqa: BLE001
+            pass
         try:
             HIST_FILE.parent.mkdir(parents=True, exist_ok=True)
             tmp = HIST_FILE.with_name(HIST_FILE.name + f".{os.getpid()}.{threading.get_ident()}.tmp")
@@ -86,7 +129,7 @@ def _remember(uid: str, sid: str, q: str, a: str) -> None:
 
 def _history_text(uid: str, sid: str) -> str:
     rows = _history(uid, sid)[-3:]
-    return "\n".join(f"用户：{x.get('q','')}\n助手：{str(x.get('a',''))[:300]}" for x in rows)
+    return "\n".join(f"用户：{x.get('q','')}\n助手：{str(x.get('a',''))[:1200]}" for x in rows)
 
 
 def _user_identity(uid: str) -> str:
@@ -166,8 +209,10 @@ def _plan_messages(uid: str, question: str, sid: str) -> list[dict]:
         "你是 V5 数据助手的规划器（和答题的是同一个模型，不是另一个小模型）。"
         "你负责分段把用户问题拆成交给宿主执行的工具计划，不负责写最终回答。\n"
         "只输出一个 JSON 对象，不要 markdown、不要解释：\n"
-        '  有工具调用：{"steps":[{"tool":"工具名","args":{...}}, ...], "more": false, "hint": ""}\n'
+        '  有工具调用：{"steps":[{"tool":"工具名","args":{...},"note":"这一步的口径"}, ...], "more": false, "hint": ""}\n'
         '  不需要工具（闲聊/拒答/澄清）：{"steps":[],"reply":"给用户的一句话"}\n'
+        "每步可带 note（可选，≤120 字）：写清这一步的口径/范围（全公司还是某部门、按什么过滤、哪段时间）；"
+        "宿主会把它带进最终作答的步骤抬头，回答里的归属和范围必须与 note 一致。"
         "分段规则：每段最多 4 步，段内每个步骤的 args 必须完整、可独立执行（不能引用同段前面步骤的结果）。"
         "复杂问题可以分段：第一段先做最少量的探查（describe 看字段、metric_query/describe 看指标和取值、grep 看文档），"
         "把 more 设为 true，并在 hint 用一句话写明下一段要确认什么；宿主执行完会把结果送回来，你再据此规划下一段。"
@@ -216,7 +261,11 @@ def _clean_plan(obj, valid_names: set[str], allow_done: bool = False):
         if key in seen:
             continue
         seen.add(key)
-        steps.append({"tool": name, "args": args})
+        stp = {"tool": name, "args": args}
+        note = str(st.get("note") or "").strip()[:120]
+        if note:
+            stp["note"] = note
+        steps.append(stp)
     if steps:
         return {"kind": "steps", "steps": steps, "more": bool(obj.get("more")),
                 "hint": str(obj.get("hint") or "").strip()[:300]}
@@ -259,7 +308,8 @@ _PLAN_FORMS = ('{"steps":[{"tool":"工具名","args":{...}}],"more":false,"hint"
 
 
 def _plan(uid: str, question: str, sid: str, base_msgs: list[dict] | None = None,
-          allow_done: bool = False):
+          allow_done: bool = False, hard_deadline: float | None = None,
+          usage: dict | None = None):
     """出计划：规划调用失败（空响应/超时/被截断/不是合法 JSON）后原地重试，
     最多重试 _PLAN_RETRIES 次，且受 _PLAN_DEADLINE 总时限约束；全失败才返回 None 回落砚台。
     base_msgs：续段的起点消息（含上一段结果）；不传就用首段 _plan_messages。
@@ -273,6 +323,8 @@ def _plan(uid: str, question: str, sid: str, base_msgs: list[dict] | None = None
     msgs = list(base_msgs) if base_msgs is not None else _plan_messages(uid, question, sid)
     max_tokens = _PLAN_MAX_TOKENS
     deadline = time.monotonic() + _PLAN_DEADLINE
+    if hard_deadline is not None:
+        deadline = min(deadline, hard_deadline)
     last_err = ""
     total = 1 + _PLAN_RETRIES
     for attempt in range(1, total + 1):
@@ -284,6 +336,7 @@ def _plan(uid: str, question: str, sid: str, base_msgs: list[dict] | None = None
         resp = S._llm_ex(msgs, max_tokens=max_tokens,
                          temperature=0.1 if attempt == 1 else 0.3,
                          timeout=min(90.0, remaining))
+        _add_usage(usage, resp)
         cost = time.monotonic() - t0
         content = str(resp.get("content") or "")
         finish = str(resp.get("finish_reason") or "")
@@ -352,25 +405,100 @@ _ANSWER_SYS = (
     "只依据这些结果回答用户，不要调用工具、不要编造。\n"
     "- 像同事聊天：先用一两句话说结论，必要的数字跟上就收住；\n"
     "- 正文不写 SQL、表名、字段名、chunk_id、文件名或来源说明；不写 Markdown 标题、加粗或表格；\n"
+    "- 每个数字都必须能在下面的步骤结果里找到（或由它们直接相加/相除得到）；找不到的数不要写，宁可不写或说没有；\n"
+    "- 步骤抬头里的「口径」写的是全公司就不能说成某个部门、写的是某人名下就不能说成全公司；范围/归因必须与口径一致；\n"
     "- 结果为空/报错/没有就如实说 V5 数据里没有或查不到，并说明缺哪一块；多条结果要综合，不重复说同一个数；\n"
     "- 问的是预测/推荐/主观评价而结果里没有：直接说 V5 数据里没有这项。"
 )
 
+_NUM_TOKEN_RE = re.compile(r"(?<![0-9A-Za-z_.])(\d[\d,]*(?:\.\d+)?)\s*(万|亿)?%?")
+_SMALL_INT = 12
 
-def _compose(uid: str, question: str, sid: str, executed: list[dict]) -> str:
+
+def _num_values(text: str) -> list[tuple[Decimal, str]]:
+    """抽数字（带 万/亿 换算）；返回 (数值, 原样 token)。"""
+    out: list[tuple[Decimal, str]] = []
+    for m in _NUM_TOKEN_RE.finditer(text or ""):
+        raw = m.group(1).replace(",", "")
+        unit = m.group(2) or ""
+        try:
+            v = Decimal(raw)
+        except Exception:  # noqa: BLE001
+            continue
+        if unit == "万":
+            v *= Decimal(10000)
+        elif unit == "亿":
+            v *= Decimal(100000000)
+        out.append((v, m.group(0).strip()))
+    return out
+
+
+def _close(a: Decimal, b: Decimal) -> bool:
+    """答案数能对回结果数：相等，或在 0.5% 相对误差内（四舍五入/约数）。"""
+    if a == b:
+        return True
+    if b != 0 and abs(a - b) <= abs(b) * Decimal("0.005"):
+        return True
+    # 小数点后保留位造成的差异（如 6427.0 万 vs 64270000）
+    return abs(a - b) <= Decimal("0.01")
+
+
+def _ground_numbers(answer: str, executed: list[dict]) -> list[str]:
+    """compose 之后的可追溯核数（确定性，不调模型）：答案里的数字能不能在工具结果里找到。
+    只核「有单位/大数」：跳过 ≤12 的小整数、年份（2000–2100）；找不到的收集原样 token。"""
+    pool: list[Decimal] = []
+    for e in executed:
+        for v, _ in _num_values(str(e.get("text") or "")):
+            pool.append(v)
+    unverified: list[str] = []
+    seen = set()
+    for v, tok in _num_values(answer or ""):
+        if tok.endswith("%") or tok.endswith("％"):
+            continue  # 百分比多是除法派生，不去硬核（误报比漏报更吵）
+        raw = tok.replace(",", "").rstrip("万亿%").strip()
+        try:
+            bare = Decimal(raw)
+        except Exception:  # noqa: BLE001
+            continue
+        if not any(ch in tok for ch in "万亿%") and bare == bare.to_integral_value() and (
+                abs(bare) <= _SMALL_INT or 2000 <= bare <= 2100):
+            continue
+        if any(_close(v, r) for r in pool):
+            continue
+        if tok not in seen:
+            seen.add(tok)
+            unverified.append(tok)
+    return unverified
+
+
+def _compose(uid: str, question: str, sid: str, executed: list[dict], fix_note: str = "",
+             timeout: float = 90.0, usage: dict | None = None) -> str:
     hist = _history_text(uid, sid)
     lines = []
     for i, e in enumerate(executed, 1):
-        lines.append(f"--- 步骤 {i}：{e['tool']} 参数 {json.dumps(e['args'], ensure_ascii=False)[:800]}")
+        note = str(e.get("note") or "").strip()
+        head = f"--- 步骤 {i}：{e['tool']} 参数 {json.dumps(e['args'], ensure_ascii=False)[:800]}"
+        if note:
+            head += f"（口径：{note}）"
+        lines.append(head)
         lines.append((e["text"] or "")[:8000])
     user = (("最近对话：\n" + hist + "\n\n") if hist else "")
     user += f"用户问题：{question}\n\n宿主执行的步骤与结果：\n" + "\n".join(lines)
+    if fix_note:
+        user += "\n\n注意：" + fix_note
     msgs = [{"role": "system", "content": _ANSWER_SYS}, {"role": "user", "content": user}]
     # 作答也吃 reasoning token：复杂结果下 1200 会光想不说（content 空、finish=length）。
     # 初始 3000；失败（空内容/被截断）放宽到 4000 再试一次，不直接回落砚台。
     max_tokens = _COMPOSE_MAX_TOKENS
+    c_t0 = time.monotonic()
     for attempt in range(1, 3):
-        resp = S._llm_ex(msgs, max_tokens=max_tokens, temperature=0.1 if attempt == 1 else 0.2)
+        remaining = timeout - (time.monotonic() - c_t0)
+        if remaining < 5:
+            _log(f"compose stop: 总时限只剩 {remaining:.1f}s，不再重试")
+            break
+        resp = S._llm_ex(msgs, max_tokens=max_tokens, temperature=0.1 if attempt == 1 else 0.2,
+                         timeout=min(90.0, remaining))
+        _add_usage(usage, resp)
         content = str(resp.get("content") or "").strip()
         if content:
             return content
@@ -409,190 +537,305 @@ def _stage_feedback(new_exec: list[dict], skipped: list[dict], hint: str, rounds
     return "\n".join(lines)
 
 
-def _state_path(request_id: str) -> Path:
-    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(request_id))[:120] or "r"
-    return _STATE_DIR / f"{safe}.json"
-
-
-def _save_state(request_id: str, st: dict) -> None:
-    """原子写：先写 .tmp 再 os.replace；中途被杀不会留半截 JSON。"""
-    st["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    with _STATE_LOCK:
-        try:
-            _STATE_DIR.mkdir(parents=True, exist_ok=True)
-            p = _state_path(request_id)
-            tmp = p.with_name(p.name + f".{os.getpid()}.{threading.get_ident()}.tmp")
-            tmp.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, p)
-        except Exception as e:  # noqa: BLE001
-            _log(f"plan state save fail {request_id}: {type(e).__name__}: {e}")
-
-
-def _load_state(request_id: str) -> dict | None:
-    p = _state_path(request_id)
-    try:
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def _prune_states(days: int = 7) -> None:
-    try:
-        cut = time.time() - days * 86400
-        for f in _STATE_DIR.glob("*.json"):
-            if f.stat().st_mtime < cut:
-                f.unlink()
-    except Exception:  # noqa: BLE001
-        pass
-
-
 def _step_key(st: dict) -> str:
     return st["tool"] + "|" + json.dumps(st["args"], ensure_ascii=False, sort_keys=True)
 
 
-def run(uid: str, question: str, web_sid: str, request_id: str | None = None) -> dict | None:
-    """计划-执行循环（分段版 + 检查点）。最多 _MAX_ROUNDS 段：每段执行完把结果交回同一个模型，
-    它再决定下一段查什么，说 done 后宿主统一作答。成功返回 {"answer","turn_items","mode"}；失败返回 None 回落砚台。
+class GState(TypedDict, total=False):
+    request_id: str
+    uid: str
+    question: str
+    sid: str
+    started_ts: float
+    usage: dict
+    executed: list
+    plan: dict | None
+    plan_msgs: list | None
+    raw_plan: str
+    exec_from: int
+    step_idx: int
+    rounds: int
+    phase: str
+    base_msgs: list | None
+    force_compose: bool
+    failed: bool
+    final_result: dict | None
 
-    request_id 是这一整个请求的 id（experience 层生成）。同一个 request_id 再次进来：
-      - 上次已跑完（status=done）→ 直接返回上次结果，不再重复查；
-      - 上次跑到一半（status=running，进程被杀）→ 从检查点接着跑：已执行过的步骤直接复用
-        （memo 按 tool+args 重建，不重调工具），从 phase（plan/exec/compose）接着走。
-    每执行完一个步骤就把状态原子写进 state/plan_runs/<request_id>.json。
-    """
-    rid = str(request_id or ("plan-" + uuid.uuid4().hex[:12]))
-    st = None
-    try:
-        t0 = time.monotonic()
-        uid_s, sid_s = str(uid), str(web_sid)
-        st = _load_state(rid)
-        if (st and st.get("status") == "done" and st.get("result")
-                and st.get("uid") == uid_s and st.get("question") == question):
-            _log(f"plan exec resume: {rid} 已完成，直接返回缓存结果")
-            return st["result"]
-        if (st and st.get("status") == "running" and st.get("uid") == uid_s
-                and st.get("question") == question):
-            _log(f"plan exec resume: {rid} 从检查点续跑（phase={st.get('phase')} rounds={st.get('rounds')} "
-                 f"steps={len(st.get('executed') or [])}）")
-        else:
-            _prune_states()
-            st = {"request_id": rid, "uid": uid_s, "sid": sid_s, "question": question,
-                  "status": "running", "phase": "plan", "rounds": 0,
-                  "executed": [], "pending": None, "next_base": None, "result": None,
-                  "started_at": time.strftime("%Y-%m-%d %H:%M:%S")}
-            _save_state(rid, st)
 
-        executed: list[dict] = st["executed"]
-        memo: dict[str, str] = {_step_key(e): e["text"] for e in executed}
+def _usage0() -> dict:
+    return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
 
-        def save() -> None:
-            _save_state(rid, st)
 
-        def finish(result: dict) -> dict:
-            st["status"] = "done"
-            st["result"] = result
-            save()
-            return result
+def _deadline_ts(st: GState) -> float:
+    return float(st.get("started_ts") or time.time()) + _RUN_DEADLINE
 
-        while True:
-            phase = st.get("phase") or "plan"
-            rounds = int(st.get("rounds") or 0)
 
-            if phase == "plan":
-                if rounds == 0:
-                    p = _plan(uid_s, question, sid_s)
-                else:
-                    base = st.get("next_base")
-                    if not base:
-                        st["phase"] = "compose"; save(); continue
-                    p = _plan(uid_s, question, sid_s, base_msgs=base, allow_done=True)
-                if not p or not p[0]:
-                    if rounds == 0:
-                        st["status"] = "failed"; save()
-                        return None
-                    _log(f"staged: 第 {rounds + 1} 段规划失败，按已有结果作答")
-                    st["phase"] = "compose"; st["pending"] = None; save(); continue
-                plan, plan_msgs, raw_plan = p
-                if plan["kind"] == "reply":
-                    if rounds == 0:
-                        ans = plan["reply"].strip()
-                        if not ans:
-                            st["status"] = "failed"; save(); return None
-                        _remember(uid_s, sid_s, question, ans)
-                        return finish({"answer": ans, "turn_items": [], "mode": "plan-execute-reply"})
-                    _log(f"staged: 第 {rounds + 1} 段返回 reply，按已有结果作答：{plan['reply'][:60]}")
-                    st["phase"] = "compose"; st["pending"] = None; save(); continue
-                if plan["kind"] == "done":
-                    st["phase"] = "compose"; st["pending"] = None; save(); continue
-                # kind == steps：这一段已定计划、待执行
-                st["rounds"] = rounds + 1
-                st["pending"] = {"plan": plan, "plan_msgs": plan_msgs, "raw_plan": raw_plan,
-                                 "exec_from": len(executed)}
-                st["phase"] = "exec"; st["next_base"] = None
-                save()
-                continue
+def _remaining(st: GState) -> float:
+    return max(0.0, _deadline_ts(st) - time.time())
 
-            if phase == "exec":
-                pend = st.get("pending") or {}
-                plan = pend.get("plan") or {}
-                plan_msgs = pend.get("plan_msgs") or []
-                raw_plan = pend.get("raw_plan") or ""
-                exec_from = int(pend.get("exec_from") or 0)
 
-                skipped = []
-                for stp in plan.get("steps") or []:
-                    key = _step_key(stp)
-                    if key in memo:
-                        skipped.append(stp)
-                        continue
-                    text = S._mcp_call(stp["tool"], stp["args"], uid_s) or ""
-                    memo[key] = text
-                    executed.append({"tool": stp["tool"], "args": stp["args"], "text": text})
-                    save()                      # 每执行完一步就落盘：段内被杀也不重跑这一步
-                new_exec = executed[exec_from:]
-                errors = [e for e in new_exec if _error_of(e["text"])]
-                perm = [e for e in errors if S._is_perm_error(_error_of(e["text"]))]
-                _log(f"stage {rounds}: steps={len(new_exec)} skipped={len(skipped)} errors={len(errors)} "
-                     f"more={bool(plan.get('more'))} hint={(plan.get('hint') or '')[:60]}")
-                if perm:
-                    ans = S._perm_answer(_error_of(perm[0]["text"]))
-                    _remember(uid_s, sid_s, question, ans)
-                    return finish({"answer": ans, "turn_items": _items_of(executed),
-                                   "mode": "plan-execute-denied"})
+def _timeout_result(st: GState, answer: str | None = None) -> dict:
+    executed = st.get("executed") or []
+    return {
+        "answer": answer or f"这次处理超过 {int(_RUN_DEADLINE)} 秒还没查完，先停下了；请稍后再试，或把问题拆小一点。",
+        "turn_items": _items_of(executed),
+        "mode": "plan-execute-timeout",
+        "usage": dict(st.get("usage") or _usage0()),
+        "unverified": [],
+    }
 
-                # 模型说还要下一段（more），或本段有非权限错误要在下一段修：续段；到顶了就按已有结果作答
-                more = bool(plan.get("more")) or bool(errors)
-                if not more or rounds >= _MAX_ROUNDS:
-                    if rounds >= _MAX_ROUNDS and more:
-                        _log(f"staged stop: 到第 {_MAX_ROUNDS} 段上限仍要更多（{(plan.get('hint') or '')[:60]}），按已有结果作答")
-                    st["phase"] = "compose"; st["pending"] = None; save(); continue
 
-                follow = _stage_feedback(new_exec, skipped, plan.get("hint") or "", _MAX_ROUNDS - rounds)
-                st["next_base"] = plan_msgs + [
-                    {"role": "assistant", "content": raw_plan},
-                    {"role": "user", "content": follow},
-                ]
-                st["pending"] = None
-                st["phase"] = "plan"
-                save()
-                continue
-
-            # phase == "compose"：按已有结果统一作答
-            ans = _compose(uid_s, question, sid_s, executed)
+def node_plan(st: GState) -> dict:
+    uid, q, sid = st["uid"], st["question"], st["sid"]
+    rounds = int(st.get("rounds") or 0)
+    usage = dict(st.get("usage") or _usage0())
+    if _remaining(st) <= 0.5:
+        st2 = {**st, "usage": usage}
+        return {"usage": usage, "final_result": _timeout_result(st2)}
+    hard_mono = time.monotonic() + max(1.0, _remaining(st))
+    p = _plan(uid, q, sid, base_msgs=st.get("base_msgs"), allow_done=rounds > 0,
+                hard_deadline=hard_mono, usage=usage)
+    if not p or not p[0]:
+        if rounds == 0:
+            if _remaining(st) <= 0.5:
+                st2 = {**st, "usage": usage}
+                return {"usage": usage, "final_result": _timeout_result(st2)}
+            return {"usage": usage, "failed": True}
+        return {"usage": usage, "phase": "compose", "plan": None, "base_msgs": None}
+    plan, plan_msgs, raw_plan = p
+    if plan["kind"] == "reply":
+        if rounds == 0:
+            ans = plan["reply"].strip()
             if not ans:
-                _log(f"compose fail: 空答案，回落砚台；rounds={rounds} steps={len(executed)} q={(question or '')[:60]}")
-                st["status"] = "failed"; save()
-                return None
-            _remember(uid_s, sid_s, question, ans)
-            mode = "plan-execute" if rounds <= 1 else f"plan-execute-stage{rounds}"
-            _log(f"ok {mode}: rounds={rounds} steps={len(executed)} {time.monotonic() - t0:.1f}s q={(question or '')[:50]}")
-            return finish({"answer": ans, "turn_items": _items_of(executed), "mode": mode})
+                return {"usage": usage, "failed": True}
+            return {"usage": usage, "final_result": {
+                "answer": ans, "turn_items": [], "mode": "plan-execute-reply", "usage": usage}}
+        return {"usage": usage, "phase": "compose", "plan": None, "base_msgs": None}
+    if plan["kind"] == "done":
+        return {"usage": usage, "phase": "compose", "plan": None, "base_msgs": None}
+    executed = st.get("executed") or []
+    return {
+        "usage": usage, "plan": plan, "plan_msgs": plan_msgs, "raw_plan": raw_plan,
+        "rounds": rounds + 1, "step_idx": 0, "exec_from": len(executed),
+        "phase": "exec", "force_compose": False,
+    }
+
+
+def node_exec_one(st: GState) -> dict:
+    plan = st.get("plan") or {}
+    steps = plan.get("steps") or []
+    idx = int(st.get("step_idx") or 0)
+    if idx >= len(steps):
+        return {"step_idx": idx}
+    stp = steps[idx]
+    executed = list(st.get("executed") or [])
+    seen = {_step_key(e) for e in executed}
+    if _step_key(stp) in seen:
+        return {"step_idx": idx + 1}
+    rem = _remaining(st)
+    if rem <= 0.5:
+        return {"force_compose": True}
+    text = S._mcp_call(stp["tool"], stp["args"], st["uid"], timeout=min(90.0, rem)) or ""
+    executed.append({"tool": stp["tool"], "args": stp["args"], "text": text,
+                     "note": str(stp.get("note") or "").strip()[:120]})
+    return {"executed": executed, "step_idx": idx + 1}
+
+
+def node_stage_done(st: GState) -> dict:
+    executed = st.get("executed") or []
+    plan = st.get("plan") or {}
+    rounds = int(st.get("rounds") or 0)
+    exec_from = int(st.get("exec_from") or 0)
+    new_exec = executed[exec_from:]
+    errors = [e for e in new_exec if _error_of(e["text"])]
+    perm = [e for e in errors if S._is_perm_error(_error_of(e["text"]))]
+    if perm:
+        ans = S._perm_answer(_error_of(perm[0]["text"]))
+        return {"final_result": {
+            "answer": ans, "turn_items": _items_of(executed),
+            "mode": "plan-execute-denied", "usage": dict(st.get("usage") or _usage0())}}
+    more = bool(plan.get("more")) or bool(errors)
+    if (not more) or rounds >= _MAX_ROUNDS:
+        return {"plan": None, "base_msgs": None, "phase": "compose"}
+    follow = _stage_feedback(new_exec, [], plan.get("hint") or "", _MAX_ROUNDS - rounds)
+    base = list(st.get("plan_msgs") or []) + [
+        {"role": "assistant", "content": st.get("raw_plan") or ""},
+        {"role": "user", "content": follow},
+    ]
+    return {"base_msgs": base, "plan": None, "plan_msgs": None, "phase": "plan"}
+
+
+def node_compose(st: GState) -> dict:
+    uid, q, sid = st["uid"], st["question"], st["sid"]
+    executed = st.get("executed") or []
+    usage = dict(st.get("usage") or _usage0())
+    ans = _compose(uid, q, sid, executed, timeout=min(90.0, max(15.0, _remaining(st))), usage=usage)
+    if not ans:
+        if _remaining(st) <= 0.5:
+            return {"usage": usage, "final_result": _timeout_result({**st, "usage": usage},
+                                                                  "这次处理超时，没能生成最终答案；请稍后再试，或把问题拆小一点。")}
+        return {"usage": usage, "failed": True}
+    unverified = _ground_numbers(ans, executed)
+    if unverified:
+        fix = ("上一版回答里这些数字在工具结果里找不到：" + "、".join(unverified[:10])
+               + "。请只使用步骤结果里出现的数字（或由它们直接相加/相除得到的数），"
+               "找不到的删掉那句话；不要编数，也不要新查。")
+        ans2 = _compose(uid, q, sid, executed, fix_note=fix,
+                          timeout=min(90.0, max(10.0, _remaining(st))), usage=usage)
+        if ans2:
+            uv2 = _ground_numbers(ans2, executed)
+            if len(uv2) <= len(unverified):
+                ans, unverified = ans2, uv2
+    rounds = int(st.get("rounds") or 0)
+    mode = "plan-execute" if rounds <= 1 else f"plan-execute-stage{rounds}"
+    return {"usage": usage, "final_result": {
+        "answer": ans, "turn_items": _items_of(executed), "mode": mode,
+        "unverified": unverified, "usage": usage}}
+
+
+def node_finalize(st: GState) -> dict:
+    res = st.get("final_result")
+    if res and res.get("answer"):
+        _remember(st["uid"], st["sid"], st["question"], res["answer"])
+    return {}
+
+
+def route_plan(st: GState) -> str:
+    if st.get("final_result") is not None or st.get("failed"):
+        return "finalize"
+    if st.get("phase") == "exec":
+        return "exec_one"
+    return "compose"
+
+
+def route_after_exec(st: GState) -> str:
+    if st.get("force_compose"):
+        return "compose"
+    steps = (st.get("plan") or {}).get("steps") or []
+    if int(st.get("step_idx") or 0) < len(steps):
+        return "exec_one"
+    return "stage_done"
+
+
+def route_after_stage(st: GState) -> str:
+    if st.get("final_result") is not None:
+        return "finalize"
+    if st.get("phase") == "plan":
+        return "plan"
+    return "compose"
+
+
+def route_after_compose(st: GState) -> str:
+    if st.get("final_result") is not None or st.get("failed"):
+        return "finalize"
+    return "compose"
+
+
+def build_graph(checkpointer=None):
+    b = StateGraph(GState)
+    b.add_node("plan", node_plan)
+    b.add_node("exec_one", node_exec_one)
+    b.add_node("stage_done", node_stage_done)
+    b.add_node("compose", node_compose)
+    b.add_node("finalize", node_finalize)
+    b.add_edge(START, "plan")
+    b.add_conditional_edges("plan", route_plan, {"exec_one": "exec_one", "compose": "compose", "finalize": "finalize"})
+    b.add_conditional_edges("exec_one", route_after_exec, {"exec_one": "exec_one", "stage_done": "stage_done", "compose": "compose"})
+    b.add_conditional_edges("stage_done", route_after_stage, {"plan": "plan", "compose": "compose", "finalize": "finalize"})
+    b.add_conditional_edges("compose", route_after_compose, {"compose": "compose", "finalize": "finalize"})
+    b.add_edge("finalize", END)
+    return b.compile(checkpointer=checkpointer if checkpointer is not None else InMemorySaver())
+
+
+_GRAPH = None
+_GRAPH_LOCK = threading.Lock()
+_POOL = None
+
+
+def _persistent_saver():
+    """落盘 checkpointer：独立库 v5_langgraph（默认 5432，postgres trust）。
+    可用 V5_CHECKPOINT_DSN 直接给连接串，或 V5_CHECKPOINT_DB / V5_PG_* 改目标。失败退回内存。"""
+    global _POOL
+    try:
+        import psycopg
+        from psycopg.conninfo import make_conninfo
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
+        from langgraph.checkpoint.postgres import PostgresSaver
+
+        kw = {
+            "user": os.environ.get("V5_PG_USER", "postgres"),
+            "host": os.environ.get("V5_PG_HOST", "127.0.0.1"),
+            "port": os.environ.get("V5_PG_PORT", "5432"),
+        }
+        pwd = os.environ.get("V5_PG_PASSWORD")
+        if pwd:
+            kw["password"] = pwd
+        dsn = os.environ.get("V5_CHECKPOINT_DSN", "").strip()
+        dbname = os.environ.get("V5_CHECKPOINT_DB", "v5_langgraph").strip() or "v5_langgraph"
+        if not dsn:
+            with psycopg.connect(dbname="postgres", connect_timeout=3, autocommit=True, **kw) as c:
+                if not c.execute("select 1 from pg_database where datname=%s", (dbname,)).fetchone():
+                    c.execute(f'CREATE DATABASE "{dbname}"')
+            dsn = make_conninfo(dbname=dbname, **kw)
+        pool = ConnectionPool(conninfo=dsn, max_size=4,
+                              kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+                              open=True)
+        _POOL = pool
+        saver = PostgresSaver(pool)
+        saver.setup()
+        print("[checkpoint] PostgresSaver ready", flush=True)
+        return saver
     except Exception as e:  # noqa: BLE001
-        _log(f"plan-execute error: {type(e).__name__}: {e}；回落砚台")
-        try:
-            if isinstance(st, dict) and st.get("status") == "running":
-                st["status"] = "failed"
-                _save_state(rid, st)
-        except Exception:  # noqa: BLE001
-            pass
+        print("[checkpoint] PostgresSaver failed, fallback InMemorySaver:", type(e).__name__, str(e)[:200], flush=True)
+        return InMemorySaver()
+
+
+def graph():
+    global _GRAPH
+    if _GRAPH is None:
+        with _GRAPH_LOCK:
+            if _GRAPH is None:
+                _GRAPH = build_graph(_persistent_saver())
+    return _GRAPH
+
+
+def _state(config: dict):
+    try:
+        return graph().get_state(config)
+    except Exception:  # noqa: BLE001
         return None
+
+
+def run(uid: str, question: str, web_sid: str, request_id: str | None = None) -> dict | None:
+    rid = str(request_id or ("plan-" + uuid.uuid4().hex[:12]))
+    _LOG_RID.set(rid)
+    S.set_request_id(rid)
+    config = {"configurable": {"thread_id": rid}}
+    init: GState = {
+        "request_id": rid, "uid": str(uid), "question": question, "sid": str(web_sid),
+        "started_ts": time.time(), "usage": _usage0(), "executed": [],
+        "plan": None, "plan_msgs": None, "raw_plan": "", "exec_from": 0, "step_idx": 0,
+        "rounds": 0, "phase": "plan", "base_msgs": None, "force_compose": False, "failed": False,
+        "final_result": None,
+    }
+    try:
+        snap = _state(config)
+        vals = getattr(snap, "values", None) or {}
+        pending = getattr(snap, "next", None) or ()
+        if vals.get("final_result") and not pending:
+            return vals.get("final_result")             # 同一个 requestId 已完成：回缓存
+        if pending and vals:
+            # 上次在节点中途被杀/异常：从 checkpoint 续跑（不重跑已完成步骤）
+            _log(f"plan_graph resume: {rid} next={pending} steps={len(vals.get('executed') or [])}")
+            out = graph().invoke(None, config)
+        else:
+            out = graph().invoke(init, config)
+    except Exception as e:  # noqa: BLE001
+        _log(f"plan_graph error: {type(e).__name__}: {e}")
+        return None
+    res = (out or {}).get("final_result")
+    if not res:
+        _log(f"plan_graph fail: q={(question or '')[:60]}")
+        return None
+    return res

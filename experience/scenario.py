@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import hmac
 import json
@@ -28,6 +29,16 @@ MCP_URL = os.environ.get("V5_MCP_URL", "http://127.0.0.1:8771/mcp")
 _CFG_CACHE: tuple[float, dict] | None = None
 _SCHEMA_TEXT: str | None = None
 _HISTORY: dict[tuple[str, str], list[dict]] = {}
+_REQ_ID: contextvars.ContextVar[str] = contextvars.ContextVar("v5_req_id", default="")
+
+
+def set_request_id(rid: str | None) -> None:
+    """当前线程/协程的请求号：MCP 审计与日志用（X-V5-Request 头）。"""
+    _REQ_ID.set(str(rid or ""))
+
+
+def current_request_id() -> str:
+    return _REQ_ID.get()
 
 SEMANTIC_METRICS = (
     "contract_amount, contract_count, order_amount, order_count, invoice_amount, "
@@ -276,7 +287,11 @@ def _mcp_headers(uid: str) -> dict:
         secret = (Path.home() / ".v5_delegation_secret").read_text(encoding="utf-8").strip()
     ts = str(int(time.time()))
     sig = hmac.new(secret.encode("utf-8"), f"{uid}:{ts}".encode("utf-8"), hashlib.sha256).hexdigest()
-    return {"X-V5-Token": token, "X-V5-User": str(uid), "X-V5-Timestamp": ts, "X-V5-Signature": sig}
+    out = {"X-V5-Token": token, "X-V5-User": str(uid), "X-V5-Timestamp": ts, "X-V5-Signature": sig}
+    rid = _REQ_ID.get()
+    if rid:
+        out["X-V5-Request"] = rid
+    return out
 
 
 async def _mcp_call_async(tool: str, args: dict, uid: str, timeout: float = 90.0) -> str:
@@ -297,11 +312,11 @@ async def _mcp_call_async(tool: str, args: dict, uid: str, timeout: float = 90.0
                 return "\n".join(parts)
 
 
-def _mcp_call(tool: str, args: dict, uid: str) -> str:
+def _mcp_call(tool: str, args: dict, uid: str, timeout: float = 90.0) -> str:
     """调 MCP 工具。连不上/超时/异常不再吞成 None，而是回一个带 error 的 JSON 串，
     让调用方（分段计划等）当工具错误处理/重规划，而不是误当成“空结果”。"""
     try:
-        return asyncio.run(_mcp_call_async(tool, args, uid))
+        return asyncio.run(_mcp_call_async(tool, args, uid, timeout=timeout))
     except Exception as e:  # noqa: BLE001
         msg = f"MCP 工具调用失败（{type(e).__name__}）: {str(e)[:200]}"
         try:
