@@ -77,14 +77,20 @@ def enqueue_inbox(
     if len(text) > 20000:
         raise ValueError("text 太长（上限 20000 字）")
     ensure_schema()
-    perm = permission if permission in ("internal", "sales", "rd", "admin", "hr") else "internal"
+    # 允许普通范围，也允许作者私有 inbox:<uid>（v5_inbox_add 写入用）
+    perm = str(permission or "internal").strip().lower()
+    if perm.startswith("inbox:") and len(perm) > 6:
+        pass
+    elif perm not in ("internal", "sales", "rd", "admin", "hr"):
+        perm = "internal"
     ents = [str(e).strip() for e in (entities or []) if str(e).strip()]
     h = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     conn = _conn()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT id FROM inbox_messages WHERE hash = %s", (h,))
+        # 同一段文字在不同可见范围下不是同一条（作者私有块不能被别人的同文块顶掉）
+        cur.execute("SELECT id FROM inbox_messages WHERE hash = %s AND permission = %s", (h, perm))
         row = cur.fetchone()
         duplicate = row is not None
         if row is not None:

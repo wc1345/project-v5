@@ -24,7 +24,7 @@ import re
 import sys
 import threading
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from datetime import date, datetime, time as dtime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -53,10 +53,39 @@ ROLES = {"boss", "admin", "sales", "pm", "rd"}
 
 _kuzu_lock = threading.Lock()
 _search_lock = threading.Lock()
-_SEARCH_LOCK_WAIT = 10.0   # 检索锁最多等这么久；拿不到就回「检索正忙」，别让后面的请求越堵越多
-_KUZU_LOCK_WAIT = 5.0
+_SEARCH_LOCK_WAIT = 60.0   # 检索锁最多等这么久（首次 warmup / 并发排队）；拿不到才回「检索正忙」
+_KUZU_LOCK_WAIT = 8.0
 _schema_cache: dict = {}
 _DB_TABLES_CACHE: tuple[float, set[str]] | None = None
+
+# 查询结果缓存（LRU）：把「同一问题反复问」挡在嵌入/SQL/精排前面。
+# key 必须含 scopes 和 dataset —— 权限/数据域不同绝不能共享结果。TTL 90s（数据或授权改动最迟 90s 生效）。
+_SEARCH_CACHE_TTL = float(os.environ.get("V5_SEARCH_CACHE_TTL", "90"))
+_SEARCH_CACHE_MAX = int(os.environ.get("V5_SEARCH_CACHE_MAX", "256"))
+_SEARCH_CACHE: "OrderedDict[tuple, tuple[float, list]]" = OrderedDict()
+_SEARCH_CACHE_LOCK = threading.Lock()
+
+
+def _search_cache_get(key):
+    now = time.time()
+    with _SEARCH_CACHE_LOCK:
+        hit = _SEARCH_CACHE.get(key)
+        if hit is None:
+            return None
+        if hit[0] <= now:
+            _SEARCH_CACHE.pop(key, None)
+            return None
+        _SEARCH_CACHE.move_to_end(key)
+        return hit[1]
+
+
+def _search_cache_put(key, value) -> None:
+    now = time.time()
+    with _SEARCH_CACHE_LOCK:
+        _SEARCH_CACHE[key] = (now + _SEARCH_CACHE_TTL, value)
+        _SEARCH_CACHE.move_to_end(key)
+        while len(_SEARCH_CACHE) > _SEARCH_CACHE_MAX:
+            _SEARCH_CACHE.popitem(last=False)
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.streamable_http import TransportSecuritySettings
@@ -159,7 +188,7 @@ _CONCURRENCY_LIMIT = 4
 _BREAKER_THRESHOLD = 3
 _BREAKER_COOLDOWN = 20.0
 _TOOL_TIMEOUT = {
-    "v5_search": 30.0, "v5_sql": 15.0, "v5_schema": 8.0,
+    "v5_search": 75.0, "v5_sql": 15.0, "v5_schema": 8.0,
     "v5_entity_lookup": 10.0, "kuzu_query": 15.0, "kuzu_schema": 8.0,
     "v5_inbox_add": 15.0,
     # 同学版智能体工具
@@ -236,14 +265,33 @@ def _is_infra_error(text: str) -> bool:
     return any(m in low for m in _INFRA_MARKERS)
 
 
-def _record_audit(uid: str, tool: str, ms: int, status: str, detail: str) -> None:
+def _ctx_request_id(ctx) -> str:
+    """体验层传进来的 requestId（X-V5-Request 头），用于把审计和一次问答对上账。"""
+    try:
+        hdrs = {str(k).lower(): str(v) for k, v in (ctx.headers or {}).items()}
+        return hdrs.get("x-v5-request", "").strip()[:80]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _record_audit(uid: str, tool: str, ms: int, status: str, detail: str, request_id: str = "") -> None:
     try:
         line = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "uid": uid, "tool": tool, "ms": ms, "status": status, "detail": detail[:200],
         }
+        if request_id:
+            line["requestId"] = request_id
         with _AUDIT_LOCK:
             AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                if AUDIT_LOG.exists() and AUDIT_LOG.stat().st_size > 20 * 1024 * 1024:
+                    bak = AUDIT_LOG.with_name(AUDIT_LOG.name + ".1")
+                    if bak.exists():
+                        bak.unlink()
+                    AUDIT_LOG.rename(bak)
+            except Exception:  # noqa: BLE001
+                pass
             with AUDIT_LOG.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(line, ensure_ascii=False) + "\n")
     except Exception:  # noqa: BLE001 — 审计写不进去不影响工具返回
@@ -261,9 +309,10 @@ def _ctx_uid(ctx) -> str:
 async def _guarded(ctx, tool: str, fn, *args, preview: str = ""):
     """统一护栏：先限流/并发/熔断，再在独立线程里限时执行，记审计日志。"""
     uid = _ctx_uid(ctx)
+    rid = _ctx_request_id(ctx)
     blocked = _guard_begin(uid, tool)
     if blocked:
-        _record_audit(uid, tool, 0, "blocked", blocked)
+        _record_audit(uid, tool, 0, "blocked", blocked, rid)
         return _dumps({"error": blocked})
     t0 = time.monotonic()
     timeout = _TOOL_TIMEOUT.get(tool, _DEFAULT_TIMEOUT)
@@ -273,17 +322,17 @@ async def _guarded(ctx, tool: str, fn, *args, preview: str = ""):
     except asyncio.TimeoutError:
         _guard_end(uid, tool, infra=True)
         msg = f"工具 {tool} 超时（{timeout:.0f} 秒内没返回），请稍后重试或换别的工具"
-        _record_audit(uid, tool, int((time.monotonic() - t0) * 1000), "timeout", msg)
+        _record_audit(uid, tool, int((time.monotonic() - t0) * 1000), "timeout", msg, rid)
         return _dumps({"error": msg})
     except Exception as e:  # noqa: BLE001
         _guard_end(uid, tool, infra=True)
         msg = f"{type(e).__name__}: {str(e)[:300]}"
-        _record_audit(uid, tool, int((time.monotonic() - t0) * 1000), "exception", msg)
+        _record_audit(uid, tool, int((time.monotonic() - t0) * 1000), "exception", msg, rid)
         return _dumps({"error": msg})
     ms = int((time.monotonic() - t0) * 1000)
     err = _err_text(out)
     _guard_end(uid, tool, infra=bool(err and _is_infra_error(err)))
-    _record_audit(uid, tool, ms, "error" if err else "ok", err or arg_preview)
+    _record_audit(uid, tool, ms, "error" if err else "ok", err or arg_preview, rid)
     return out if isinstance(out, str) else _dumps(out)
 
 
@@ -336,7 +385,11 @@ def _user_scopes(uid: str) -> list[str]:
             "JOIN v5_permission_scopes s ON s.perm = up.perm WHERE up.uid = %s ORDER BY s.scope",
             (uid,),
         )
-        return [r[0] for r in cur.fetchall()]
+        scopes = [r[0] for r in cur.fetchall()]
+        if scopes:
+            # 作者自己的 inbox 块（permission='inbox:<uid>'）只看得到自己的
+            scopes = sorted(set(scopes) | {f"inbox:{uid}"})
+        return scopes
     except Exception:  # noqa: BLE001
         return []
     finally:
@@ -366,11 +419,24 @@ def _dumps(obj) -> str:
 
 # ---------------- 当前用户的检索策略 actor（权限包 → 同学 retrieval 模块的角色配置） ----------------
 
+_ACTOR_CACHE: dict[str, tuple[float, dict | None]] = {}
+_ACTOR_CACHE_TTL = 30.0
+
+
 def _actor_for(uid: str):
-    """当前用户的检索策略（权限包 → role / tables / scopes / 图类型 / 员工绑定）；没授权返回 None。"""
+    """当前用户的检索策略（权限包 → role / tables / scopes / 图类型 / 员工绑定）；没授权返回 None。
+    30 秒 TTL 缓存：一次问答里多个工具调用不重复查权限表；改授权后最多 30 秒生效。"""
+    now = time.time()
+    with _GUARD_LOCK:
+        hit = _ACTOR_CACHE.get(uid)
+        if hit and now - hit[0] < _ACTOR_CACHE_TTL:
+            return hit[1]
     from retrieval.actor import build_actor
 
-    return build_actor(uid)
+    a = build_actor(uid)
+    with _GUARD_LOCK:
+        _ACTOR_CACHE[uid] = (now, a)
+    return a
 
 
 def _call_in_actor(fn, actor, args: tuple, kwargs: dict):
@@ -421,15 +487,76 @@ def _pg():
                             options="-c statement_timeout=15000")
 
 
+def _pg_tool():
+    """v5_sql 专用连接：低权限登录角色 v5_tool（不是 postgres）。
+    每条查询在事务里 SET LOCAL ROLE 到该用户自己的 SQL 只读角色（只被 GRANT 了允许的表的 SELECT）。"""
+    import psycopg2
+
+    return psycopg2.connect(dbname="v5", user="v5_tool", host="127.0.0.1", connect_timeout=5,
+                            options="-c statement_timeout=15000")
+
+
+def _sql_role_name(uid: str) -> str:
+    return "v5_u_" + re.sub(r"[^A-Za-z0-9_]", "_", str(uid)).lower()
+
+
+def ensure_sql_roles() -> None:
+    """给 v5_sql 建数据库层权限（启动时全量重算；权限变更后重启 MCP 生效）：
+    v5_tool 低权限登录角色 + 每个用户一个 NOLOGIN 角色，按「权限包的表 − v5_sql 受限表」
+    只 GRANT SELECT。表级越权由 PostgreSQL 自己拦，正则只当早报错的提示。"""
+    from psycopg2 import sql as pgsql
+
+    from retrieval.actor import sql_blocked_tables
+
+    conn = _pg()
+    conn.autocommit = True
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = 'v5_tool'")
+        if cur.fetchone():
+            cur.execute("ALTER ROLE v5_tool LOGIN NOINHERIT")
+        else:
+            cur.execute("CREATE ROLE v5_tool LOGIN NOINHERIT")
+        cur.execute("GRANT CONNECT ON DATABASE v5 TO v5_tool")
+        cur.execute("GRANT USAGE ON SCHEMA public TO v5_tool")
+        cur.execute("SELECT DISTINCT uid FROM v5_user_permissions ORDER BY uid")
+        uids = [r[0] for r in cur.fetchall()]
+        for uid in uids:
+            role = _sql_role_name(uid)
+            actor = _actor_for(uid)
+            allowed: set[str] = set()
+            if actor and actor.get("tables"):
+                allowed = set(actor["tables"]) - sql_blocked_tables(actor)
+            cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,))
+            if not cur.fetchone():
+                cur.execute(pgsql.SQL("CREATE ROLE {} NOLOGIN").format(pgsql.Identifier(role)))
+            cur.execute(pgsql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(pgsql.Identifier(role)))
+            cur.execute(pgsql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(pgsql.Identifier(role)))
+            for t in sorted(allowed):
+                cur.execute(pgsql.SQL("GRANT SELECT ON TABLE {} TO {}").format(
+                    pgsql.Identifier(t), pgsql.Identifier(role)))
+            cur.execute(pgsql.SQL("GRANT {} TO v5_tool").format(pgsql.Identifier(role)))
+        print(f"[sql-roles] ensured {len(uids)} user roles", flush=True)
+    finally:
+        conn.close()
+
+
 # ---------------- v5_chunks 混合检索 ----------------
 
 def _search_sync(query: str, k: int, scopes: list[str], mode: str, rerank: str,
                  dataset: str = "synthetic"):
+    key = (str(mode), str(query), int(k), str(rerank), str(dataset).strip().lower(),
+           tuple(sorted(str(s) for s in scopes)))
+    cached = _search_cache_get(key)
+    if cached is not None:
+        return cached
     if mode == "grep":
         import grep_docs_v5
 
         hits = grep_docs_v5.grep_docs(query, k=k, scopes=list(scopes), dataset=dataset)
-        return [_jsonable(h) for h in hits]
+        out = [_jsonable(h) for h in hits]
+        _search_cache_put(key, out)
+        return out
     import retrieve_v5
 
     rr = {"auto": "auto", "on": True, "off": False}.get(rerank, "auto")
@@ -439,7 +566,9 @@ def _search_sync(query: str, k: int, scopes: list[str], mode: str, rerank: str,
         hits = retrieve_v5.search(query, k=k, role=list(scopes), mode=mode, rerank=rr, dataset=dataset)
     finally:
         _search_lock.release()
-    return [_jsonable(h) for h in hits]
+    out = [_jsonable(h) for h in hits]
+    _search_cache_put(key, out)
+    return out
 
 
 @server.tool(
@@ -496,8 +625,14 @@ def _sql_table_refs(sql: str) -> set[str]:
     refs = set()
     for m in _TABLE_REF_RE.finditer(sql):
         name = m.group(1).lower()
-        tail = sql[m.end():m.end() + 8].lstrip()
-        if tail.startswith(".") or tail.startswith("("):
+        tail = sql[m.end():m.end() + 80].lstrip()
+        if tail.startswith("."):
+            # schema.table（public.contract）：把点后面的表名也算上
+            m2 = re.match(r"\.\s*[\"`]?([A-Za-z_][A-Za-z0-9_]*)[\"`]?", tail)
+            if m2 and m2.group(1).lower() not in _SQL_NON_TABLE:
+                refs.add(m2.group(1).lower())
+            continue
+        if tail.startswith("("):
             continue
         if name in _SQL_NON_TABLE:
             continue
@@ -526,7 +661,7 @@ def _public_tables() -> set[str]:
         return set()
 
 
-def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
+def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = "", uid: str | None = None):
     s = (sql or "").strip()
     if not s:
         return {"error": "空的 SQL"}
@@ -535,28 +670,38 @@ def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
         return {"error": "一次只能执行一条 SQL（不能带分号分隔的多条语句）"}
     if not _SQL_ALLOWED_HEAD.match(s):
         return {"error": "只允许只读查询：SELECT / WITH / SHOW / EXPLAIN / VALUES / TABLE"}
+    if not uid:
+        return {"error": "缺少调用者身份"}
     if allowed_tables is not None:
         refs = _sql_table_refs(s)
         known = _public_tables()
-        # 只对「库里真实存在的表」判权限；解析残留（EXTRACT 里裸列名等）交给 PostgreSQL 自己报错
+        # 只对「库里真实存在的表」早报错；真正的表级拦截在 PostgreSQL 的角色权限（v5_u_<uid>）
         if known:
             bad = sorted(t for t in refs if t in known and t not in allowed_tables)
         else:
             bad = sorted(t for t in refs if t not in allowed_tables)
         if bad:
             return {"error": f"当前用户没有权限查询这些表: {', '.join(bad)}{hint}"}
-    conn = _pg()
+    role = _sql_role_name(uid)
     try:
-        conn.set_session(readonly=True, autocommit=True)
+        conn = _pg_tool()
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"SQL 只读角色通道不可用: {type(e).__name__}: {str(e)[:200]}"}
+    try:
+        conn.set_session(readonly=True, autocommit=False)
         cur = conn.cursor()
-        cur.execute("SET statement_timeout = '10000'")
+        # 事务里切到该用户的低权限角色（不是 postgres）：越权表/函数由 PG 直接 permission denied
+        cur.execute(f'SET LOCAL ROLE "{role}"')
+        cur.execute("SET LOCAL statement_timeout = '10000'")
         cur.execute(s)
         if cur.description is None:
+            conn.rollback()
             return {"error": "这条语句没有返回结果"}
         cols = [d[0] for d in cur.description]
         rows = cur.fetchmany(MAX_ROWS + 1)
         truncated = len(rows) > MAX_ROWS
         rows = rows[:MAX_ROWS]
+        conn.rollback()
         return {
             "columns": cols,
             "rows": [[_jsonable(v) for v in r] for r in rows],
@@ -564,7 +709,16 @@ def _sql_sync(sql: str, allowed_tables: set[str] | None = None, hint: str = ""):
             "truncated": truncated,
         }
     except Exception as e:  # noqa: BLE001
-        return {"error": f"{type(e).__name__}: {str(e).strip()[:400]}"}
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        msg = str(e).strip()[:400]
+        if "permission denied" in msg.lower():
+            return {"error": f"当前用户没有权限查询这些表或执行该语句：{msg}{hint}"}
+        if "does not exist" in msg.lower() and "role" in msg.lower():
+            return {"error": f"当前账号没有可用的 SQL 只读角色（{role}），需要重启 MCP 服务重建角色"}
+        return {"error": f"{type(e).__name__}: {msg}"}
     finally:
         conn.close()
 
@@ -597,7 +751,7 @@ async def v5_sql(
     hint = ""
     if blocked:
         hint = "（这些表涉及行级/字段级权限，请改用 table_query / metric_query / link_query 等工具）"
-    return await _guarded(ctx, "v5_sql", _sql_sync, sql, allowed, hint)
+    return await _guarded(ctx, "v5_sql", _sql_sync, sql, allowed, hint, uid)
 
 
 # ---------------- 表结构 ----------------
@@ -704,15 +858,15 @@ def _entity_sync(name: str):
     description=(
         "往 V5 的 inbox 写一条信息（唯一写操作）。\n"
         "【何时用】只有用户明确说「记一下 / 记住 / 补充进知识库」时才用，没让记不要写。"
-        "【能做什么】text 压成一条要点（≤4000 字）；permission 默认 internal，只能填当前账号有权限的范围（不要乱填 admin/hr）；entities 可选（提到的实体名，注册表没有的进候选）；occurred_at 可选（ISO 时间）。"
-        "【之后】后台十几秒内自动切块、向量化并更新关键词索引，之后 v5_search 可检索到；相同文字按 hash 去重。"
+        "【能做什么】text 压成一条要点（≤4000 字）；写入后**只有当前账号自己能检索到**（permission=inbox:<uid>，审核通过前不公开）；entities 可选（提到的实体名，注册表没有的进候选）；occurred_at 可选（ISO 时间）。"
+        "【之后】后台十几秒内自动切块、向量化并更新关键词索引，之后当前账号 v5_search 可检索到；相同文字按 hash 去重。"
         "【返回】入队结果（job id、状态等）。"
     ),
 )
 async def v5_inbox_add(
     ctx: Context,
     text: Annotated[str, Field(description="要被记住的话，≤4000 字，压成一条要点")],
-    permission: Annotated[str, Field(description="权限范围：internal（默认）/ sales / rd / admin / hr，必须在当前账号权限内")] = "internal",
+    permission: Annotated[str, Field(description="已不再用于放范围：写入后只有当前账号自己能检索到（inbox:<uid>）；保留参数只为兼容旧调用")] = "internal",
     entities: Annotated[list[str] | None, Field(description="可选：提到的实体名列表")] = None,
     occurred_at: Annotated[str | None, Field(description="可选：发生时间 ISO，如 2026-12-17")] = None,
 ) -> str:
@@ -726,9 +880,9 @@ async def v5_inbox_add(
     scopes = await asyncio.to_thread(_user_scopes, uid)
     if not scopes:
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
-    perm = (permission or "internal").strip().lower()
-    if perm not in scopes:
-        return _dumps({"error": f"当前账号没有写入 {perm} 权限范围的权限（可用: {', '.join(scopes)}）"})
+    # 写进去的块只有作者自己可见（permission='inbox:<uid>'），不让调用方挑可见范围；
+    # 审核 / 提升为正式资料以后另做（promote），见审查报告 P0-5
+    perm = f"inbox:{uid}"
 
     def _do():
         import ingest_jobs
@@ -754,7 +908,10 @@ def _kuzu_connect():
 
     path = GRAPH
     if not path.is_absolute():
-        os.chdir(ROOT)   # 相对路径从项目根打开（Kùzu 打不开含中文的绝对路径）
+        # main() 启动时已 chdir 到 ROOT；这里只在被别处直接调用（cwd 不在 ROOT）时兜一次，
+        # 不在每次查询的工作线程里改进程 cwd
+        if Path.cwd().resolve() != ROOT.resolve():
+            os.chdir(ROOT)
     db = kuzu.Database(str(path), read_only=True)
     conn = kuzu.Connection(db)
     return db, conn
@@ -817,10 +974,32 @@ async def kuzu_query(
     ctx: Context,
     cypher: Annotated[str, Field(description="只读 Cypher 查询语句")],
 ) -> str:
+    # 图是整行全列（含 contract.total_amount 等），Kùzu 0.11 没有行/列级权限：
+    # 只对全权限账号（boss）开放；其他账号用按权限过滤的 entity_facts / link_query / describe 等
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    actor = await asyncio.to_thread(_actor_for, uid)
+    if not actor or actor.get("role") != "boss":
+        return _dumps({"error": "kuzu_query 只对全权限账号开放；当前账号请改用 entity_facts / link_query / compare / describe 等按权限过滤的图谱工具"})
     return await _guarded(ctx, "kuzu_query", _kuzu_query_sync, cypher)
 
 
-def _kuzu_schema_sync(table: str, keyword: str):
+def _ontology_relations() -> dict:
+    try:
+        data = json.loads((ROOT / "ontology" / "v5_ontology.json").read_text(encoding="utf-8"))
+        return {k: (v.get("from"), v.get("to")) for k, v in (data.get("relation_types") or {}).items()}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _kuzu_schema_sync(table: str, keyword: str, allowed_labels: list[str] | None = None):
+    """allowed_labels=None 不过滤；否则只给允许的节点表（关系表要求 from/to 都在允许里）。"""
+    allowed = None
+    if allowed_labels is not None:
+        allowed = {str(x) for x in allowed_labels}
+        if "*" in allowed:
+            allowed = None
     if not _kuzu_lock.acquire(timeout=_KUZU_LOCK_WAIT):
         return {"error": "图查询正忙（上一条查询还没返回），请稍后再试"}
     try:
@@ -834,6 +1013,14 @@ def _kuzu_schema_sync(table: str, keyword: str):
             while res.has_next():
                 row = res.get_next()
                 tables.append({"name": row[1], "type": row[2]})
+            if allowed is not None:
+                rels = _ontology_relations()
+                def _ok(t):
+                    if t.get("type") == "NODE":
+                        return t["name"] in allowed
+                    r = rels.get(t["name"])
+                    return bool(r and r[0] in allowed and r[1] in allowed)
+                tables = [t for t in tables if _ok(t)]
             if not table:
                 out = tables
                 if keyword:
@@ -844,6 +1031,9 @@ def _kuzu_schema_sync(table: str, keyword: str):
                 return {"error": "table 名不合法"}
             kind = next((t["type"] for t in tables if t["name"] == table), None)
             if kind is None:
+                if allowed is not None:
+                    # 区分「不存在」和「存在但无权看」：不泄露被隐藏的表
+                    return {"error": f"当前账号无权查看图结构表：{table}"}
                 return {"error": f"没有这张表: {table}"}
             res = conn.execute(f"CALL table_info('{table}') RETURN *")
             cols = []
@@ -903,13 +1093,16 @@ async def describe(
     tb = (table or "").strip()
     kw = (keyword or "").strip()
     if sc == "graph":
-        return await _guarded(ctx, "describe", _kuzu_schema_sync, tb, kw)
+        actor, err = await _actor_from_ctx(ctx)
+        if err:
+            return err
+        return await _guarded(ctx, "describe", _kuzu_schema_sync, tb, kw, actor.get("graph_labels") or [])
     if sc == "table" and not tb:
         return _dumps({"error": "scope=table 需要传 table"})
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     use_table = tb if tb else ""
     raw = await _run_agent_tool(
@@ -955,7 +1148,7 @@ async def entity_facts(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     if full:
         return await _run_agent_tool(
@@ -991,7 +1184,7 @@ async def metric_query(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     if (metric or "").strip():
         return await _run_agent_tool(
@@ -1031,7 +1224,7 @@ async def table_query(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     opv = (op or "").strip().lower()
     if opv:
@@ -1066,7 +1259,7 @@ async def compare(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     return await _run_agent_tool(
         ctx, "compare", T.tool_compare, actor, names, actor["role"],
@@ -1093,7 +1286,7 @@ async def verify(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     return await _run_agent_tool(
         ctx, "verify", T.tool_verify, actor, claim, metric, actor["role"],
@@ -1117,7 +1310,7 @@ async def assess(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     return await _run_agent_tool(
         ctx, "assess", T.tool_assess, actor, name, actor["role"],
@@ -1149,7 +1342,7 @@ async def link_query(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     return await _run_agent_tool(
         ctx, "link_query", T.tool_link_query, actor, actor["role"],
@@ -1178,7 +1371,7 @@ async def resolve_entity(
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
-    from agent import tools_v5 as T
+    import agent_tools as T
 
     return await _run_agent_tool(
         ctx, "resolve_entity", T.tool_resolve_entity, actor, name, actor["role"],
@@ -1246,13 +1439,38 @@ def _ingest_loop() -> None:
         time.sleep(3)
 
 
+def _warmup_models() -> None:
+    """启动后后台预加载 bge-m3 / reranker（持检索锁，避免第一条查询和 warmup 同时加载双份模型）。"""
+    try:
+        _search_lock.acquire()
+    except Exception:  # noqa: BLE001
+        return
+    try:
+        import rerank_v5
+        import retrieve_v5
+
+        retrieve_v5.embed_query("预热")
+        rerank_v5.rerank("预热", [{"chunk_id": "warmup", "text": "预热"}], top_k=1)
+        print("[warmup] bge-m3 + reranker loaded", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print("[warmup] failed:", type(e).__name__, str(e)[:200], flush=True)
+    finally:
+        _search_lock.release()
+
+
 def main() -> None:
     token = _load_token()
+    os.chdir(ROOT)          # 相对路径（Kùzu 图、data/ 等）都以项目根为准，启动时切一次，不在工作线程里 chdir
     try:
         ensure_permission_model()
     except Exception as e:  # noqa: BLE001
         print("[perm] init failed:", type(e).__name__, str(e)[:200], flush=True)
+    try:
+        ensure_sql_roles()
+    except Exception as e:  # noqa: BLE001
+        print("[sql-roles] init failed:", type(e).__name__, str(e)[:200], flush=True)
     threading.Thread(target=_ingest_loop, daemon=True, name="v5-ingest-worker").start()
+    threading.Thread(target=_warmup_models, daemon=True, name="v5-warmup").start()
     app = server.streamable_http_app(
         streamable_http_path="/mcp",
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),

@@ -108,7 +108,7 @@ def _doc_meta(scopes: list[str], dataset: str = "synthetic") -> dict[str, dict]:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT source_file, max(permission), max(doc_type), max(doc_date) "
-                "FROM v5_chunks WHERE (permission IS NULL OR permission = ANY(%s))" + dsql + " "
+                "FROM v5_chunks WHERE permission = ANY(%s)" + dsql + " "
                 "GROUP BY source_file",
                 [sc] + dparams,
             )

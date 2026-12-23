@@ -45,7 +45,7 @@ def _load_dotenv() -> None:
 
 
 _load_dotenv()
-ROLES_PATH = ROOT / "agent" / "roles_v5.json"
+ROLES_PATH = ROOT / "retrieval" / "roles_v5.json"
 
 
 @lru_cache(maxsize=1)
@@ -84,18 +84,18 @@ def allowed_doc_permissions(role: str) -> list[str]:
 def doc_permission_sql(role: str) -> tuple[str, list[Any]]:
     """返回可以拼进 SQL 的权限条件。
 
-    `permission IS NULL` 永远可见；角色卡里的 doc_permissions 是额外可见的
-    特殊权限（目前 V5 只有 `hr`）。条件的列名固定为 permission，调用方
-    不要把这个字符串当用户输入。
+    `permission IS NULL` 不再当可见（fail-closed：没打标签的块谁也看不到）；
+    角色卡里的 doc_permissions 是额外可见的特殊权限（目前 V5 只有 `hr`）。
+    条件的列名固定为 permission，调用方不要把这个字符串当用户输入。
     """
     perms = allowed_doc_permissions(role)
     if perms:
-        return "(permission IS NULL OR permission = ANY(%s))", [perms]
-    return "permission IS NULL", []
+        return "(permission = ANY(%s))", [perms]
+    return "permission = ANY('{}'::text[])", []
 
 
 def can_see_doc_permission(role: str, permission: str | None) -> bool:
-    return permission is None or permission in allowed_doc_permissions(role)
+    return permission is not None and permission in allowed_doc_permissions(role)
 
 
 def allowed_doc_types(role: str) -> list[str]:

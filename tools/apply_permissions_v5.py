@@ -11,7 +11,7 @@
 inbox 块（chunk_type='inbox'）的 permission 由入库时指定，这里跳过不重算。
 
 文档块 permission 取值：internal / sales / rd / admin / hr
-（对应 v5_permission_scopes.scope；检索时 permission IS NULL 也视为对所有有 scope 的人可见）
+（对应 v5_permission_scopes.scope；检索里 permission 必须命中用户 scope，NULL/unclassified 对所有人不可见——fail-closed）
 """
 from __future__ import annotations
 
@@ -111,7 +111,7 @@ def doc_permission(doc_id: str) -> str:
                                 "流失", "满意度", "验收", "项目", "交付")):
             return "sales"
         return "rd"             # 发布/机房/故障/集群/安全/API容量/模型
-    return "internal"
+    return "unclassified"      # 兜底 fail-closed：没有规则认领的文档不给任何人看
 
 
 def _jsonl_docs():
@@ -161,8 +161,12 @@ def rewrite_jsonl(dry: bool) -> dict:
                 continue
             c = json.loads(line)
             if c.get("chunk_type") == "inbox":
-                # inbox 块用入库时选定的 permission（v5_inbox_add 校验过），不按 doc_id 重算
-                perm = c.get("permission") or "internal"
+                # inbox 块用入库时选定的 permission（v5_inbox_add 校验过），不按 doc_id 重算；
+                # 但真实企业数据域强制 real（只有显式授 data:real 的账号能看）
+                if (c.get("dataset") or "").strip().lower() == "real":
+                    perm = "real"
+                else:
+                    perm = c.get("permission") or "internal"
             else:
                 perm = doc_permission(c.get("doc_id") or "")
             c["permission"] = perm
@@ -184,6 +188,13 @@ def update_db_chunks(cur, dry: bool) -> dict:
         stats[perm] = stats.get(perm, 0) + 1
         if not dry:
             cur.execute("UPDATE v5_chunks SET permission=%s WHERE doc_id=%s", (perm, d))
+    # 真实企业数据域强制 real（inbox 文档也一起；synthetic inbox 不动）
+    cur.execute("SELECT count(*) FROM v5_chunks WHERE dataset='real' AND permission<>'real'")
+    n_real = cur.fetchone()[0]
+    if n_real:
+        stats["real"] = stats.get("real", 0) + n_real
+        if not dry:
+            cur.execute("UPDATE v5_chunks SET permission='real' WHERE dataset='real'")
     return stats
 
 

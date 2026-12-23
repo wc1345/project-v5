@@ -60,18 +60,30 @@ def _ontology_node_types() -> dict[str, dict]:
         return {}
 
 
-def role_key(scopes: list[str] | set[str]) -> str:
-    """由权限 scope 推出既有逻辑用的角色键。"""
-    s = set(scopes)
-    if {"internal", "sales", "rd", "admin", "hr"} <= s:
+_CORE_SCOPES = {"internal", "sales", "rd", "admin", "hr"}
+
+
+def role_from_scopes(scopes: list[str] | set[str]) -> str | None:
+    """由权限 scope 推出角色键（唯一一份，MCP 和 experience 共用）。
+    只认五个核心 scope（inbox:<uid> 这种仅作者可见的 scope 不算角色）；
+    匹配不上任何角色返回 None（= 无角色，fail-closed）。"""
+    s = set(scopes or ()) & _CORE_SCOPES
+    if not s:
+        return None
+    if _CORE_SCOPES <= s:
         return "boss"
     if "sales" in s:
         return "sales"
-    if "rd" in s:
-        return "rd"
     if "admin" in s or "hr" in s:
         return "admin"
-    return "rd"
+    if "rd" in s:
+        return "rd"
+    return None
+
+
+def role_key(scopes: list[str] | set[str]) -> str:
+    """兼容旧调用：匹配不上时返回空串（不再默认 rd/sales）。"""
+    return role_from_scopes(scopes) or ""
 
 
 def labels_for_tables(tables: list[str] | set[str]) -> list[str]:
@@ -116,7 +128,11 @@ def build_actor(uid: str) -> dict[str, Any] | None:
         conn.close()
     if not scopes:
         return None
-    role = role_key(scopes)
+    role = role_from_scopes(scopes)
+    if role is None:
+        return None
+    # 仅作者可见的 inbox 块（permission='inbox:<uid>'）：本人可见，不算角色 scope
+    scopes = sorted(set(scopes) | {f"inbox:{uid}"})
     profiles = _package().get("profiles") or {}
     employee_id = str((profiles.get(uid) or {}).get("employee_id") or "")
     redact: dict[str, list[str]] = {}

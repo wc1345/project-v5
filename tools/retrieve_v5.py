@@ -34,6 +34,8 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -151,13 +153,13 @@ def _perm_where(role) -> tuple[str, list]:
         scopes = sorted({str(x) for x in role if x})
         if not scopes:
             return " AND FALSE", []
-        return (" AND (permission IS NULL OR permission = ANY(%s))", [scopes])
+        return (" AND permission = ANY(%s)", [scopes])
     if role not in ROLE_PERMS:
         raise ValueError(f"未知角色 {role!r}，可选：{list(ROLE_PERMS)}")
     perms = ROLE_PERMS[role]
     if perms is None:
         return "", []
-    return (" AND (permission IS NULL OR permission = ANY(%s))", [sorted(perms)])
+    return (" AND permission = ANY(%s)", [sorted(perms)])
 
 
 def _dataset_where(dataset: str | None) -> tuple[str, list]:
@@ -188,9 +190,17 @@ def _log_fail(msg: str) -> None:
 
 
 def embed_query(q: str):
-    """用跟入库同一份 bge-m3、同一个池化（CLS 归一化）编码。加载/推理失败缓存 60 秒，免得每条查询都重试加载。"""
+    """用跟入库同一份 bge-m3、同一个池化（CLS 归一化）编码。加载/推理失败缓存 60 秒，免得每条查询都重试加载。
+    按文本 LRU 缓存查询向量（同一句话不同账号共享——向量只取决于文本，不涉及权限）。"""
     import time as _t
     import torch
+    key = (q or "").strip()
+    if key:
+        with _EMBED_CACHE_LOCK:
+            hit = _EMBED_CACHE.get(key)
+            if hit is not None:
+                _EMBED_CACHE.move_to_end(key)
+                return list(hit)
     tok = _qcache.get("tok")
     if tok is None:
         if (_qcache.get("fail_until") or 0) > _t.time():
@@ -213,7 +223,14 @@ def embed_query(q: str):
         with torch.no_grad():
             v = model(**enc).last_hidden_state[:, 0]
             v = torch.nn.functional.normalize(v, p=2, dim=1)
-        return v[0].cpu().tolist()
+        vec = v[0].cpu().tolist()
+        if key:
+            with _EMBED_CACHE_LOCK:
+                _EMBED_CACHE[key] = vec
+                _EMBED_CACHE.move_to_end(key)
+                while len(_EMBED_CACHE) > _EMBED_CACHE_MAX:
+                    _EMBED_CACHE.popitem(last=False)
+        return vec
     except Exception as e:  # noqa: BLE001 — 推理失败也短缓存，别每条查询都 OOM/超时
         _qcache["fail_reason"] = f"{type(e).__name__}: {str(e)[:200]}"
         _qcache["fail_until"] = _t.time() + 60
@@ -221,6 +238,9 @@ def embed_query(q: str):
 
 
 _qcache: dict = {}
+_EMBED_CACHE: "OrderedDict[str, list]" = OrderedDict()
+_EMBED_CACHE_LOCK = threading.Lock()
+_EMBED_CACHE_MAX = int(os.environ.get("V5_EMBED_CACHE_MAX", "512"))
 
 
 def _literal(cur, anc: list[str], role: str | None, dataset: str | None = "synthetic") -> list[dict]:
