@@ -41,6 +41,51 @@ def _finance_head(cur) -> str:
     return str(r[0]) if r else ""
 
 
+# ---- 制度硬规则（12-24：服务端校验，不靠模型自觉）----
+POLICY_GAP_KEYWORDS = ("业务招待", "招待费", "公章", "合同章", "请假", "考勤", "采购立项", "合同评审")
+
+
+def _ceo_emp(cur) -> str:
+    cur.execute("SELECT employee_id FROM real_employee WHERE position='总经理' AND status='在职' LIMIT 1")
+    r = cur.fetchone()
+    return str(r[0]) if r else ""
+
+
+def _rule_check(cur, kind: str, title: str, fields, amount, chain: list[dict]):
+    """服务端硬规则校验（阈值 / 同人双签 / 制度缺口）。返回 (errors, warnings)。
+    - POLICY_GAP：业务招待/公章/合同章/请假… 真实制度没规则 → 不自动建链；
+    - 报销/付款：≥1000 元需 业务（部门负责人→总经理）+ 资金（财务负责人→总经理）两份总经理签批（同一人签两次）；<1000 至少要有财务负责人；
+    - 差旅请款单次≤3000；资金调拨≥10 万加总经理。"""
+    errors: list[str] = []
+    warns: list[str] = []
+    k = str(kind or "").strip().lower()
+    text = f"{kind or ''} {title or ''} {json.dumps(fields or {}, ensure_ascii=False)}"
+    for kw in POLICY_GAP_KEYWORDS:
+        if kw in text or kw in k:
+            return [f"POLICY_GAP 制度缺口：真实制度里没有「{kw}」的规则，不自动建链，转人工"], warns
+    ceo, fin = _ceo_emp(cur), _finance_head(cur)
+    emps = [str(s.get("approver_emp") or "") for s in (chain or [])]
+    n_ceo = sum(1 for e in emps if e and e == ceo)
+    n_fin = sum(1 for e in emps if e and e == fin)
+    amt = float(amount) if amount is not None else None
+    is_pay = (k in ("expense", "payment", "reimbursement", "expense_claim", "")
+              or "报销" in (title or "") or "付款" in (title or ""))
+    if is_pay and amt is not None:
+        if amt >= 1000:
+            if n_ceo < 2:
+                errors.append(f"金额≥1000 元：业务审批（部门负责人→总经理）与资金审批（财务负责人→总经理）要逐级签两次，"
+                              f"总经理（{ceo}）在链上只出现 {n_ceo} 次")
+            if n_fin < 1:
+                errors.append("金额≥1000 元：缺财务负责人（资金审批）")
+        elif n_fin < 1:
+            errors.append("报销/付款链缺财务负责人（资金审批）")
+    if ("请款" in (title or "") or k in ("travel_advance", "advance")) and amt is not None and amt > 3000:
+        errors.append("差旅请款单次上限 3000 元（费用报销管理办法 4.5）")
+    if ("调拨" in (title or "") or k == "fund_transfer") and amt is not None and amt >= 100000 and n_ceo < 1:
+        errors.append("资金调拨≥10 万元需加总经理审批")
+    return errors, warns
+
+
 def _chain_for(cur, eid: str) -> list[dict]:
     """兜底默认链（草稿没带 steps 才用）：直属上级 → 上一级 → 财务负责人（真实组织 manager 链）。"""
     steps: list[dict] = []
@@ -263,7 +308,7 @@ def submit(uid: str, rid: str) -> dict:
     conn = auth.v5_connect(options="-c statement_timeout=10000")
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT applicant_uid, status, title, amount, proposed_steps FROM approval_request WHERE id=%s FOR UPDATE", (rid,))
+            cur.execute("SELECT applicant_uid, status, title, amount, proposed_steps, fields, kind FROM approval_request WHERE id=%s FOR UPDATE", (rid,))
             r = cur.fetchone()
             if not r:
                 return {"error": f"没有这个申请：{rid}"}
@@ -289,6 +334,10 @@ def submit(uid: str, rid: str) -> dict:
                 chain = [{**s, "basis": None} for s in _chain_for(cur, eid)]
             if not chain:
                 return {"error": "没有算出审批链（真实组织里找不到上级或财务负责人）"}
+            # 制度硬规则（阈值/双签/制度缺口）——服务端校验，不过就不让提交
+            errs, warns = _rule_check(cur, r[6], r[2], r[5], r[3], chain)
+            if errs:
+                return {"error": "制度校验不通过，不能提交：" + "；".join(errs[:3])}
             cur.execute("DELETE FROM approval_step WHERE request_id=%s", (rid,))
             for i, st in enumerate(chain, 1):
                 cur.execute("INSERT INTO approval_step (request_id, seq, approver_uid, approver_emp, role_label, basis) "
@@ -312,7 +361,8 @@ def submit(uid: str, rid: str) -> dict:
                 return er[1] if er else (s.get("approver_emp") or "")
             return {"ok": True, "id": rid, "status": "submitted",
                     "steps": [{"seq": i, "approverUid": s["approver_uid"], "approverName": _aname(s),
-                               "roleLabel": s["role_label"]} for i, s in enumerate(chain, 1)]}
+                               "roleLabel": s["role_label"]} for i, s in enumerate(chain, 1)],
+                    "warnings": warns}
     finally:
         conn.close()
 
@@ -362,5 +412,26 @@ def decide(uid: str, rid: str, action: str, comment: str = "") -> dict:
                              body=comment or "")
             conn.commit()
             return {"ok": True, "id": rid, "status": new_status, "seq": seq}
+    finally:
+        conn.close()
+
+
+def cancel(uid: str, rid: str) -> dict:
+    """取消草稿（仅申请人本人、仅 draft）。"""
+    conn = auth.v5_connect(options="-c statement_timeout=10000")
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT applicant_uid, status FROM approval_request WHERE id=%s FOR UPDATE", (rid,))
+            r = cur.fetchone()
+            if not r:
+                return {"error": f"没有这个申请：{rid}"}
+            if r[0] != uid:
+                return {"error": "只能取消自己的申请"}
+            if r[1] != "draft":
+                return {"error": f"只有草稿可以取消（当前 {r[1]}）"}
+            cur.execute("UPDATE approval_request SET status='cancelled', finished_at=now() WHERE id=%s", (rid,))
+            _event(cur, rid, uid, "cancelled", "取消草稿")
+            conn.commit()
+            return {"ok": True, "id": rid, "status": "cancelled"}
     finally:
         conn.close()

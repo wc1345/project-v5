@@ -965,13 +965,15 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/approvals":
                     res = APV.create_draft(uid, self._read_json())
                 else:
-                    m = re.match(r"^/api/approvals/([^/]+)/(submit|decision)$", path)
+                    m = re.match(r"^/api/approvals/([^/]+)/(submit|decision|cancel)$", path)
                     if not m:
                         self._err(404, 404, "not found", "NOT_FOUND")
                         return
                     rid, act = m.group(1), m.group(2)
                     if act == "submit":
                         res = APV.submit(uid, rid)
+                    elif act == "cancel":
+                        res = APV.cancel(uid, rid)
                     else:
                         body = self._read_json()
                         res = APV.decide(uid, rid, body.get("action"), body.get("comment") or "")
