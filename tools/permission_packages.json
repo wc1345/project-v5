@@ -129,7 +129,10 @@
    "scopes": [
     "real"
    ],
-   "tables": []
+   "tables": [
+    "real_employee",
+    "real_department"
+   ]
   }
  },
  "users": {

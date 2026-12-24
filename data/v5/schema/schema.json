@@ -7217,5 +7217,59 @@
    "level"
   ],
   "pk_source": "inferred"
+ },
+ "real_employee": {
+  "file": "真实组织 real_employee（12-24 真实组织表）",
+  "rows": 17,
+  "columns": {
+   "employee_id": {
+    "type": "text"
+   },
+   "uid": {
+    "type": "text"
+   },
+   "display_name": {
+    "type": "text"
+   },
+   "real_name": {
+    "type": "text"
+   },
+   "department": {
+    "type": "text"
+   },
+   "departments": {
+    "type": "text[]"
+   },
+   "position": {
+    "type": "text"
+   },
+   "level": {
+    "type": "text"
+   },
+   "manager_id": {
+    "type": "text"
+   },
+   "roles": {
+    "type": "text[]"
+   },
+   "status": {
+    "type": "text"
+   }
+  }
+ },
+ "real_department": {
+  "file": "真实组织 real_department（12-24 真实组织表）",
+  "rows": 5,
+  "columns": {
+   "name": {
+    "type": "text"
+   },
+   "head_emp": {
+    "type": "text"
+   },
+   "note": {
+    "type": "text"
+   }
+  }
  }
 }
