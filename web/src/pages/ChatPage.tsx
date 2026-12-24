@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowUpRight, ChevronRight, Clock, RotateCcw, Sparkles, Square } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Clock,
+  Copy,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Trash2,
+} from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { streamAgent, askOnce, cancelAgent, ApiError } from '../api/client'
 import type { ActivityStep, AgentResult, HistoryTurn, Role } from '../api/types'
@@ -10,9 +20,12 @@ import { AnswerView } from '../components/AnswerView'
 import { ActivityTimeline } from '../components/ActivityTimeline'
 import { SessionSidebar } from '../components/SessionSidebar'
 import { Workbench, type WorkbenchTab } from '../components/Workbench'
+import { ConfirmDialog, type ConfirmDialogPreview } from '../components/ConfirmDialog'
 import { OpenUIAnswer } from '../openui/OpenUIAnswer'
 import { composeOpenUI } from '../../shared/compose-openui.mjs'
 import type { ChartFilter } from '../lib/chart'
+import { copyTextToClipboard } from '../lib/clipboard'
+import { answerToPlainText } from '../lib/exporters'
 import {
   createMessageId,
   createSession,
@@ -78,6 +91,34 @@ function hasWorkbenchVisual(result: AgentResult): boolean {
   if (result.graph) return true
   if (result.visualsInWorkbench === false) return false
   return result.blocks.some((block) => block.type === 'chart' || block.type === 'table')
+}
+
+type UserMessage = Extract<ChatMessage, { role: 'user' }>
+type AssistantMessage = Extract<ChatMessage, { role: 'assistant' }>
+
+interface ChatTurn {
+  key: string
+  user?: UserMessage
+  assistant?: AssistantMessage
+}
+
+function buildTurns(list: ChatMessage[]): ChatTurn[] {
+  const turns: ChatTurn[] = []
+  for (let index = 0; index < list.length; index += 1) {
+    const message = list[index]
+    if (message.role === 'user') {
+      const next = list[index + 1]
+      if (next && next.role === 'assistant') {
+        turns.push({ key: message.id, user: message, assistant: next })
+        index += 1
+      } else {
+        turns.push({ key: message.id, user: message })
+      }
+    } else {
+      turns.push({ key: message.id, assistant: message })
+    }
+  }
+  return turns
 }
 
 function buildHistory(list: ChatMessage[], limit = 3): HistoryTurn[] {
@@ -163,12 +204,25 @@ export function ChatPage() {
   const [filter, setFilter] = useState<ChartFilter | null>(null)
   const [railWidth, setRailWidth] = useState(loadRailWidth)
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ id: number; text: string; tone: 'success' | 'error' } | null>(
+    null,
+  )
+  const [confirmRequest, setConfirmRequest] = useState<{
+    title: string
+    description: string
+    confirmLabel: string
+    preview?: ConfirmDialogPreview
+    onConfirm: () => void
+  } | null>(null)
 
   const dragRef = useRef<'rail' | 'sidebar' | null>(null)
   const workspaceRef = useRef<HTMLElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
+  const copyResetRef = useRef<number | null>(null)
+  const toastResetRef = useRef<number | null>(null)
   const streamRef = useRef<{
     controller: AbortController
     requestId?: string
@@ -193,6 +247,35 @@ export function ChatPage() {
 
   const activeResult = activeMessage?.result ?? null
   const effectiveActiveId = activeMessage?.id ?? null
+  const turns = useMemo(() => buildTurns(messages), [messages])
+
+  const showToast = (text: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ id: Date.now(), text, tone })
+    if (toastResetRef.current) window.clearTimeout(toastResetRef.current)
+    toastResetRef.current = window.setTimeout(() => setToast(null), 2000)
+  }
+
+  const handleCopy = async (key: string, text: string) => {
+    const ok = await copyTextToClipboard(text)
+    if (!ok) {
+      showToast('复制失败，请手动选择文本复制', 'error')
+      return
+    }
+    setCopiedKey(key)
+    if (copyResetRef.current) window.clearTimeout(copyResetRef.current)
+    copyResetRef.current = window.setTimeout(() => {
+      setCopiedKey((current) => (current === key ? null : current))
+    }, 1800)
+    showToast('复制成功')
+  }
+
+  useEffect(
+    () => () => {
+      if (copyResetRef.current) window.clearTimeout(copyResetRef.current)
+      if (toastResetRef.current) window.clearTimeout(toastResetRef.current)
+    },
+    [],
+  )
 
   const stopStream = () => {
     const run = streamRef.current
@@ -709,9 +792,7 @@ export function ChatPage() {
     focusInput()
   }
 
-  const deleteSession = (id: string) => {
-    if (busy) return
-    if (!window.confirm('删除这个对话？此操作不可撤销。')) return
+  const performDeleteSession = (id: string) => {
     setStore((prev) => {
       const remaining = prev.sessions.filter((session) => session.id !== id)
       const nextSessions = remaining.length ? remaining : [createSession()]
@@ -728,15 +809,124 @@ export function ChatPage() {
     }
   }
 
-  const clearHistory = () => {
+  const deleteSession = (id: string) => {
     if (busy) return
-    if (!window.confirm('清空全部对话历史？此操作不可撤销。')) return
+    const target = sessions.find((session) => session.id === id)
+    if (!target) return
+    const turns = buildTurns(target.messages).length
+    setConfirmRequest({
+      title: '删除这个对话？',
+      description: '该对话下的全部问答记录将一并删除，删除后无法恢复。',
+      confirmLabel: '删除对话',
+      preview: {
+        label: '对话',
+        content: target.title || '新对话',
+        meta: turns > 0 ? `${turns} 轮问答` : '暂无问答记录',
+      },
+      onConfirm: () => {
+        setConfirmRequest(null)
+        performDeleteSession(id)
+      },
+    })
+  }
+
+  const performClearHistory = () => {
     const next = createSession()
     setStore({ sessions: [next], activeSessionId: next.id })
     setFilter(null)
     setActiveCitationId(undefined)
     setRailOpen(false)
     focusInput()
+  }
+
+  const clearHistory = () => {
+    if (busy) return
+    const nonEmpty = sessions.filter((session) => session.messages.length > 0)
+    const totalTurns = sessions.reduce(
+      (sum, session) => sum + buildTurns(session.messages).length,
+      0,
+    )
+    setConfirmRequest({
+      title: '清空全部对话历史？',
+      description: '所有对话及其问答记录都会被删除，删除后无法恢复。',
+      confirmLabel: '清空历史',
+      preview: {
+        label: '影响范围',
+        content: `共 ${nonEmpty.length || sessions.length} 个对话`,
+        meta: `${totalTurns} 轮问答将一并删除`,
+      },
+      onConfirm: () => {
+        setConfirmRequest(null)
+        performClearHistory()
+      },
+    })
+  }
+
+  const performDeleteTurn = (turn: ChatTurn) => {
+    const ids = [turn.user?.id, turn.assistant?.id].filter((id): id is string => Boolean(id))
+    if (!ids.length) return
+    const sessionId = activeSessionId
+    if (!sessionId) return
+    const removeIds = new Set(ids)
+    const remaining = messages.filter((message) => !removeIds.has(message.id))
+    setStore((prev) => ({
+      ...prev,
+      sessions: prev.sessions.map((session) => {
+        if (session.id !== sessionId) return session
+        const nextMessages = session.messages.filter((message) => !removeIds.has(message.id))
+        let nextActive = session.activeAnswerId
+        if (
+          !nextActive ||
+          removeIds.has(nextActive) ||
+          !nextMessages.some((message) => message.id === nextActive)
+        ) {
+          nextActive =
+            [...nextMessages]
+              .reverse()
+              .find((message) => message.role === 'assistant' && message.result)?.id ?? null
+        }
+        return {
+          ...session,
+          messages: nextMessages,
+          title: deriveTitle(nextMessages),
+          updatedAt: Date.now(),
+          activeAnswerId: nextActive,
+        }
+      }),
+    }))
+    setFilter(null)
+    setActiveCitationId(undefined)
+    if (!remaining.length) setRailOpen(false)
+    showToast('已删除本轮问答')
+  }
+
+  const deleteTurn = (turn: ChatTurn) => {
+    if (busy) return
+    const ids = [turn.user?.id, turn.assistant?.id].filter((id): id is string => Boolean(id))
+    if (!ids.length) return
+    const previewSource = turn.user?.text || turn.assistant?.question || ''
+    const rawPreview = previewSource.replace(/\s+/g, ' ').trim()
+    const preview =
+      rawPreview.length > 120 ? `${rawPreview.slice(0, 120)}…` : rawPreview
+    setConfirmRequest({
+      title: '删除这一轮问答？',
+      description: '问题和对应回答将一并删除，删除后无法恢复。',
+      confirmLabel: '删除本轮',
+      preview: {
+        label: '问题',
+        content: preview || '这一轮问答',
+        meta:
+          turn.user && turn.assistant
+            ? '包含 1 条问题 + 1 条回答'
+            : turn.user
+              ? '包含 1 条问题'
+              : '包含 1 条回答',
+      },
+      onConfirm: () => {
+        setConfirmRequest(null)
+        performDeleteTurn(turn)
+      },
+    })
   }
 
   const openFullGraph = (focus?: string) => {
@@ -859,111 +1049,188 @@ export function ChatPage() {
                 </div>
               ) : (
                 <div className="message-list">
-                  {messages.map((message) =>
-                    message.role === 'user' ? (
-                      <div className="message user-message" key={message.id}>
-                        <div className="user-bubble">{message.text}</div>
-                      </div>
-                    ) : (
-                      <div
-                        className="message assistant-message"
-                        key={message.id}
-                        data-message-id={message.id}
-                      >
-                        {message.pending ? (
-                          <div className="answer answer-pending">
-                            {message.activities && message.activities.length > 0 ? (
-                              <ActivityTimeline
-                                steps={message.activities}
-                                live
-                                startedAt={message.startedAt}
-                              />
-                            ) : (
-                              <div className="thinking-line">
-                                <span className="thinking-dot" />
-                                <strong>{message.status || '正在处理'}</strong>
-                                {message.statusDetail && <small>{message.statusDetail}</small>}
+                  {turns.map((turn) => {
+                    const userMessage = turn.user
+                    const assistantMessage = turn.assistant
+                    const questionKey = `question:${turn.key}`
+                    const answerKey = `answer:${turn.key}`
+                    const answerText = assistantMessage?.result
+                      ? answerToPlainText(assistantMessage.result)
+                      : ''
+                    return (
+                      <div className="qa-turn" key={turn.key} data-turn-id={turn.key}>
+                        {userMessage && (
+                          <div className="message user-message">
+                            <div className="user-message-body">
+                              <div className="user-bubble">{userMessage.text}</div>
+                              <div className="message-actions user-message-actions">
+                                <button
+                                  type="button"
+                                  className={`message-action${copiedKey === questionKey ? ' is-copied' : ''}`}
+                                  aria-label={copiedKey === questionKey ? '已复制问题' : '复制问题'}
+                                  title="复制问题"
+                                  onClick={() => void handleCopy(questionKey, userMessage.text)}
+                                >
+                                  {copiedKey === questionKey ? (
+                                    <Check size={13} aria-hidden="true" />
+                                  ) : (
+                                    <Copy size={13} aria-hidden="true" />
+                                  )}
+                                  {copiedKey === questionKey ? '已复制' : '复制'}
+                                </button>
+                                {!assistantMessage && (
+                                  <button
+                                    type="button"
+                                    className="message-action is-danger"
+                                    aria-label="删除这一轮问答"
+                                    title={busy ? '回答生成中，暂不能删除' : '删除这一轮问答'}
+                                    onClick={() => deleteTurn(turn)}
+                                    disabled={busy}
+                                  >
+                                    <Trash2 size={13} aria-hidden="true" />
+                                    删除
+                                  </button>
+                                )}
                               </div>
-                            )}
-                            <div className="skeleton skeleton-line" />
-                            <div className="skeleton skeleton-line short" />
-                            <div className="skeleton skeleton-card" />
+                            </div>
                           </div>
-                        ) : message.cancelled ? (
-                          <div className="answer answer-cancelled">
-                            <ThinkingLog message={message} />
-                            <div className="cancelled-banner" role="status">
-                              <span className="cancelled-mark" aria-hidden="true">
-                                <Square size={9} fill="currentColor" />
-                              </span>
-                              <div className="cancelled-copy">
-                                <strong>已停止生成</strong>
-                                <small>这次回答已中断，可以重新提问或继续追问。</small>
+                        )}
+                        {assistantMessage && (
+                          <div
+                            className="message assistant-message"
+                            data-message-id={assistantMessage.id}
+                          >
+                            {assistantMessage.pending ? (
+                              <div className="answer answer-pending">
+                                {assistantMessage.activities && assistantMessage.activities.length > 0 ? (
+                                  <ActivityTimeline
+                                    steps={assistantMessage.activities}
+                                    live
+                                    startedAt={assistantMessage.startedAt}
+                                  />
+                                ) : (
+                                  <div className="thinking-line">
+                                    <span className="thinking-dot" />
+                                    <strong>{assistantMessage.status || '正在处理'}</strong>
+                                    {assistantMessage.statusDetail && (
+                                      <small>{assistantMessage.statusDetail}</small>
+                                    )}
+                                  </div>
+                                )}
+                                <div className="skeleton skeleton-line" />
+                                <div className="skeleton skeleton-line short" />
+                                <div className="skeleton skeleton-card" />
                               </div>
+                            ) : assistantMessage.cancelled ? (
+                              <div className="answer answer-cancelled">
+                                <ThinkingLog message={assistantMessage} />
+                                <div className="cancelled-banner" role="status">
+                                  <span className="cancelled-mark" aria-hidden="true">
+                                    <Square size={9} fill="currentColor" />
+                                  </span>
+                                  <div className="cancelled-copy">
+                                    <strong>已停止生成</strong>
+                                    <small>这次回答已中断，可以重新提问或继续追问。</small>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="primary-ghost"
+                                    onClick={() => regenerate(assistantMessage.id)}
+                                    disabled={busy}
+                                  >
+                                    <RotateCcw size={13} aria-hidden="true" />
+                                    重新提问
+                                  </button>
+                                </div>
+                              </div>
+                            ) : assistantMessage.error ? (
+                              <div className="answer answer-error">
+                                <strong>查询失败</strong>
+                                <p>{assistantMessage.error}</p>
+                                <button
+                                  type="button"
+                                  className="primary-ghost"
+                                  onClick={() => regenerate(assistantMessage.id)}
+                                  disabled={busy}
+                                >
+                                  重试
+                                </button>
+                              </div>
+                            ) : assistantMessage.result ? (
+                              <>
+                                <ThinkingLog message={assistantMessage} />
+                                {assistantMessage.uiExpected && !assistantMessage.uiFailed ? (
+                                  <OpenUIAnswer
+                                    result={assistantMessage.result}
+                                    ui={assistantMessage.ui || ''}
+                                    streaming={Boolean(assistantMessage.uiStreaming)}
+                                    onCitation={(id) => openCitationFrom(assistantMessage.id, id)}
+                                    onAsk={send}
+                                    onOpenWorkbench={() => openWorkbenchFor(assistantMessage.id)}
+                                    onOpenGraph={() => openGraphFor(assistantMessage.id)}
+                                    onRegenerate={
+                                      assistantMessage.id === lastAssistantId && !busy
+                                        ? () => regenerate(assistantMessage.id)
+                                        : undefined
+                                    }
+                                    filter={assistantMessage.id === effectiveActiveId ? filter : null}
+                                    onFilterChange={(next) =>
+                                      handleFilterChange(assistantMessage.id, next)
+                                    }
+                                  />
+                                ) : (
+                                  <AnswerView
+                                    result={assistantMessage.result}
+                                    onCitation={(id) => openCitationFrom(assistantMessage.id, id)}
+                                    onAsk={send}
+                                    onOpenWorkbench={() => openWorkbenchFor(assistantMessage.id)}
+                                    onRegenerate={
+                                      assistantMessage.id === lastAssistantId && !busy
+                                        ? () => regenerate(assistantMessage.id)
+                                        : undefined
+                                    }
+                                    filter={assistantMessage.id === effectiveActiveId ? filter : null}
+                                    onFilterChange={(next) =>
+                                      handleFilterChange(assistantMessage.id, next)
+                                    }
+                                  />
+                                )}
+                              </>
+                            ) : null}
+                            <div className="message-actions assistant-message-actions">
+                              {answerText && (
+                                <button
+                                  type="button"
+                                  className={`message-action${copiedKey === answerKey ? ' is-copied' : ''}`}
+                                  aria-label={copiedKey === answerKey ? '已复制回答' : '复制回答'}
+                                  title="复制回答"
+                                  onClick={() => void handleCopy(answerKey, answerText)}
+                                >
+                                  {copiedKey === answerKey ? (
+                                    <Check size={13} aria-hidden="true" />
+                                  ) : (
+                                    <Copy size={13} aria-hidden="true" />
+                                  )}
+                                  {copiedKey === answerKey ? '已复制' : '复制回答'}
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                className="primary-ghost"
-                                onClick={() => regenerate(message.id)}
+                                className="message-action is-danger"
+                                aria-label="删除这一轮问答"
+                                title={busy ? '回答生成中，暂不能删除' : '删除这一轮问答'}
+                                onClick={() => deleteTurn(turn)}
                                 disabled={busy}
                               >
-                                <RotateCcw size={13} aria-hidden="true" />
-                                重新提问
+                                <Trash2 size={13} aria-hidden="true" />
+                                删除
                               </button>
                             </div>
                           </div>
-                        ) : message.error ? (
-                          <div className="answer answer-error">
-                            <strong>查询失败</strong>
-                            <p>{message.error}</p>
-                            <button
-                              type="button"
-                              className="primary-ghost"
-                              onClick={() => regenerate(message.id)}
-                              disabled={busy}
-                            >
-                              重试
-                            </button>
-                          </div>
-                        ) : message.result ? (
-                          <>
-                            <ThinkingLog message={message} />
-                            {message.uiExpected && !message.uiFailed ? (
-                              <OpenUIAnswer
-                                result={message.result}
-                                ui={message.ui || ''}
-                                streaming={Boolean(message.uiStreaming)}
-                                onCitation={(id) => openCitationFrom(message.id, id)}
-                                onAsk={send}
-                                onOpenWorkbench={() => openWorkbenchFor(message.id)}
-                                onOpenGraph={() => openGraphFor(message.id)}
-                                onRegenerate={
-                                  message.id === lastAssistantId && !busy
-                                    ? () => regenerate(message.id)
-                                    : undefined
-                                }
-                                filter={message.id === effectiveActiveId ? filter : null}
-                                onFilterChange={(next) => handleFilterChange(message.id, next)}
-                              />
-                            ) : (
-                              <AnswerView
-                                result={message.result}
-                                onCitation={(id) => openCitationFrom(message.id, id)}
-                                onAsk={send}
-                                onOpenWorkbench={() => openWorkbenchFor(message.id)}
-                                onRegenerate={
-                                  message.id === lastAssistantId && !busy
-                                    ? () => regenerate(message.id)
-                                    : undefined
-                                }
-                                filter={message.id === effectiveActiveId ? filter : null}
-                                onFilterChange={(next) => handleFilterChange(message.id, next)}
-                              />
-                            )}
-                          </>
-                        ) : null}
+                        )}
                       </div>
-                    ),
-                  )}
+                    )
+                  })}
                   <div ref={endRef} />
                 </div>
               )}
@@ -1035,6 +1302,26 @@ export function ChatPage() {
             </>
           )}
         </main>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmRequest)}
+        title={confirmRequest?.title || ''}
+        description={confirmRequest?.description || ''}
+        confirmLabel={confirmRequest?.confirmLabel}
+        preview={confirmRequest?.preview}
+        onCancel={() => setConfirmRequest(null)}
+        onConfirm={() => confirmRequest?.onConfirm()}
+      />
+
+      <div
+        className={`copy-toast${toast ? ' show' : ''}${toast?.tone === 'error' ? ' is-error' : ''}`}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {toast?.tone !== 'error' && <Check size={13} aria-hidden="true" />}
+        <span>{toast?.text || ''}</span>
       </div>
 
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">

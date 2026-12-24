@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -44,6 +44,7 @@ export function GraphPage() {
   const [suggestions, setSuggestions] = useState<{ id: string; label: string; type: string; typeLabel?: string }[]>([])
   const [fullscreen, setFullscreen] = useState(false)
   const [history, setHistory] = useState<{ focus: string; depth: DepthSetting }[]>([])
+  const graphCacheRef = useRef<Map<string, GraphData>>(new Map())
 
   useEffect(() => {
     setFocus(focusParam)
@@ -54,11 +55,23 @@ export function GraphPage() {
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
     setError('')
+    const cacheKey = `${focus}|${depth}|${expandType || ''}`
+    const cached = graphCacheRef.current.get(cacheKey)
+    if (cached) {
+      setGraph(cached)
+      setActiveTypes(new Set(cached.nodes.map((node) => node.type)))
+      setSelected(cached.nodes.find((node) => node.id === cached.center.id) || null)
+      setLoading(false)
+      return () => {
+        cancelled = true
+      }
+    }
+    setLoading(true)
     fetchGraph(focus, depth, expandType || undefined)
       .then((data) => {
         if (cancelled) return
+        graphCacheRef.current.set(cacheKey, data)
         setGraph(data)
         setActiveTypes(new Set(data.nodes.map((node) => node.type)))
         setSelected(data.nodes.find((node) => node.id === data.center.id) || null)
@@ -354,13 +367,13 @@ export function GraphPage() {
               </button>
             </div>
           )}
-          {!error && loading && (
+          {!error && loading && !filtered && (
             <div className="graph-state">
               <Network size={28} className="spin-slow" />
               <strong>正在加载关系网…</strong>
             </div>
           )}
-          {!error && !loading && filtered && (
+          {!error && filtered && (
             <>
               {filtered.nodes.length === 0 ? (
                 <div className="graph-state">
@@ -377,6 +390,12 @@ export function GraphPage() {
                   onDrill={jumpToNode}
                   onExpand={(node) => setExpandType(node.type)}
                 />
+              )}
+              {loading && (
+                <div className="graph-canvas-loading" role="status">
+                  <Network size={14} className="spin-slow" aria-hidden="true" />
+                  正在加载关系网…
+                </div>
               )}
               <div className="graph-toolbar-hint">
                 <span>{filtered.nodes.length} 节点</span>

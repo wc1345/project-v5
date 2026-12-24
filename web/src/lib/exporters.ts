@@ -143,6 +143,86 @@ export function answerToMarkdown(result: AgentResult): string {
   return `${lines.join('\n').trim()}\n`
 }
 
+function plainTable(spec: TableSpec): string[] {
+  const clean = (value: string | number) => String(value).replace(/\s*\n\s*/g, ' ').trim()
+  const rows = [
+    spec.columns.map(clean),
+    ...spec.rows.map((row) => row.map(clean)),
+  ]
+  return rows.map((row) => row.join(' | '))
+}
+
+function blockToPlainText(block: Block, citations: Citation[]): string[] {
+  switch (block.type) {
+    case 'headline':
+      return [inline(block.text, citations)]
+    case 'subheading':
+      return [inline(block.text, citations)]
+    case 'metrics':
+      return block.items.map((item) => {
+        const value = `${item.value}${item.unit || ''}`
+        const delta = item.delta ? `（${item.delta}）` : ''
+        return `${item.label}：${value}${delta}`
+      })
+    case 'paragraph': {
+      const text =
+        block.segments && block.segments.length
+          ? block.segments.map((segment) => segment.text).join('')
+          : block.text
+      return [inline(text, citations)]
+    }
+    case 'chart': {
+      const title = block.spec.title || '图表数据'
+      return [
+        `${title}${block.spec.unit ? `（${block.spec.unit}）` : ''}`,
+        ...plainTable(chartToTable(block.spec)),
+      ]
+    }
+    case 'table':
+      return [...(block.spec.title ? [block.spec.title] : []), ...plainTable(block.spec)]
+    case 'progress': {
+      const unit = block.unit ? ` ${block.unit}` : ''
+      return [
+        ...(block.title ? [block.title] : []),
+        ...block.items.map((item) => {
+          const rate =
+            typeof item.rate === 'number'
+              ? item.rate
+              : item.budget > 0
+                ? (item.actual / item.budget) * 100
+                : 0
+          return `${item.label}：预算 ${item.budget}${unit}，实际 ${item.actual}${unit}，执行率 ${rate.toFixed(1)}%`
+        }),
+      ]
+    }
+    case 'caveat':
+      return [`${block.title ? `${block.title}：` : ''}${inline(block.text, citations)}`]
+    case 'clarify':
+      return [
+        block.question,
+        ...block.options.map(
+          (option) => `${option.label}${option.description ? `：${option.description}` : ''}`,
+        ),
+      ]
+    case 'chips':
+      return [block.items.join(' · ')]
+    default:
+      return []
+  }
+}
+
+export function answerToPlainText(result: AgentResult): string {
+  const sections: string[] = []
+  if (result.title && !result.blocks.some((block) => block.type === 'headline')) {
+    sections.push(inline(result.title, result.citations))
+  }
+  for (const block of result.blocks) {
+    const lines = blockToPlainText(block, result.citations).filter((line) => line !== '')
+    if (lines.length) sections.push(lines.join('\n'))
+  }
+  return sections.join('\n\n').trim()
+}
+
 function csvEscape(value: string | number): string {
   const text = String(value)
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text

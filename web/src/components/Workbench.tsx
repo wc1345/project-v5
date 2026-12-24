@@ -146,9 +146,11 @@ export function Workbench({
   const [graphError, setGraphError] = useState('')
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null)
   const graphReqRef = useRef(0)
+  const graphCacheRef = useRef<Map<string, GraphData>>(new Map())
 
   useEffect(() => {
     graphReqRef.current += 1
+    graphCacheRef.current.clear()
     const initial = result?.graph ?? null
     setGraph(initial)
     setRelatedGraph(initial)
@@ -171,16 +173,24 @@ export function Workbench({
     const { depth = 'auto', expandType, pushHistory = true, mode } = options
     const requestId = graphReqRef.current + 1
     graphReqRef.current = requestId
+    const cacheKey = `${focus}|${depth}|${expandType || ''}|${mode || ''}`
+    const cached = graphCacheRef.current.get(cacheKey)
     if (pushHistory && graph) {
       setGraphHistory((stack) => [...stack, graph])
     }
     if (mode) setGraphMode(mode)
-    setGraphLoading(true)
     setGraphError('')
     setSelectedNode(null)
+    if (cached) {
+      setGraph(cached)
+      setGraphLoading(false)
+      return
+    }
+    setGraphLoading(true)
     try {
       const data = await fetchGraph(focus, depth, expandType, mode)
       if (requestId !== graphReqRef.current) return
+      graphCacheRef.current.set(cacheKey, data)
       setGraph(data)
     } catch (err) {
       if (requestId !== graphReqRef.current) return
