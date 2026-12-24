@@ -1,0 +1,300 @@
+# -*- coding: utf-8 -*-
+"""真实组织（B 方案，12-24 晚定）：real_department / real_employee + 脱敏账号。
+
+- 数据来源：v5_chunks 里 dataset='real' 的《人员名单》块（姓名不入代码/文档，只在库里）。
+- 账号 uid 按「角色 / 姓拼音」生成：总经理 gm_jiang、部长 head_hu/head_du/head_wu、其余 emp_*；
+  登录名（app_user.username）用脱敏展示名（蒋总/胡部长/杜部长/吴部长/余工程师…）。
+- 每个真实账号只授 data:real（scope=real → role=real）：只看真实域，不混拟造业务表。
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from . import auth
+
+DDL = """
+CREATE TABLE IF NOT EXISTS real_department (
+    name text PRIMARY KEY,
+    head_emp text,
+    note text
+);
+CREATE TABLE IF NOT EXISTS real_employee (
+    employee_id text PRIMARY KEY,
+    uid text UNIQUE,
+    display_name text NOT NULL,
+    real_name text NOT NULL,
+    department text NOT NULL,
+    departments text[] NOT NULL DEFAULT '{}',
+    position text,
+    level text,
+    manager_id text,
+    roles text[] NOT NULL DEFAULT '{}',
+    status text NOT NULL DEFAULT '在职'
+);
+"""
+
+# 只看「姓」，不写全名：姓 → 拼音（账号 uid 用）
+_SURNAME_PY = {"蒋": "jiang", "胡": "hu", "杜": "du", "吴": "wu", "余": "yu", "田": "tian",
+               "夏": "xia", "张": "zhang", "苟": "gou", "杨": "yang", "赵": "zhao", "易": "yi",
+               "刘": "liu", "万": "wan"}
+
+_MANAGER_LEVEL = {"总经理", "部长", "首席科学家", "技术顾问"}
+
+# 真实组织常用的 app_department（登录界面显示用）
+_DEPT_APP = {"总经办": "总经办", "财务部": "财务部", "人事部": "人事部", "运营部": "运营部", "技术部": "技术部"}
+
+
+def _conn():
+    return auth.v5_connect(options="-c statement_timeout=10000")
+
+
+def ensure_schema() -> None:
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(DDL)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _parse_roster(text: str) -> dict:
+    gov = {}
+    for k in ("法人", "执行董事", "监事"):
+        m = re.search(k + r"[：:]\s*([^\s\n]+)", text or "")
+        if m:
+            gov[k] = m.group(1).strip()
+    rows = []
+    for line in (text or "").splitlines():
+        if "|" not in line:
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) >= 3 and parts[0] and parts[0] != "姓名":
+            rows.append((parts[0], parts[1], parts[2]))
+    return {"gov": gov, "rows": rows}
+
+
+def _derive(parsed: dict) -> list[dict]:
+    """名单 → 员工记录（eid / uid / 脱敏名 / 部门 / 岗位 / 级别 / 上级 eid）。"""
+    rows = parsed["rows"]
+    gov = parsed["gov"]
+    # 先定基础字段
+    base: list[dict] = []
+    for i, (real, dept_s, pos) in enumerate(rows, 1):
+        depts = [d.strip() for d in dept_s.replace("，", "、").split("、") if d.strip()]
+        surname = real[0] if real else "某"
+        py = _SURNAME_PY.get(surname, "emp")
+        if pos == "总经理":
+            uid0 = "gm_" + py
+            disp0 = surname + "总"
+        elif pos == "部长":
+            uid0 = "head_" + py
+            disp0 = surname + "部长"
+        elif pos == "首席科学家":
+            uid0 = "emp_" + py
+            disp0 = surname + "首席"
+        elif pos == "技术顾问":
+            uid0 = "emp_" + py
+            disp0 = surname + "顾问"
+        elif pos == "产品经理":
+            uid0 = "emp_" + py
+            disp0 = surname + "经理"
+        else:
+            uid0 = "emp_" + py
+            disp0 = surname + ("工程师" if "工程师" in (pos or "") else (pos or "员工"))
+        roles = [k for k, v in gov.items() if v == real]
+        base.append({
+            "employee_id": f"RE-{i:02d}", "uid": uid0, "display_name": disp0,
+            "real_name": real, "department": depts[0] if depts else "", "departments": depts,
+            "position": pos, "level": "经理及以上" if pos in _MANAGER_LEVEL else "员工",
+            "roles": roles, "status": "在职", "_py": py,
+        })
+    # uid / display 去重（同姓同岗会撞）
+    used_uid, used_disp = {}, {}
+    for e in base:
+        u = e["uid"]
+        if u in used_uid:
+            n = 2
+            while f"{u}{n}" in used_uid:
+                n += 1
+            u = f"{u}{n}"
+        used_uid[u] = e["employee_id"]
+        e["uid"] = u
+        d = e["display_name"]
+        if d in used_disp:
+            n = 2
+            while f"{d}{n}" in used_disp:
+                n += 1
+            d = f"{d}{n}"
+        used_disp[d] = e["employee_id"]
+        e["display_name"] = d
+    # 负责人：总经理；各部门的部长
+    top = next((e for e in base if e["position"] == "总经理"), None)
+    dept_head: dict[str, str] = {}
+    for e in base:
+        if e["position"] == "部长":
+            for d in e["departments"]:
+                dept_head.setdefault(d, e["employee_id"])
+    for e in base:
+        if e["position"] == "总经理":
+            e["manager_id"] = None
+        elif e["position"] == "部长":
+            e["manager_id"] = top["employee_id"] if top else None
+        elif "产品经理" in (e["position"] or ""):
+            e["manager_id"] = dept_head.get("运营部") or (top["employee_id"] if top else None)
+        elif e["department"] == "总经办":
+            e["manager_id"] = top["employee_id"] if top else None
+        else:
+            e["manager_id"] = dept_head.get(e["department"]) or (top["employee_id"] if top else None)
+        if e["manager_id"] == e["employee_id"]:
+            e["manager_id"] = None
+    return base
+
+
+def seed_from_docs() -> dict:
+    """从 v5_chunks 的《人员名单》块重建 real_department / real_employee。幂等。"""
+    ensure_schema()
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT text FROM v5_chunks WHERE dataset='real' AND "
+                "(source_file LIKE '%人员名单%' OR text LIKE '%执行董事：%') ORDER BY chunk_id LIMIT 1")
+            row = cur.fetchone()
+            if not row:
+                return {"error": "v5_chunks 里找不到人员名单块（dataset='real'）"}
+            parsed = _parse_roster(row[0])
+            emps = _derive(parsed)
+            # 部门表：部门名 → 负责 eid
+            dept_head = {}
+            for e in emps:
+                if e["position"] == "部长":
+                    for d in e["departments"]:
+                        dept_head.setdefault(d, e["employee_id"])
+            if emps:
+                top = next((e for e in emps if e["position"] == "总经理"), None)
+                dept_head.setdefault("总经办", top["employee_id"] if top else None)
+            cur.execute("DELETE FROM real_department")
+            for name, head in sorted(dept_head.items()):
+                cur.execute("INSERT INTO real_department (name, head_emp) VALUES (%s,%s)", (name, head))
+            cur.execute("DELETE FROM real_employee")
+            for e in emps:
+                cur.execute(
+                    "INSERT INTO real_employee (employee_id, uid, display_name, real_name, department, "
+                    "departments, position, level, manager_id, roles, status) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (e["employee_id"], e["uid"], e["display_name"], e["real_name"], e["department"],
+                     e["departments"], e["position"], e["level"], e["manager_id"], e["roles"], e["status"]))
+        conn.commit()
+        return {"ok": True, "employees": len(emps), "departments": len(dept_head),
+                "gov": parsed["gov"]}
+    finally:
+        conn.close()
+
+
+def _ensure_app_department(cur, name: str) -> int:
+    cur.execute("SELECT id FROM app_department WHERE name=%s ORDER BY id LIMIT 1", (name,))
+    r = cur.fetchone()
+    if r:
+        return int(r[0])
+    cur.execute("SELECT coalesce(max(id),0)+1 FROM app_department")
+    nid = int(cur.fetchone()[0])
+    cur.execute("INSERT INTO app_department (id, name) VALUES (%s,%s)", (nid, name))
+    return nid
+
+
+def ensure_accounts(password: str = "Demo12345") -> dict:
+    """给 real_employee 每人建本地账号：app_user + v5_user_permissions(data:real) + agent_profile。"""
+    from argon2 import PasswordHasher   # noqa: PLC0415
+    ph = PasswordHasher()
+    conn = _conn()
+    made, had = [], []
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT uid, display_name, department FROM real_employee ORDER BY employee_id")
+            rows = cur.fetchall()
+            for uid, disp, dept in rows:
+                dept_id = _ensure_app_department(cur, _DEPT_APP.get(dept, dept or "默认部门"))
+                cur.execute("SELECT 1 FROM app_user WHERE uid=%s", (uid,))
+                if cur.fetchone():
+                    had.append(uid)
+                else:
+                    cur.execute(
+                        "INSERT INTO app_user (uid, username, password_hash, role, department_id, is_deleted) "
+                        "VALUES (%s,%s,%s,'user',%s,0)", (uid, disp, ph.hash(password), dept_id))
+                    made.append(uid)
+                cur.execute("INSERT INTO v5_user_permissions (uid, perm) VALUES (%s,'data:real') "
+                            "ON CONFLICT DO NOTHING", (uid,))
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from . import agent as AG   # noqa: PLC0415
+        AG.ensure_schema()          # 给新账号补 agent_profile
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": True, "made": made, "had": had}
+
+
+# ---------------- 读取（审批/提示用） ----------------
+
+def by_uid(uid: str) -> dict | None:
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT employee_id, uid, display_name, real_name, department, departments, position, "
+                "level, manager_id, roles, status FROM real_employee WHERE uid=%s", (str(uid),))
+            r = cur.fetchone()
+            return _row_dict(r) if r else None
+    finally:
+        conn.close()
+
+
+def by_emp(emp: str) -> dict | None:
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT employee_id, uid, display_name, real_name, department, departments, position, "
+                "level, manager_id, roles, status FROM real_employee WHERE employee_id=%s", (str(emp),))
+            r = cur.fetchone()
+            return _row_dict(r) if r else None
+    finally:
+        conn.close()
+
+
+def _row_dict(r) -> dict:
+    return {"employee_id": r[0], "uid": r[1], "display_name": r[2], "real_name": r[3],
+            "department": r[4], "departments": list(r[5] or []), "position": r[6], "level": r[7],
+            "manager_id": r[8], "roles": list(r[9] or []), "status": r[10]}
+
+
+def dept_head(dept: str) -> str | None:
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT head_emp FROM real_department WHERE name=%s", (dept,))
+            r = cur.fetchone()
+            return r[0] if r else None
+    finally:
+        conn.close()
+
+
+def roster_text(limit: int = 40) -> str:
+    """脱敏花名册（给 planner 提示：display_name、uid、部门、岗位、级别、上级、角色）。"""
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT employee_id, uid, display_name, department, position, level, manager_id, roles "
+                "FROM real_employee ORDER BY employee_id")
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    lines = ["employee_id | uid | 展示名 | 部门 | 岗位 | 级别 | 上级 employee_id | 治理角色"]
+    for r in rows[:limit]:
+        lines.append(" | ".join([str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4]), str(r[5]),
+                                 str(r[6] or ""), ",".join(r[7] or [])]))
+    return "\n".join(lines)

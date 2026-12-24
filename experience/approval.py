@@ -15,40 +15,36 @@ from datetime import datetime
 
 from . import agent as AG
 from . import auth
-from . import scenario as S
-
-FINANCE_EMP = "EMP-0128"       # 财务负责人（万辉）
-
-
-def _profiles() -> dict:
-    try:
-        p = S._v5_root() / "tools" / "permission_packages.json"
-        return (json.loads(p.read_text(encoding="utf-8")) or {}).get("profiles") or {}
-    except Exception:  # noqa: BLE001
-        return {}
+from . import real_org as RO
 
 
 def _emp_of(uid: str) -> str:
-    return str((_profiles().get(uid) or {}).get("employee_id") or "")
+    e = RO.by_uid(uid) if uid else None
+    return str((e or {}).get("employee_id") or "")
 
 
 def _uid_of_emp(emp: str) -> str:
-    for uid, p in _profiles().items():
-        if str((p or {}).get("employee_id") or "") == str(emp):
-            return str(uid)
-    return ""
+    e = RO.by_emp(emp) if emp else None
+    return str((e or {}).get("uid") or "")
 
 
 def _emp_row(cur, emp: str):
-    cur.execute("SELECT employee_id, name, department, position, level, manager_id, status "
-                "FROM employee WHERE employee_id=%s", (emp,))
+    """真实组织员工行：0 eid, 1 display_name, 2 department, 3 position, 4 level, 5 manager_id, 6 roles, 7 status。"""
+    cur.execute("SELECT employee_id, display_name, department, position, level, manager_id, roles, status "
+                "FROM real_employee WHERE employee_id=%s", (emp,))
     return cur.fetchone()
 
 
+def _finance_head(cur) -> str:
+    cur.execute("SELECT head_emp FROM real_department WHERE name='财务部' LIMIT 1")
+    r = cur.fetchone()
+    return str(r[0]) if r else ""
+
+
 def _chain_for(cur, eid: str) -> list[dict]:
-    """审批链（第一版）：直属上级 → 上一级（部门负责人）→ 财务负责人。"""
+    """兜底默认链（草稿没带 steps 才用）：直属上级 → 上一级 → 财务负责人（真实组织 manager 链）。"""
     steps: list[dict] = []
-    seen = set()
+    seen: set[str] = set()
     cur_e = eid
     labels = ["直属上级", "部门负责人"]
     for i in range(2):
@@ -65,10 +61,11 @@ def _chain_for(cur, eid: str) -> list[dict]:
         steps.append({"approver_uid": _uid_of_emp(mgr) or None, "approver_emp": mgr,
                       "role_label": labels[i], "name": m[1]})
         cur_e = mgr
-    if eid != FINANCE_EMP and FINANCE_EMP not in seen:
-        m = _emp_row(cur, FINANCE_EMP)
+    fin = _finance_head(cur)
+    if fin and fin != eid and fin not in seen:
+        m = _emp_row(cur, fin)
         if m:
-            steps.append({"approver_uid": _uid_of_emp(FINANCE_EMP) or None, "approver_emp": FINANCE_EMP,
+            steps.append({"approver_uid": _uid_of_emp(fin) or None, "approver_emp": fin,
                           "role_label": "财务负责人", "name": m[1]})
     return steps
 
@@ -204,14 +201,19 @@ def get_request(uid: str, rid: str, is_boss: bool = False) -> dict:
         conn.close()
 
 
-def _steps_from_proposal(cur, raw, applicant_uid: str) -> tuple[list[dict], list[str]]:
-    """校验草稿里给的审批链（agent 读制度 + 组织架构得出来的）：
-    approver 必须在 employee 表里、不是申请人、要能对到有账号的 uid（profiles 反查）。
-    返回 (ok_steps, bad)：bad 是没通过的步骤说明（角色/原因），有 bad 时 submit 拒收，不静默丢步。"""
+def _steps_from_proposal(cur, raw, applicant_uid: str):
+    """校验草稿里给的审批链（agent 读制度 + 真实组织 real_employee 得出来的）：
+    approver 必须在 real_employee 表里、对得到有账号的 uid；
+    返回 (ok_steps, bad, skipped)——
+      bad：没通过的步骤（角色/原因），有 bad 时 submit 拒收，不静默丢步；
+      skipped：自审回避跳过的步骤（申请人=审批人时跳过，不报错）。
+    同一个人可以在不同角色里出现两次（如 ≥1000 元：业务审批的总经理 + 资金审批的总经理，逐级签两次不合并）；
+    同一 (审批人, 角色) 才判重复。"""
     out: list[dict] = []
     bad: list[str] = []
-    seen: set[str] = set()
-    for i, s in enumerate((raw or [])[:10], 1):
+    skipped: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for i, s in enumerate((raw or [])[:12], 1):
         if not isinstance(s, dict):
             bad.append(f"第{i}步不是对象")
             continue
@@ -225,8 +227,14 @@ def _steps_from_proposal(cur, raw, applicant_uid: str) -> tuple[list[dict], list
             continue
         row = _emp_row(cur, emp)
         if not row:
-            bad.append(f"{label}：employee 里没有 {emp}")
+            # 容忍 approver_emp 误填成 uid（emp_yu/head_du…）：按 uid 找回真实员工，归一到 employee_id
+            cur.execute("SELECT employee_id, display_name, department, position, level, manager_id, roles, status "
+                        "FROM real_employee WHERE uid=%s", (emp,))
+            row = cur.fetchone()
+        if not row:
+            bad.append(f"{label}：真实组织里没有 {emp}")
             continue
+        emp = row[0]
         if not au:
             au = _uid_of_emp(emp)
         if not au:
@@ -236,17 +244,19 @@ def _steps_from_proposal(cur, raw, applicant_uid: str) -> tuple[list[dict], list
         if not cur.fetchone():
             bad.append(f"{label}：账号 {au} 不存在")
             continue
+        role_label = str(s.get("role_label") or row[3] or "")[:40]
         if au == applicant_uid:
-            bad.append(f"{label}：审批人是申请人自己")
+            skipped.append(f"{label}（申请人本人，自审回避）")
             continue
-        if au in seen:
-            bad.append(f"{label}：审批人重复")
+        key = (au, role_label)
+        if key in seen:
+            bad.append(f"{label}：同一审批人同一角色重复")
             continue
-        seen.add(au)
+        seen.add(key)
         basis = s.get("basis") if isinstance(s.get("basis"), (dict, list)) else None
         out.append({"approver_uid": au, "approver_emp": emp,
-                    "role_label": str(s.get("role_label") or row[3] or "")[:40], "basis": basis})
-    return out, bad
+                    "role_label": role_label, "basis": basis})
+    return out, bad, skipped
 
 
 def submit(uid: str, rid: str) -> dict:
@@ -263,19 +273,22 @@ def submit(uid: str, rid: str) -> dict:
                 return {"error": f"这个申请不是草稿（当前 {r[1]}），不能重复提交"}
             proposal = r[4] if isinstance(r[4], list) else []
             chain: list[dict] = []
+            skipped: list[str] = []
             if proposal:
-                chain, bad = _steps_from_proposal(cur, proposal, uid)
+                chain, bad, skipped = _steps_from_proposal(cur, proposal, uid)
                 if bad:
                     # 审批链里有不合格的一步（比如「待补」）→ 整张不能提交，要求把审批人补全
                     return {"error": "草稿的审批链有问题，不能提交：" + "；".join(bad[:4])}
+                if not chain and skipped:
+                    return {"error": "审批链里只剩申请人自己（自审回避后没有可审批的人，需补充规则）：" + "；".join(skipped[:3])}
             if not chain:
-                # 草稿没带审批链（手动建的 / 前端没传 steps）→ 退回默认链（报销：直属上级→上一级→财务负责人）
+                # 草稿没带审批链（手动建的 / 前端没传 steps）→ 退回默认链（直属上级→上一级→财务负责人）
                 eid = _emp_of(uid)
                 if not eid:
-                    return {"error": f"账号 {uid} 没有绑定员工，算不了审批链"}
+                    return {"error": f"账号 {uid} 没有绑定真实组织员工（real_employee），算不了审批链"}
                 chain = [{**s, "basis": None} for s in _chain_for(cur, eid)]
             if not chain:
-                return {"error": "没有算出审批链（组织架构里找不到上级或财务负责人）"}
+                return {"error": "没有算出审批链（真实组织里找不到上级或财务负责人）"}
             cur.execute("DELETE FROM approval_step WHERE request_id=%s", (rid,))
             for i, st in enumerate(chain, 1):
                 cur.execute("INSERT INTO approval_step (request_id, seq, approver_uid, approver_emp, role_label, basis) "
@@ -283,7 +296,8 @@ def submit(uid: str, rid: str) -> dict:
                             (rid, i, st["approver_uid"], st["approver_emp"], st["role_label"],
                              json.dumps(st.get("basis"), ensure_ascii=False) if st.get("basis") is not None else None))
             cur.execute("UPDATE approval_request SET status='submitted', submitted_at=now() WHERE id=%s", (rid,))
-            _event(cur, rid, uid, "submitted", "提交申请")
+            _event(cur, rid, uid, "submitted",
+                   "提交申请" + (f"（自审回避跳过 {len(skipped)} 步）" if skipped else ""))
             first = chain[0]
             if first.get("approver_uid"):
                 AG.add_inbox(

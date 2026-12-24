@@ -62,7 +62,7 @@ HOST = os.environ.get("V5_BFF_HOST", "127.0.0.1")
 PORT = int(os.environ.get("V5_BFF_PORT", "8787"))
 GRAPH_ROLE = os.environ.get("V5_GRAPH_ROLE", "boss")   # 图谱接口目前用 boss 视角全量
 
-ROLE_LABELS = {"boss": "老板", "sales": "销售", "rd": "研发", "admin": "行政"}
+ROLE_LABELS = {"boss": "老板", "sales": "销售", "rd": "研发", "admin": "行政", "real": "员工"}
 DEFAULT_ROLE_MAP = {
     "demo_sales": "sales",
     "demo_hr": "admin",
@@ -159,10 +159,24 @@ def _role_from_scopes(scopes: list[str]) -> str | None:
 
 
 def _employee_id(uid: str) -> str:
-    """权限包 profiles 里的员工绑定（销售个人行级 / 前端 employeeId）。"""
+    """员工绑定：先权限包 profiles（拟造公司），没有就查真实组织 real_employee.uid。"""
+    emp = ""
     try:
         cfg = json.loads((V5_ROOT / "tools" / "permission_packages.json").read_text(encoding="utf-8"))
-        return str(((cfg.get("profiles") or {}).get(uid) or {}).get("employee_id") or "")
+        emp = str(((cfg.get("profiles") or {}).get(uid) or {}).get("employee_id") or "")
+    except Exception:  # noqa: BLE001
+        emp = ""
+    if emp:
+        return emp
+    try:
+        conn = auth.v5_connect(options="-c statement_timeout=3000")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT employee_id FROM real_employee WHERE uid=%s", (str(uid),))
+                r = cur.fetchone()
+                return str(r[0]) if r else ""
+        finally:
+            conn.close()
     except Exception:  # noqa: BLE001
         return ""
 

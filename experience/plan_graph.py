@@ -274,8 +274,18 @@ def _user_identity(uid: str) -> str:
         from . import auth
         u = auth.get_user(str(uid))
         if u:
-            return (f"{u['username']}（uid {uid}，部门 {u.get('department_name') or '未设置'}，"
-                    f"平台角色 {u.get('role') or 'user'}）")
+            s = (f"{u['username']}（uid {uid}，部门 {u.get('department_name') or '未设置'}，"
+                 f"平台角色 {u.get('role') or 'user'}）")
+            try:
+                from . import real_org as RO
+                e = RO.by_uid(str(uid))
+                if e:
+                    s = s[:-1] + (f"，真实组织员工 employee_id {e['employee_id']}，{e['department']} "
+                                  f"{e['position']}，{e['level']}，上级 {e['manager_id'] or '无'}"
+                                  + (f"，治理角色 {'/'.join(e['roles'])}" if e.get("roles") else "") + "）")
+            except Exception:  # noqa: BLE001
+                pass
+            return s
     except Exception:  # noqa: BLE001
         pass
     return f"uid {uid}"
@@ -377,8 +387,12 @@ def _plan_messages(uid: str, question: str, sid: str,
         "客户成功部、市场部、平台研发部、总经办、算法研究部、财务部、销售部\n"
         "9) 可用语义指标 key：" + S.SEMANTIC_METRICS + "\n"
         "10) 按制度办事（task）：用户说「我要报销…」「帮我按制度申请…」这类要办成一件具体的事（不是只问规定）时：\n"
-        "  a) 先查制度原文：v5_search(dataset='real')（真实企业财务/人事制度：费用报销、差旅、资金支付等）；内部制度还可查 SOP；\n"
-        "  b) 再查要用的数据：申请人自己的 employee 记录（level/department/position/manager_id）、制度里提到的标准/岗位（用 v5_sql 查 employee 等表，按表结构写）；\n"
+        "  a) 先查制度原文：v5_search(dataset='real')；真实制度文件名有《费用报销管理办法》《差旅费用管理办法》《资金支付管理办法》"
+        "《财务票据及印章管理办法》《银行账户管理办法》《会计核算办法》等（还有人事协议模板、组织架构、人员名单）。"
+        "query 用制度名或条款词（如「差旅费用管理办法」「住宿标准」「审批」）；一次没搜到要换个 query 再试，别搜一次就断定没有；\n"
+        "  b) 再查要用的数据：真实组织在 real_employee（列：employee_id, uid, display_name, department, departments, position, level, manager_id, roles, status）"
+        "和 real_department（name, head_emp）；用 v5_sql 查这两张表（真实域账号只能查它们）。"
+        "找申请人自己（用登录用户 uid 对 real_employee.uid）的 level/department/position/manager_id/roles；不要用模拟 employee/department 表；\n"
         "  c) 缺关键信息（天数、金额、有没发票、是否已提前审批）就在 reply 里直接问，别猜；\n"
         "  d) 算清楚后调 approval_create_draft 生成草稿（不要调 approval_submit）——草稿就是你能做的事，"
         "不要说「V5 没有提交入口/要你自己去财务交单」；模板栏目没全拿到就照拿到的填、缺的写进 fields 的待补项：\n"
@@ -386,10 +400,14 @@ def _plan_messages(uid: str, question: str, sid: str,
         "     - fields 优先照制度里的固定模板/附表来：先看制度/附件里有没有对应表单（如《会议申请表》《差旅费用报销单》等，附件可能单独成块，可用 grep 搜「申请表」「报销单」），"
         "有就照模板的栏目名和顺序填（basis 里标上模板 chunkId）；没有模板（或找到的是别场景的表，如《会议申请表》是事前申请不是报销单）就按制度要求自己拟 fields，别漏制度点名要填的内容，别因为模板不匹配就不建草稿；\n"
         "     - basis 必须来自你实际读到的制度 chunk（chunkId 原文里给的那个，quote 摘一句原话）；\n"
-        "     - steps 是审批链：照制度/模板上的审批栏，到 employee 表里找真实员工（approver_emp 填 employee_id，role_label 写角色）。"
-        "本套数据常用：销售部负责人 钟勇 EMP-0090（销售VP）；人事行政部负责人 钟亮 EMP-0120（HRBP）；财务部负责人 万辉 EMP-0128；"
-        "公司领导/总经理 孟霖 EMP-0001（CEO）。模板上的审批栏（如 部门负责人意见 / 人事部门意见 / 公司领导审批）每一栏都要到 employee 找对应的人，别偷懒写「待补」；"
-        "实在查不到才写并在正文说明——approver_emp 是「待补」的那一步会让整张草稿提交被拒；\n"
+        "     - steps 是审批链：照制度/模板上的审批栏，到 real_employee 表里找真实员工（approver_emp 填 employee_id 如 RE-09，别填 uid；role_label 写角色；"
+        "查 v5_sql: select employee_id, uid, display_name, position, department, manager_id, roles from real_employee）。"
+        "本套真实组织：总经理/执行董事 蒋总 gm_jiang；财务部兼人事部部长（法人）胡部长 head_hu；技术部部长（监事）杜部长 head_du；"
+        "运营部部长 吴部长 head_wu；技术部工程师 余工程师 emp_yu（其余照 real_employee 查）。"
+        "审批链按制度+组织：部门负责人=该员工的上级（manager 链里的部长）或 real_department.head_emp；财务负责人=财务部部长（胡部长）；总经理=蒋总。"
+        "同一人兼两个角色时按制度要逐级签两次、不要合并：steps 里同一个人可出现两次（role_label 不同，如「业务审批·总经理」「资金审批·总经理」）；"
+        "申请人自己不能列为审批人：按制度该找的人是申请人本人时跳过这步、往上一级（必要时到总经理）；"
+        "每个审批栏（如 部门负责人意见 / 人事部门意见 / 公司领导审批）都要找到人，别偷懒写「待补」——approver_emp 是「待补」的那一步会让整张草稿提交被拒；\n"
         "     - steps 要完整覆盖制度里的审批层级（含按金额阈值加的上级：如 ≥1000 元要加总经理）；正文里提到的审批层级必须和 steps 一致，"
         "不能正文说还要总经理、steps 却漏了；也不要说「没找到某人」却把他填进 steps；\n"
         "  e) 草稿生成后，在回复里告诉用户：草稿号 AP-…、要点（能报多少/要补什么材料）、审批链、以及「确认提交请回复：提交 AP-…」；\n"
