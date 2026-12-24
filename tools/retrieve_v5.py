@@ -34,6 +34,8 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -151,47 +153,100 @@ def _perm_where(role) -> tuple[str, list]:
         scopes = sorted({str(x) for x in role if x})
         if not scopes:
             return " AND FALSE", []
-        return (" AND (permission IS NULL OR permission = ANY(%s))", [scopes])
+        return (" AND permission = ANY(%s)", [scopes])
     if role not in ROLE_PERMS:
         raise ValueError(f"未知角色 {role!r}，可选：{list(ROLE_PERMS)}")
     perms = ROLE_PERMS[role]
     if perms is None:
         return "", []
-    return (" AND (permission IS NULL OR permission = ANY(%s))", [sorted(perms)])
+    return (" AND permission = ANY(%s)", [sorted(perms)])
+
+
+def _dataset_where(dataset: str | None) -> tuple[str, list]:
+    """数据域过滤：synthetic（默认，拟造演示公司）/ real（真实企业）；空或 all 不过滤。"""
+    d = str(dataset or "").strip().lower()
+    if not d or d in ("all", "*"):
+        return "", []
+    return " AND dataset = %s", [d]
+
+
+def _scope_where(role, dataset) -> tuple[str, list]:
+    w, p = _perm_where(role)
+    dw, dp = _dataset_where(dataset)
+    return w + dw, p + dp
 
 
 def _conn():
     import psycopg2
-    return psycopg2.connect(dbname=DB, user="postgres", host="127.0.0.1")
+    return psycopg2.connect(dbname=DB, user="postgres", host="127.0.0.1", connect_timeout=5,
+                            options="-c statement_timeout=15000")
+
+
+def _log_fail(msg: str) -> None:
+    try:
+        print(f"[retrieve_v5] {msg}", file=sys.stderr, flush=True)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def embed_query(q: str):
-    """用跟入库同一份 bge-m3、同一个池化（CLS 归一化）编码。"""
+    """用跟入库同一份 bge-m3、同一个池化（CLS 归一化）编码。加载/推理失败缓存 60 秒，免得每条查询都重试加载。
+    按文本 LRU 缓存查询向量（同一句话不同账号共享——向量只取决于文本，不涉及权限）。"""
+    import time as _t
     import torch
-    from transformers import AutoModel, AutoTokenizer
+    key = (q or "").strip()
+    if key:
+        with _EMBED_CACHE_LOCK:
+            hit = _EMBED_CACHE.get(key)
+            if hit is not None:
+                _EMBED_CACHE.move_to_end(key)
+                return list(hit)
     tok = _qcache.get("tok")
     if tok is None:
-        tok = AutoTokenizer.from_pretrained("BAAI/bge-m3", local_files_only=True)
-        model = AutoModel.from_pretrained("BAAI/bge-m3", local_files_only=True)
-        dev = "cuda" if torch.cuda.is_available() else "cpu"
-        model = model.to(dev).eval()
-        _qcache.update({"tok": tok, "model": model, "dev": dev})
+        if (_qcache.get("fail_until") or 0) > _t.time():
+            raise RuntimeError("向量模型不可用：" + str(_qcache.get("fail_reason") or "未知"))
+        try:
+            from transformers import AutoModel, AutoTokenizer
+            tok = AutoTokenizer.from_pretrained("BAAI/bge-m3", local_files_only=True)
+            model = AutoModel.from_pretrained("BAAI/bge-m3", local_files_only=True)
+            dev = "cuda" if torch.cuda.is_available() else "cpu"
+            model = model.to(dev).eval()
+            _qcache.update({"tok": tok, "model": model, "dev": dev})
+        except Exception as e:  # noqa: BLE001
+            _qcache["fail_reason"] = f"{type(e).__name__}: {str(e)[:200]}"
+            _qcache["fail_until"] = _t.time() + 60
+            raise
     model, dev = _qcache["model"], _qcache["dev"]
-    enc = tok([q], padding=True, truncation=True, max_length=512,
-              return_tensors="pt").to(dev)
-    with torch.no_grad():
-        v = model(**enc).last_hidden_state[:, 0]
-        v = torch.nn.functional.normalize(v, p=2, dim=1)
-    return v[0].cpu().tolist()
+    try:
+        enc = tok([q], padding=True, truncation=True, max_length=512,
+                  return_tensors="pt").to(dev)
+        with torch.no_grad():
+            v = model(**enc).last_hidden_state[:, 0]
+            v = torch.nn.functional.normalize(v, p=2, dim=1)
+        vec = v[0].cpu().tolist()
+        if key:
+            with _EMBED_CACHE_LOCK:
+                _EMBED_CACHE[key] = vec
+                _EMBED_CACHE.move_to_end(key)
+                while len(_EMBED_CACHE) > _EMBED_CACHE_MAX:
+                    _EMBED_CACHE.popitem(last=False)
+        return vec
+    except Exception as e:  # noqa: BLE001 — 推理失败也短缓存，别每条查询都 OOM/超时
+        _qcache["fail_reason"] = f"{type(e).__name__}: {str(e)[:200]}"
+        _qcache["fail_until"] = _t.time() + 60
+        raise
 
 
 _qcache: dict = {}
+_EMBED_CACHE: "OrderedDict[str, list]" = OrderedDict()
+_EMBED_CACHE_LOCK = threading.Lock()
+_EMBED_CACHE_MAX = int(os.environ.get("V5_EMBED_CACHE_MAX", "512"))
 
 
-def _literal(cur, anc: list[str], role: str | None) -> list[dict]:
+def _literal(cur, anc: list[str], role: str | None, dataset: str | None = "synthetic") -> list[dict]:
     """锚点 ILIKE。命中超过 cap 的当泛词整条丢掉；同一块多锚点只算一次。"""
     got: dict[str, dict] = {}
-    extra, params0 = _perm_where(role)
+    extra, params0 = _scope_where(role, dataset)
 
     def try_one(a: str):
         sql = (f"SELECT chunk_id, doc_id, chunk_type, heading, text, source_file, doc_date,"
@@ -217,8 +272,8 @@ def _literal(cur, anc: list[str], role: str | None) -> list[dict]:
     return list(got.values())
 
 
-def _vector(cur, q: str, limit: int, role: str | None) -> list[dict]:
-    where, wp = _perm_where(role)
+def _vector(cur, q: str, limit: int, role: str | None, dataset: str | None = "synthetic") -> list[dict]:
+    where, wp = _scope_where(role, dataset)
     vec = embed_query(q)
     sql = (f"SELECT chunk_id, doc_id, chunk_type, heading, text, source_file, doc_date,"
            f" doc_type, permission, candidate_entities, 1 - (vec <=> %s::vector) AS cos"
@@ -233,7 +288,7 @@ def _vector(cur, q: str, limit: int, role: str | None) -> list[dict]:
     return out
 
 
-def _keyword(cur, q: str, limit: int, role: str | None) -> list[dict]:
+def _keyword(cur, q: str, limit: int, role: str | None, dataset: str | None = "synthetic") -> list[dict]:
     """关键词路：tsvector 命中 + Python 里算 BM25（PG 的 ts_rank 不带 IDF）。"""
     from collections import Counter
     import math
@@ -241,21 +296,22 @@ def _keyword(cur, q: str, limit: int, role: str | None) -> list[dict]:
     if not toks:
         return []
     tsq = " | ".join(f"'{t}'" for t in toks)
-    cur.execute(f"SELECT count(*), coalesce(avg(tok_len), 1) FROM {TABLE} WHERE tsv IS NOT NULL")
+    dwhere, dparams = _dataset_where(dataset)
+    cur.execute(f"SELECT count(*), coalesce(avg(tok_len), 1) FROM {TABLE} WHERE tsv IS NOT NULL{dwhere}", dparams)
     N, avgdl = cur.fetchone()
     avgdl = float(avgdl or 1)
     if not N:
         return []
     idf: dict[str, float] = {}
     for t in toks:
-        cur.execute(f"SELECT count(*) FROM {TABLE} WHERE tsv @@ to_tsquery('simple', %s)",
-                    (f"'{t}'",))
+        cur.execute(f"SELECT count(*) FROM {TABLE} WHERE tsv @@ to_tsquery('simple', %s){dwhere}",
+                    [f"'{t}'"] + dparams)
         df = cur.fetchone()[0]
         if df:
             idf[t] = math.log(1 + (N - df + 0.5) / (df + 0.5))
     if not idf:
         return []
-    where, wp = _perm_where(role)
+    where, wp = _scope_where(role, dataset)
     cur.execute(f"SELECT chunk_id, tokens, tok_len FROM {TABLE}"
                 f" WHERE tsv @@ to_tsquery('simple', %s){where}", [tsq] + wp)
     k1, b = 1.2, 0.75
@@ -380,11 +436,12 @@ def _fuse(vec_rows: list[dict], kw_rows: list[dict], lit_rows: list[dict],
 
 def search(q: str, k: int = 5, role: str | None = None, hybrid: bool = True,
            rerank: bool | str = False, cand: int = CAND,
-           mode: str | None = None) -> list[dict]:
+           mode: str | None = None, dataset: str | None = "synthetic") -> list[dict]:
     """混合检索入口。返回前 k 条，带 routes / score / cos / kw / how。
 
     mode: "hybrid"（默认，三路）/ "vec"（纯向量）/ "kw"（纯关键词）/ "lit"（纯字面）。
     hybrid=False 等价于 mode="vec"（老参数，留着对比用）。
+    dataset: 数据域，默认 synthetic（拟造演示公司）；real=真实企业；all/空=不过滤。
     """
     if mode is None:
         mode = "hybrid" if hybrid else "vec"
@@ -397,17 +454,43 @@ def search(q: str, k: int = 5, role: str | None = None, hybrid: bool = True,
     try:
         cur = conn.cursor()
         pool = max(cand, POOL)
-        vec_rows = _cap_per_doc(_vector(cur, q, pool, role), DOC_CAP, cand) if use_vec else []
-        kw_rows = _cap_per_doc(_keyword(cur, q, pool, role), DOC_CAP, cand) if use_kw else []
-        anc = anchors(q) if use_lit else []
-        lit_rows = _literal(cur, anc, role) if anc else []
+        vec_rows, kw_rows, lit_rows = [], [], []
+        errors: list[Exception] = []
+        ok_routes = 0
+        if use_vec:
+            try:
+                vec_rows = _cap_per_doc(_vector(cur, q, pool, role, dataset), DOC_CAP, cand)
+                ok_routes += 1
+            except Exception as e:  # noqa: BLE001 — 向量模型挂了：退到关键词/字面
+                errors.append(e)
+                _log_fail(f"vector route failed: {type(e).__name__}: {str(e)[:160]}")
+        if use_kw:
+            try:
+                kw_rows = _cap_per_doc(_keyword(cur, q, pool, role, dataset), DOC_CAP, cand)
+                ok_routes += 1
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+                _log_fail(f"keyword route failed: {type(e).__name__}: {str(e)[:160]}")
+        if use_lit:
+            try:
+                anc = anchors(q)
+                lit_rows = _literal(cur, anc, role, dataset) if anc else []
+                ok_routes += 1
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+                _log_fail(f"literal route failed: {type(e).__name__}: {str(e)[:160]}")
+        if (use_vec or use_kw or use_lit) and ok_routes == 0 and errors:
+            raise errors[-1]
         out = _fuse(vec_rows, kw_rows, lit_rows, use_kw, use_lit)
         if rerank is True or rerank == "auto":
             if rerank is True or need_rerank(out):
-                from rerank_v5 import rerank as _rr
-                out = _rr(q, out[:max(cand, k)], top_k=k)
-                for h in out:
-                    h["rr"] = True
+                try:
+                    from rerank_v5 import rerank as _rr
+                    out = _rr(q, out[:max(cand, k)], top_k=k)
+                    for h in out:
+                        h["rr"] = True
+                except Exception as e:  # noqa: BLE001 — 精排失败就退回没精排的粗排
+                    _log_fail(f"rerank failed, fallback to coarse: {type(e).__name__}: {str(e)[:160]}")
         return out[:k]
     finally:
         conn.close()

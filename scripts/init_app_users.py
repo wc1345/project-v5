@@ -10,6 +10,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import os
 import re
 import sys
 from pathlib import Path
@@ -20,8 +23,18 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from agent.auth import hash_password  # noqa: E402
 from retrieval.tables_v5 import DB_KW  # noqa: E402
+
+
+def hash_password(password: str, salt: bytes | None = None, iterations: int = 200_000) -> str:
+    """PBKDF2-SHA256 密码哈希（原 agent.auth.hash_password，2026-12-23 随 agent/ 废案迁来）。"""
+    salt = salt or os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return "pbkdf2_sha256${}${}${}".format(
+        iterations,
+        base64.b64encode(salt).decode("ascii"),
+        base64.b64encode(digest).decode("ascii"),
+    )
 
 
 def main() -> int:

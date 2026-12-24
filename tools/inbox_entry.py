@@ -18,6 +18,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -27,6 +28,9 @@ import psycopg2
 ROOT = Path(__file__).resolve().parent.parent
 INBOX_DIR = ROOT / "data" / "v5" / "inbox"
 OUT = ROOT / "data" / "v5" / "chunks" / "inbox_chunks.jsonl"
+# 临时目录：给 grep 通道留一份 inbox 文件的解析文本（docx/pdf/xlsx 也能 grep）。
+# 之后真实数据统一到一个文档目录时，把这个目录转正/改指向即可。
+TEXT_TMP_DIR = Path(os.environ.get("V5_TEXT_TMP_DIR") or (ROOT / "data" / "v5" / "tmp_text"))
 MAX_LEN = 800
 ALLOWED = {".md", ".txt", ".docx", ".pdf", ".xlsx"}
 
@@ -56,8 +60,10 @@ CREATE TABLE IF NOT EXISTS inbox_items (
     status text default 'pending',
     received_at timestamptz default now(),
     processed_at timestamptz,
-    note text
+    note text,
+    dataset text default 'synthetic'
 );
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dataset text DEFAULT 'synthetic';
 ALTER TABLE entity_candidates ADD COLUMN IF NOT EXISTS status text DEFAULT 'candidate';
 ALTER TABLE entity_candidates ADD COLUMN IF NOT EXISTS first_seen timestamptz DEFAULT now();
 ALTER TABLE entity_candidates ADD COLUMN IF NOT EXISTS last_seen timestamptz;
@@ -113,11 +119,16 @@ def split_text(text: str, limit=MAX_LEN):
 
 
 def scan_files(cur):
+    """扫 data/v5/inbox/（递归）。根目录下的文件归 synthetic（老行为）；子目录第一层名字就是 dataset
+    （如 inbox/real/制度 规范/xxx.docx → dataset='real'），用来把真实企业数据和拟造数据分开。"""
     INBOX_DIR.mkdir(parents=True, exist_ok=True)
     n = 0
-    for p in sorted(INBOX_DIR.iterdir()):
+    for p in sorted(INBOX_DIR.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in ALLOWED:
             continue
+        rel = p.relative_to(INBOX_DIR).as_posix()
+        parts = rel.split("/")
+        dataset = parts[0] if len(parts) > 1 else "synthetic"
         raw = p.read_bytes()
         h = hashlib.sha256(raw).hexdigest()
         item_id = f"file:{h[:16]}"
@@ -125,10 +136,10 @@ def scan_files(cur):
         if cur.fetchone():
             continue
         text = file_text(p)
-        cur.execute("""INSERT INTO inbox_items (item_id, kind, source, hash, file_path, text_content, note)
-                       VALUES (%s,'file',%s,%s,%s,%s,%s)""",
-                    (item_id, p.name, h, str(p.relative_to(ROOT)).replace("\\", "/"), text,
-                     f"inbox file {p.name}"))
+        cur.execute("""INSERT INTO inbox_items (item_id, kind, source, hash, file_path, text_content, note, dataset)
+                       VALUES (%s,'file',%s,%s,%s,%s,%s,%s)""",
+                    (item_id, rel, h, str(p.relative_to(ROOT)).replace("\\", "/"), text,
+                     f"inbox file {rel}", dataset))
         n += 1
     return n
 
@@ -177,13 +188,22 @@ def main():
     # 先读注册表名字：用来判断 entities 里哪些是候选（候选标签要跟着 chunk 走）
     cur.execute("SELECT name FROM entity_registry WHERE name <> ''")
     known_names = {r[0] for r in cur.fetchall()}
-    cur.execute("""SELECT item_id, kind, source, text_content, entities, permission, occurred_at
+    cur.execute("""SELECT item_id, kind, source, text_content, entities, permission, occurred_at,
+                          coalesce(dataset, 'synthetic')
                    FROM inbox_items ORDER BY received_at""")
     items = cur.fetchall()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     n_chunks = 0
     with open(OUT, "w", encoding="utf-8") as f:
-        for item_id, kind, src, text, ents, perm, occurred in items:
+        for item_id, kind, src, text, ents, perm, occurred, dataset in items:
+            # grep 通道的解析文本副本：按源文件相对路径同名 .txt 写到临时目录（docx/pdf/xlsx 等非纯文本才需要）
+            if kind == "file" and src and (text or "").strip():
+                try:
+                    tp = TEXT_TMP_DIR / Path(src).with_suffix(".txt")
+                    tp.parent.mkdir(parents=True, exist_ok=True)
+                    tp.write_text(text, encoding="utf-8")
+                except Exception:  # noqa: BLE001 — 写副本失败不影响入库
+                    pass
             cand_names = sorted({str(x).strip() for x in (ents or []) if str(x).strip() and str(x).strip() not in known_names})
             chunks = split_text(text or "")
             for i, c in enumerate(chunks):
@@ -194,6 +214,7 @@ def main():
                     "candidate_entities": cand_names,
                     "doc_date": (occurred.date().isoformat() if occurred else ""),
                     "doc_type": kind, "permission": perm or "internal",
+                    "dataset": dataset or "synthetic",
                 }
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 n_chunks += 1

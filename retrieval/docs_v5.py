@@ -54,7 +54,10 @@ _ENCODER_LOCK = threading.Lock()
 
 
 def _connect():
-    return psycopg2.connect(**DB_KW)
+    kw = dict(DB_KW)
+    kw.setdefault("connect_timeout", 5)
+    kw.setdefault("options", "-c statement_timeout=15000")
+    return psycopg2.connect(**kw)
 
 
 def _anchor_terms(q: str) -> list[str]:
@@ -200,10 +203,11 @@ def _literal_hits(
     terms: list[str],
     per_term: int = 6,
     employee_id: str = "",
+    dataset: str = "synthetic",
 ) -> list[dict[str, Any]]:
     if not terms:
         return []
-    permission_sql, permission_params = _doc_filter(role, employee_id)
+    permission_sql, permission_params = _doc_filter(role, employee_id, dataset)
     found: dict[str, dict[str, Any]] = {}
     for term in terms:
         cur.execute(
@@ -234,12 +238,12 @@ def _literal_hits(
 
 
 def _vector_hits(
-    cur, q: str, role: str, employee_id: str = ""
+    cur, q: str, role: str, employee_id: str = "", dataset: str = "synthetic"
 ) -> list[dict[str, Any]]:
     vector = _embed_query(q)
     if not vector:
         return []
-    permission_sql, permission_params = _doc_filter(role, employee_id)
+    permission_sql, permission_params = _doc_filter(role, employee_id, dataset)
     cur.execute(
         f"""
         SELECT chunk_id, doc_id, chunk_type, heading, text, source_file,
@@ -271,7 +275,7 @@ def _row_to_hit(row) -> dict[str, Any]:
     return item
 
 
-def _doc_filter(role: str, employee_id: str = "") -> tuple[str, list[Any]]:
+def _doc_filter(role: str, employee_id: str = "", dataset: str = "synthetic") -> tuple[str, list[Any]]:
     permission_sql, permission_params = doc_permission_sql(role)
     type_sql, type_params = doc_type_sql(role)
     parts = [f"({permission_sql})"]
@@ -279,6 +283,10 @@ def _doc_filter(role: str, employee_id: str = "") -> tuple[str, list[Any]]:
     if type_sql:
         parts.append(f"({type_sql})")
         params.extend(type_params)
+    d = str(dataset or "").strip().lower()
+    if d and d not in ("all", "*"):
+        parts.append("dataset = %s")
+        params.append(d)
     if role == "sales" and current_actor() is None:
         # 旧角色卡入口（agent.server）：销售只开放通用 SOP 与本人名下合同文档。
         # 有 actor（我们的权限包入口）时文档可见范围只由 v5_chunks.permission 决定。
@@ -295,15 +303,15 @@ def _doc_filter(role: str, employee_id: str = "") -> tuple[str, list[Any]]:
     return " AND ".join(parts), params
 
 
-def _visible_chunk_count(cur, role: str, employee_id: str = "") -> int:
-    filter_sql, params = _doc_filter(role, employee_id)
+def _visible_chunk_count(cur, role: str, employee_id: str = "", dataset: str = "synthetic") -> int:
+    filter_sql, params = _doc_filter(role, employee_id, dataset)
     cur.execute(f"SELECT count(*) FROM v5_chunks WHERE {filter_sql}", params)
     row = cur.fetchone()
     return int(row[0] if row else 0)
 
 
 def search_docs(
-    q: str, role: str, k: int = 4, employee_id: str = ""
+    q: str, role: str, k: int = 4, employee_id: str = "", dataset: str = "synthetic"
 ) -> dict[str, Any]:
     """检索 v5_chunks；返回 V4 形状的 hits（带 V5 出处字段）。"""
     question = (q or "").strip()
@@ -321,14 +329,14 @@ def search_docs(
     try:
         with conn.cursor() as cur:
             literal = _literal_hits(
-                cur, question, role, lexical_terms, employee_id=employee_id
+                cur, question, role, lexical_terms, employee_id=employee_id, dataset=dataset
             )
             vector = (
-                _vector_hits(cur, question, role, employee_id=employee_id)
+                _vector_hits(cur, question, role, employee_id=employee_id, dataset=dataset)
                 if vector_ready
                 else []
             )
-            visible_chunks = _visible_chunk_count(cur, role, employee_id)
+            visible_chunks = _visible_chunk_count(cur, role, employee_id, dataset)
     finally:
         conn.close()
 
@@ -395,10 +403,11 @@ def search_docs(
 
 
 def list_documents(
-    role: str, employee_id: str = ""
+    role: str, employee_id: str = "", dataset: str = "synthetic"
 ) -> tuple[dict[str, int], list[str]]:
     """返回 (可见文档 -> 块数, 不可见文档名)。只用于 describe 的边界说明。"""
-    filter_sql, params = _doc_filter(role, employee_id)
+    filter_sql, params = _doc_filter(role, employee_id, dataset)
+    d = str(dataset or "").strip().lower()
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -408,9 +417,10 @@ def list_documents(
                 params,
             )
             visible = {row[0]: int(row[1]) for row in cur.fetchall()}
-            cur.execute(
-                "SELECT DISTINCT doc_id FROM v5_chunks ORDER BY doc_id"
-            )
+            if d and d not in ("all", "*"):
+                cur.execute("SELECT DISTINCT doc_id FROM v5_chunks WHERE dataset = %s ORDER BY doc_id", (d,))
+            else:
+                cur.execute("SELECT DISTINCT doc_id FROM v5_chunks ORDER BY doc_id")
             all_docs = [row[0] for row in cur.fetchall()]
     finally:
         conn.close()

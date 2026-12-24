@@ -65,8 +65,9 @@ def _doc_sample(
     page: int = 1,
     page_size: int = 20,
     include_docs: bool = True,
+    dataset: str = "synthetic",
 ) -> dict[str, Any]:
-    visible, hidden = docs_v5.list_documents(role, employee_id)
+    visible, hidden = docs_v5.list_documents(role, employee_id, dataset)
     ordered = sorted(visible.items(), key=lambda item: (-item[1], item[0]))
     total = len(ordered)
     try:
@@ -102,6 +103,7 @@ def tool_describe(
     page: int = 1,
     page_size: int = 20,
     include_docs: bool = True,
+    dataset: str = "synthetic",
 ) -> dict[str, Any]:
     return _cached(
         "describe",
@@ -112,6 +114,7 @@ def tool_describe(
             "page": int(page or 1),
             "page_size": int(page_size or 20),
             "include_docs": bool(include_docs),
+            "dataset": dataset or "synthetic",
         },
         30,
         lambda: _tool_describe_impl(
@@ -121,6 +124,7 @@ def tool_describe(
             page=page,
             page_size=page_size,
             include_docs=include_docs,
+            dataset=dataset,
         ),
     )
 
@@ -132,6 +136,7 @@ def _tool_describe_impl(
     page: int = 1,
     page_size: int = 20,
     include_docs: bool = True,
+    dataset: str = "synthetic",
 ) -> dict[str, Any]:
     graph = graph_v5.catalog(role, employee_id=employee_id)
     docs = _doc_sample(
@@ -140,6 +145,7 @@ def _tool_describe_impl(
         page=page,
         page_size=page_size,
         include_docs=include_docs,
+        dataset=dataset,
     )
     table_catalog = tables_v5.catalog(role)
     table_columns = tables_v5.columns_info(role, table) if table else None

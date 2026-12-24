@@ -1,16 +1,21 @@
 # -*- coding: utf-8 -*-
-"""V5 数据处理一条龙：按阶段依次跑，跑完把这次运行记进 pipeline_runs。
+"""V5 数据处理一条龙：按阶段依次跑，每跑完一个阶段就把状态写进 pipeline_runs。
 
     python tools/run_pipeline.py                 # 从头全跑（约几分钟）
     python tools/run_pipeline.py --list          # 看有哪些阶段
     python tools/run_pipeline.py --start 5_vec   # 从某一阶段开始往后
     python tools/run_pipeline.py --only 8_ontology,9_selfcheck
     python tools/run_pipeline.py --skip 4_pdf
+    python tools/run_pipeline.py --resume        # 接着最近一条没跑完的运行继续
+    python tools/run_pipeline.py --resume 20261222-160000   # 续指定的一条
 
 约定：
   · 跑之前先把看图服务（graph_view.py）停了——它占着 Kuzu 文件
-  · 阶段 6 建图会删掉旧图文件重来；阶段 5 会重建 v5_chunks
-  · 每次运行的日志写 data/v5/logs/pipeline_<时间>.log
+  · 阶段 5/6/7 都是先建到新表/新目录再原子切换，失败不坏旧数据
+  · 每次运行的日志写 data/v5/logs/pipeline_<run_id>.log（续跑沿用同一个文件）
+  · 开跑时就往 pipeline_runs 写一条 status='running'（含 planned 阶段列表），
+    每完成一个阶段把结果拼进 stages；进程被杀时 DB 里留着 running 和已完成的阶段，
+    --resume 就按 planned 里第一个不是 ok 的阶段接着跑
 """
 import argparse
 import json
@@ -45,6 +50,7 @@ STAGES = [
     ("8_ontology", "tools/build_ontology.py", "本体版本化（ontology_version）"),
     ("9_selfcheck", "tools/selfcheck_v5.py", "自检回归 15 项"),
 ]
+STAGE_MAP = {s[0]: s for s in STAGES}
 
 
 def which_stages(args):
@@ -79,32 +85,103 @@ def ensure_view_stopped():
         s.close()
 
 
-def record(run_id, started, finished, status, stage_results):
-    """写一次运行到 PG pipeline_runs（失败就只打印，不影响主流程）。"""
+def _pg():
+    import psycopg2
+    return psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1")
+
+
+def _ensure_table(cur):
+    cur.execute("""CREATE TABLE IF NOT EXISTS pipeline_runs (
+        run_id text primary key, started_at timestamptz, finished_at timestamptz,
+        status text, stages jsonb, ontology_version text, git_commit text)""")
+    cur.execute("ALTER TABLE pipeline_runs ADD COLUMN IF NOT EXISTS planned jsonb")
+
+
+def _ontology_version():
     try:
-        import psycopg2
-        c = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1")
+        return json.load(open(ROOT / "ontology" / "v5_ontology.json", encoding="utf-8")).get("ontology_version")
+    except Exception:
+        return None
+
+
+def _git_commit():
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+                              capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        return None
+
+
+def record_start(run_id, started, planned):
+    """开跑时先插一条 running，亮出计划跑哪些阶段。"""
+    try:
+        c = _pg()
         cur = c.cursor()
-        cur.execute("""CREATE TABLE IF NOT EXISTS pipeline_runs (
-            run_id text primary key, started_at timestamptz, finished_at timestamptz,
-            status text, stages jsonb, ontology_version text, git_commit text)""")
-        ont = None
-        try:
-            ont = json.load(open(ROOT / "ontology" / "v5_ontology.json", encoding="utf-8")).get("ontology_version")
-        except Exception:
-            pass
-        try:
-            commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
-                                    capture_output=True, text=True, timeout=10).stdout.strip()
-        except Exception:
-            commit = None
-        cur.execute("INSERT INTO pipeline_runs VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (run_id) DO NOTHING",
-                    (run_id, started, finished, status, json.dumps(stage_results, ensure_ascii=False),
-                     ont, commit))
+        _ensure_table(cur)
+        cur.execute("""INSERT INTO pipeline_runs
+            (run_id, started_at, status, stages, planned, ontology_version, git_commit)
+            VALUES (%s,%s,'running','[]'::jsonb,%s,%s,%s)""",
+                    (run_id, started, json.dumps(planned, ensure_ascii=False),
+                     _ontology_version(), _git_commit()))
         c.commit()
         c.close()
     except Exception as e:
-        print("（pipeline_runs 没记上：%s）" % str(e)[:80])
+        print("（pipeline_runs 没记上 running：%s）" % str(e)[:80])
+
+
+def record_stage(run_id, res):
+    """一个阶段跑完就把这条结果追加进 stages（每阶段一次提交）。"""
+    try:
+        c = _pg()
+        cur = c.cursor()
+        cur.execute("""UPDATE pipeline_runs
+                       SET stages = coalesce(stages, '[]'::jsonb) || %s::jsonb
+                       WHERE run_id = %s""",
+                    (json.dumps([res], ensure_ascii=False), run_id))
+        c.commit()
+        c.close()
+    except Exception as e:
+        print("（pipeline_runs 没记上阶段 %s：%s）" % (res.get("stage"), str(e)[:80]))
+
+
+def record_finish(run_id, finished, status):
+    try:
+        c = _pg()
+        cur = c.cursor()
+        cur.execute("UPDATE pipeline_runs SET finished_at=%s, status=%s WHERE run_id=%s",
+                    (finished, status, run_id))
+        c.commit()
+        c.close()
+    except Exception as e:
+        print("（pipeline_runs 没记上收尾：%s）" % str(e)[:80])
+
+
+def load_run(run_id=None):
+    """取一条没跑完的 run：指定 run_id，或最近一条 running/failed 的。"""
+    try:
+        c = _pg()
+        cur = c.cursor()
+        _ensure_table(cur)
+        c.commit()
+        if run_id:
+            cur.execute("SELECT run_id, planned, stages, status FROM pipeline_runs WHERE run_id=%s", (run_id,))
+        else:
+            cur.execute("""SELECT run_id, planned, stages, status FROM pipeline_runs
+                           WHERE status IN ('running','failed') ORDER BY started_at DESC LIMIT 1""")
+        row = cur.fetchone()
+        c.close()
+        return row
+    except Exception as e:
+        sys.exit("读 pipeline_runs 失败：%s" % str(e)[:120])
+
+
+def stages_to_resume(row):
+    """由一条未完成的 run 算出还要跑哪些阶段：planned 顺序里所有没 ok 的。"""
+    run_id, planned, stages_json, status = row
+    if not planned:
+        planned = [s[0] for s in STAGES]        # 老记录没有 planned
+    done = {x.get("stage") for x in (stages_json or []) if x.get("ok")}
+    return run_id, [STAGE_MAP[k] for k in planned if k in STAGE_MAP and k not in done]
 
 
 def main():
@@ -114,6 +191,8 @@ def main():
     ap.add_argument("--start", default="")
     ap.add_argument("--skip", default="")
     ap.add_argument("--continue-on-error", action="store_true")
+    ap.add_argument("--resume", nargs="?", const="", default=None,
+                    help="接着一条没跑完的 run 继续；不带值取最近一条 running/failed 的")
     a = ap.parse_args()
 
     if a.list:
@@ -121,20 +200,41 @@ def main():
             print(f"  {k:12s} {s:32s} {d}")
         return 0
 
-    stages = which_stages(a)
+    resumed = a.resume is not None
+    if resumed:
+        row = load_run(a.resume or None)
+        if not row:
+            sys.exit("没有可续的管线运行（status=running/failed 的一条都没有）")
+        run_id, stages = stages_to_resume(row)
+        if not stages:
+            print(f"运行 {run_id} 的计划阶段都已完成，没有要续的。")
+            return 0
+        started = datetime.now().astimezone()      # 这次续跑的时刻（run 的 started_at 不动）
+        log_path = LOG_DIR / f"pipeline_{run_id}.log"
+        try:
+            c = _pg(); cur = c.cursor()
+            cur.execute("UPDATE pipeline_runs SET status='running', finished_at=NULL WHERE run_id=%s", (run_id,))
+            c.commit(); c.close()
+        except Exception as e:
+            print("（把 run 改回 running 没记上：%s）" % str(e)[:80])
+    else:
+        stages = which_stages(a)
+        run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+        log_path = LOG_DIR / f"pipeline_{run_id}.log"
+        started = datetime.now().astimezone()
+        record_start(run_id, started, [s[0] for s in stages])
+
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
-    log_path = LOG_DIR / f"pipeline_{run_id}.log"
-    started = datetime.now().astimezone()
 
     if any(s[0] == "6_graph" for s in stages) and not ensure_view_stopped():
         sys.exit(1)
 
     results = []
     failed = False
-    with open(log_path, "w", encoding="utf-8") as log:
-        head = f"== 管线运行 {run_id} | python {PY} | {len(stages)} 个阶段 =="
-        print(head); log.write(head + "\n")
+    with open(log_path, "a" if resumed else "w", encoding="utf-8") as log:
+        head = (f"== 管线运行 {run_id}{'（续跑）' if resumed else ''} | python {PY} | {len(stages)} 个阶段 ==")
+        print(head); log.write("\n" + head + "\n" if resumed else head + "\n")
+        log.flush()
         for key, script, desc in stages:
             t0 = time.time()
             log.write(f"\n===== {key} {script} =====\n"); log.flush()
@@ -143,25 +243,27 @@ def main():
                 p = subprocess.run([PY, script], cwd=str(ROOT), capture_output=True,
                                    text=True, encoding="utf-8", errors="replace", timeout=1800)
                 out = (p.stdout or "") + (p.stderr or "")
-                log.write(out)
+                log.write(out); log.flush()
                 ok = p.returncode == 0
                 tail = "\n".join(out.strip().splitlines()[-3:])
             except Exception as e:
                 ok = False
                 tail = str(e)
-                log.write("EXCEPTION: " + tail + "\n")
+                log.write("EXCEPTION: " + tail + "\n"); log.flush()
             dt = round(time.time() - t0, 1)
-            results.append({"stage": key, "ok": ok, "seconds": dt, "tail": tail[-300:]})
+            res = {"stage": key, "ok": ok, "seconds": dt, "tail": tail[-300:]}
+            results.append(res)
+            record_stage(run_id, res)
             print(f"    {'✓' if ok else '✗'} {dt}s | {tail.splitlines()[-1] if tail else ''}")
             if not ok:
                 failed = True
                 if not a.continue_on_error:
-                    print("   失败，停在这里（--continue-on-error 可继续）")
+                    print("   失败，停在这里（--continue-on-error 可继续，或 --resume 从断点续）")
                     break
 
     finished = datetime.now().astimezone()
     status = "failed" if failed else "ok"
-    record(run_id, started, finished, status, results)
+    record_finish(run_id, finished, status)
     print(f"\n== 结束：{status} | 日志 {log_path} ==")
     return 1 if failed else 0
 

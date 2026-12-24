@@ -26,6 +26,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DB = "v5"
+STALE_MINUTES = 10   # running 超过这么久没结束，视作进程中断（重启/被杀），回收
+MAX_ATTEMPTS = 3     # 最多允许尝试几次；到顶还卡着/失败就留 failed 等人看
 
 DDL = """
 CREATE TABLE IF NOT EXISTS ingest_jobs (
@@ -47,7 +49,7 @@ CREATE INDEX IF NOT EXISTS ix_ingest_jobs_status ON ingest_jobs(status, job_id);
 def _conn():
     import psycopg2
 
-    return psycopg2.connect(dbname=DB, user="postgres", host="127.0.0.1")
+    return psycopg2.connect(dbname=DB, user="postgres", host="127.0.0.1", connect_timeout=5)
 
 
 def ensure_schema() -> None:
@@ -75,14 +77,20 @@ def enqueue_inbox(
     if len(text) > 20000:
         raise ValueError("text 太长（上限 20000 字）")
     ensure_schema()
-    perm = permission if permission in ("internal", "sales", "rd", "admin", "hr") else "internal"
+    # 允许普通范围，也允许作者私有 inbox:<uid>（v5_inbox_add 写入用）
+    perm = str(permission or "internal").strip().lower()
+    if perm.startswith("inbox:") and len(perm) > 6:
+        pass
+    elif perm not in ("internal", "sales", "rd", "admin", "hr"):
+        perm = "internal"
     ents = [str(e).strip() for e in (entities or []) if str(e).strip()]
     h = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     conn = _conn()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT id FROM inbox_messages WHERE hash = %s", (h,))
+        # 同一段文字在不同可见范围下不是同一条（作者私有块不能被别人的同文块顶掉）
+        cur.execute("SELECT id FROM inbox_messages WHERE hash = %s AND permission = %s", (h, perm))
         row = cur.fetchone()
         duplicate = row is not None
         if row is not None:
@@ -148,6 +156,7 @@ def vector_add_missing() -> int:
     conn = _conn()
     try:
         cur = conn.cursor()
+        cur.execute("ALTER TABLE v5_chunks ADD COLUMN IF NOT EXISTS dataset text NOT NULL DEFAULT 'synthetic'")
         cur.execute("SELECT chunk_id FROM v5_chunks")
         existing = {r[0] for r in cur.fetchall()}
         missing = [r for r in recs if r.get("chunk_id") not in existing]
@@ -164,12 +173,13 @@ def vector_add_missing() -> int:
                 c.get("entities") or [], c.get("doc_date"), c.get("doc_type"),
                 "[" + ",".join(f"{x:.6f}" for x in v) + "]",
                 c.get("permission"), c.get("candidate_entities") or [],
+                c.get("dataset") or "synthetic",
             ))
         execute_values(
             cur,
             """INSERT INTO v5_chunks
                (chunk_id, doc_id, chunk_type, heading, text, source_file, line_start, line_end,
-                entities, doc_date, doc_type, vec, permission, candidate_entities)
+                entities, doc_date, doc_type, vec, permission, candidate_entities, dataset)
                VALUES %s ON CONFLICT (chunk_id) DO NOTHING""",
             rows,
             page_size=100,
@@ -192,17 +202,72 @@ def _run_script(name: str, timeout: int = 600) -> subprocess.CompletedProcess:
     )
 
 
+def recover_stale() -> dict:
+    """把 running 超时的 job 回收：attempts < MAX_ATTEMPTS 的退回 pending 重跑；
+    attempts 已经到顶的标 failed（不无限重试）。"""
+    ensure_schema()
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """UPDATE ingest_jobs SET status='failed', finished_at=now(),
+                      error=coalesce(error, '') || %s
+               WHERE status='running' AND started_at < now() - (%s * interval '1 minute')
+                 AND attempts >= %s""",
+            (f"stale: running 超过 {STALE_MINUTES} 分钟未结束（attempts 已到 {MAX_ATTEMPTS}）",
+             STALE_MINUTES, MAX_ATTEMPTS),
+        )
+        n_failed = cur.rowcount
+        cur.execute(
+            """UPDATE ingest_jobs SET status='pending', started_at=NULL
+               WHERE status='running' AND started_at < now() - (%s * interval '1 minute')
+                 AND attempts < %s""",
+            (STALE_MINUTES, MAX_ATTEMPTS),
+        )
+        n_back = cur.rowcount
+        conn.commit()
+        return {"requeued": n_back, "failed": n_failed}
+    finally:
+        conn.close()
+
+
+def retry_job(job_id: int) -> dict:
+    """把一条 failed 的 job 手动放回 pending（attempts 清零，让后台重新跑）。"""
+    ensure_schema()
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """UPDATE ingest_jobs SET status='pending', attempts=0, started_at=NULL,
+                      finished_at=NULL, error=NULL
+               WHERE job_id=%s AND status='failed'""",
+            (int(job_id),),
+        )
+        ok = cur.rowcount > 0
+        conn.commit()
+        return {"job_id": int(job_id), "requeued": ok}
+    finally:
+        conn.close()
+
+
 def process_one() -> dict | None:
     """取一条 pending job 跑完（没有就返回 None）。"""
-    ensure_schema()
+    try:
+        rec = recover_stale()
+        if rec.get("requeued") or rec.get("failed"):
+            print("[ingest] stale recovery:", json.dumps(rec, ensure_ascii=False), flush=True)
+    except Exception as exc:  # noqa: BLE001 — 回收失败照常往下走
+        print("[ingest] recover_stale error", type(exc).__name__, str(exc)[:200], flush=True)
     conn = _conn()
     try:
         cur = conn.cursor()
         cur.execute(
             """UPDATE ingest_jobs SET status='running', started_at=now(), attempts=attempts+1
                WHERE job_id = (SELECT job_id FROM ingest_jobs WHERE status='pending'
+                                AND attempts < %s
                                 ORDER BY job_id LIMIT 1 FOR UPDATE SKIP LOCKED)
-               RETURNING job_id, payload"""
+               RETURNING job_id, payload""",
+            (MAX_ATTEMPTS,),
         )
         row = cur.fetchone()
         conn.commit()
@@ -236,6 +301,9 @@ def process_one() -> dict | None:
                 "UPDATE ingest_jobs SET status='failed', finished_at=now(), error=%s WHERE job_id=%s",
                 (f"{type(exc).__name__}: {str(exc)[:800]}", job_id),
             )
+            mid = payload.get("message_id")
+            if mid is not None:
+                cur.execute("UPDATE inbox_messages SET status='failed' WHERE id=%s", (mid,))
             conn.commit()
             return {"job_id": job_id, "status": "failed", "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
     finally:
@@ -257,7 +325,11 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", action="store_true")
     ap.add_argument("--interval", type=float, default=3.0)
+    ap.add_argument("--retry", type=int, default=0, help="把一条 failed 的 job 放回 pending")
     a = ap.parse_args(argv)
+    if a.retry:
+        print(json.dumps(retry_job(a.retry), ensure_ascii=False, default=str))
+        return 0
     if a.loop:
         loop_forever(a.interval)
         return 0
