@@ -660,11 +660,11 @@ def _compose(uid: str, question: str, sid: str, executed: list[dict], fix_note: 
     lines = []
     for i, e in enumerate(executed, 1):
         note = str(e.get("note") or "").strip()
-        head = f"--- 步骤 {i}：{e['tool']} 参数 {json.dumps(e['args'], ensure_ascii=False)[:800]}"
+        head = f"--- 步骤 {i}：{e['tool']} 参数 {json.dumps(e['args'], ensure_ascii=False)[:400]}"
         if note:
             head += f"（口径：{note}）"
         lines.append(head)
-        lines.append((e["text"] or "")[:8000])
+        lines.append((e["text"] or "")[:5000])
     user = (("最近对话：\n" + hist + "\n\n") if hist else "")
     user += f"用户问题：{question}\n\n宿主执行的步骤与结果：\n" + "\n".join(lines)
     if fix_note:
