@@ -115,6 +115,98 @@ def _chain_for(cur, eid: str) -> list[dict]:
     return steps
 
 
+# ---- 差旅标准（差旅费用管理办法 5.1.5/5.1.6 附表；常驻地成都）----
+_TRAVEL_TIER0 = ("北京", "上海", "广州", "深圳")
+_TRAVEL_TIER1 = ("天津", "重庆", "石家庄", "太原", "呼和浩特", "沈阳", "长春", "哈尔滨", "南京", "杭州",
+                 "合肥", "福州", "南昌", "济南", "郑州", "武汉", "长沙", "南宁", "海口", "成都", "贵阳",
+                 "昆明", "拉萨", "西安", "兰州", "西宁", "银川", "乌鲁木齐", "大连", "青岛", "宁波",
+                 "厦门", "珠海", "汕头", "苏州", "海南")
+_SICHUAN_WORDS = ("四川", "成都", "绵阳", "德阳", "乐山", "宜宾", "南充", "泸州", "自贡", "达州", "眉山",
+                  "雅安", "广元", "遂宁", "内江", "广安", "攀枝花", "巴中", "资阳", "阿坝", "甘孜", "凉山")
+
+
+def _travel_hotel_cap(dest: str, level: str) -> int:
+    d = str(dest or "")
+    mgr = "经理" in str(level or "")
+    if any(x in d for x in _TRAVEL_TIER0):
+        return 600 if mgr else 450
+    if any(x in d for x in _TRAVEL_TIER1):
+        return 400 if mgr else 300
+    return 300 if mgr else 220
+
+
+def _travel_meal_rates(dest: str) -> tuple:
+    if any(x in str(dest or "") for x in _SICHUAN_WORDS):
+        return 30, 20
+    return 50, 30
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(str(v).strip())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _travel_amount_check(cur, uid: str, kind: str, title: str, fields, amount):
+    """差旅报销（fields 用固定键）按制度标准重算应报金额 + 校验 amount 一致性。返回 (errors, warnings)。"""
+    errs, warns = [], []
+    k = str(kind or "").lower()
+    t = str(title or "")
+    f = fields if isinstance(fields, dict) else {}
+    if k != "expense" or not any(x in t or x in json.dumps(f, ensure_ascii=False) for x in ("差旅", "出差")):
+        return errs, warns
+    if not any(x in f for x in ("destination", "days", "nights", "hotel", "meals", "local", "train")):
+        return errs, ["未按差旅字段模板填（destination/days/nights/hotel/train/meals/local），服务端无法重算应报金额"]
+    dest = str(f.get("destination") or "").strip()
+    days = _num(f.get("days"))
+    nights = _num(f.get("nights"))
+    hotel = _num(f.get("hotel"))
+    train = _num(f.get("train")) or 0.0
+    meals = _num(f.get("meals"))
+    local = _num(f.get("local"))
+    if not dest:
+        errs.append("fields 缺 destination（出差城市）")
+    if days is None or days <= 0:
+        errs.append("fields.days 缺失或不是正数")
+    if hotel is None:
+        errs.append("fields.hotel 缺失或不是数字（住宿费合计，元）")
+    if errs:
+        return errs, warns
+    if nights is None or nights <= 0:
+        nights = days
+    cur.execute("SELECT level FROM real_employee WHERE uid=%s", (str(uid),))
+    r = cur.fetchone()
+    level = r[0] if r else ""
+    cap = _travel_hotel_cap(dest, level)
+    meal_rate, local_rate = _travel_meal_rates(dest)
+    hotel_allowed = min(hotel, cap * nights)
+    meals_std = meal_rate * days
+    local_std = local_rate * days
+    if meals is None:
+        meals = meals_std
+    elif abs(meals - meals_std) > 0.01:
+        warns.append(f"伙食补助填 {meals:.0f}，按标准（{meal_rate}×{days:.0f}天）应为 {meals_std:.0f}")
+    if local is None:
+        local = local_std
+    elif abs(local - local_std) > 0.01:
+        warns.append(f"市内交通费填 {local:.0f}，按标准（{local_rate}×{days:.0f}天）应为 {local_std:.0f}")
+    expected = hotel_allowed + train + meals + local
+    if hotel > hotel_allowed + 0.01:
+        warns.append(f"住宿费超标准：{hotel:.0f} 元 > 上限 {cap} 元/晚×{nights:.0f} 晚={cap * nights:.0f} 元，"
+                     f"超标 {hotel - hotel_allowed:.0f} 元自理")
+    if amount is None:
+        errs.append(f"amount 没填；按制度应报 {expected:.0f} 元（住宿 {hotel_allowed:.0f}+城际 {train:.0f}+伙食 {meals:.0f}+市内交通 {local:.0f}）")
+    elif abs(float(amount) - expected) > 0.01:
+        errs.append(f"amount={float(amount):.0f} 与按制度重算的应报金额 {expected:.0f} 不一致"
+                    f"（住宿 {hotel_allowed:.0f}=min({hotel:.0f},{cap}×{nights:.0f}) + 城际交通 {train:.0f} + 伙食 {meals:.0f} + 市内交通 {local:.0f}）")
+    return errs, warns
+
+
 def _needs_travel_link(kind: str, title: str, fields) -> bool:
     """差旅报销 / 差旅请款 必须关联本人已批准的出差申请（差旅费用管理办法 5.1.2 / 6.7）。"""
     k = str(kind or "").strip().lower()
@@ -459,6 +551,11 @@ def submit(uid: str, rid: str) -> dict:
             if berr:
                 return {"error": "制度校验不通过，不能提交：" + "；".join(berr[:3])}
             warns = list(warns or []) + list(bwarn or [])
+            # 差旅报销：按制度标准重算应报金额（amount 不信客户端）
+            aerr, awarn = _travel_amount_check(cur, uid, r[6], r[2], r[5], r[3])
+            if aerr:
+                return {"error": "制度校验不通过，不能提交：" + "；".join(aerr[:3])}
+            warns = list(warns) + list(awarn)
             cur.execute("DELETE FROM approval_step WHERE request_id=%s", (rid,))
             for i, st in enumerate(chain, 1):
                 cur.execute("INSERT INTO approval_step (request_id, seq, approver_uid, approver_emp, role_label, basis) "
