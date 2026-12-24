@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS approval_request (
     proposed_steps jsonb
 );
 ALTER TABLE approval_request ADD COLUMN IF NOT EXISTS proposed_steps jsonb;
+ALTER TABLE approval_request ADD COLUMN IF NOT EXISTS link_request_id text;
 CREATE TABLE IF NOT EXISTS approval_step (
     request_id text NOT NULL REFERENCES approval_request(id),
     seq int NOT NULL,

@@ -115,6 +115,42 @@ def _chain_for(cur, eid: str) -> list[dict]:
     return steps
 
 
+def _needs_travel_link(kind: str, title: str, fields) -> bool:
+    """差旅报销 / 差旅请款 必须关联本人已批准的出差申请（差旅费用管理办法 5.1.2 / 6.7）。"""
+    k = str(kind or "").strip().lower()
+    if k in ("travel_application", "travel_request"):
+        return False
+    if k not in ("expense", "travel_advance", "advance", "payment", "reimbursement", "expense_claim", ""):
+        return False
+    text = f"{title or ''} {json.dumps(fields or {}, ensure_ascii=False)}"
+    return ("差旅" in text) or ("出差" in text)
+
+
+def _basis_check(cur, basis):
+    """basis 引用校验（防编）：chunkId 必须真实存在（或 grep: 开头），quote 不能太短。返回 (errors, warnings)。"""
+    errs, warns = [], []
+    items = basis if isinstance(basis, list) else []
+    if not items:
+        return errs, ["未提供制度依据引用（basis 为空）"]
+    for i, b in enumerate(items[:20], 1):
+        if not isinstance(b, dict):
+            errs.append(f"basis 第{i}项格式不对")
+            continue
+        cid = str(b.get("chunkId") or "").strip()
+        quote = str(b.get("quote") or "").strip()
+        if not cid:
+            errs.append(f"basis 第{i}项缺 chunkId")
+            continue
+        if not cid.startswith("grep:"):
+            cur.execute("SELECT 1 FROM v5_chunks WHERE chunk_id=%s", (cid,))
+            if not cur.fetchone():
+                errs.append(f"basis 第{i}项引用的 chunk 不存在：{cid}")
+                continue
+        if len(quote) < 4:
+            errs.append(f"basis 第{i}项 quote 太短（要摘原文）")
+    return errs, warns
+
+
 def _event(cur, rid: str, actor: str, action: str, detail: str = "") -> None:
     cur.execute("INSERT INTO approval_event (request_id, actor, action, detail) VALUES (%s,%s,%s,%s)",
                 (rid, actor, action, detail))
@@ -153,12 +189,13 @@ def create_draft(uid: str, body: dict) -> dict:
             cur.execute("SELECT count(*) FROM approval_request WHERE id LIKE %s", (f"AP-{day}-%",))
             n = int(cur.fetchone()[0]) + 1
             rid = f"AP-{day}-{n:04d}"
+            link = str(body.get("link_request_id") or body.get("linkRequestId") or "").strip()[:80] or None
             cur.execute(
-                "INSERT INTO approval_request (id, kind, applicant_uid, title, fields, basis, amount, status, proposed_steps) "
-                "VALUES (%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,'draft',%s::jsonb)",
+                "INSERT INTO approval_request (id, kind, applicant_uid, title, fields, basis, amount, status, proposed_steps, link_request_id) "
+                "VALUES (%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,'draft',%s::jsonb,%s)",
                 (rid, kind, str(uid), title, json.dumps(fields, ensure_ascii=False),
                  json.dumps(basis, ensure_ascii=False) if basis is not None else None, amount,
-                 json.dumps(steps, ensure_ascii=False) if steps else None),
+                 json.dumps(steps, ensure_ascii=False) if steps else None, link),
             )
             _event(cur, rid, str(uid), "created", f"建草稿：{title}")
             conn.commit()
@@ -218,7 +255,7 @@ def get_request(uid: str, rid: str, is_boss: bool = False) -> dict:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT r.id, r.kind, r.applicant_uid, coalesce(u.username, r.applicant_uid), r.title, "
-                "r.fields, r.basis, r.amount, r.status, r.created_at, r.submitted_at, r.finished_at "
+                "r.fields, r.basis, r.amount, r.status, r.created_at, r.submitted_at, r.finished_at, r.link_request_id "
                 "FROM approval_request r LEFT JOIN app_user u ON u.uid = r.applicant_uid WHERE r.id=%s", (rid,))
             r = cur.fetchone()
             if not r:
@@ -241,6 +278,7 @@ def get_request(uid: str, rid: str, is_boss: bool = False) -> dict:
                     "status": r[8], "createdAt": r[9].isoformat() if r[9] else None,
                     "submittedAt": r[10].isoformat() if r[10] else None,
                     "finishedAt": r[11].isoformat() if r[11] else None,
+                    "linkRequestId": r[12],
                     "steps": steps, "events": events}
     finally:
         conn.close()
@@ -308,7 +346,8 @@ def submit(uid: str, rid: str) -> dict:
     conn = auth.v5_connect(options="-c statement_timeout=10000")
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT applicant_uid, status, title, amount, proposed_steps, fields, kind FROM approval_request WHERE id=%s FOR UPDATE", (rid,))
+            cur.execute("SELECT applicant_uid, status, title, amount, proposed_steps, fields, kind, link_request_id, basis "
+                        "FROM approval_request WHERE id=%s FOR UPDATE", (rid,))
             r = cur.fetchone()
             if not r:
                 return {"error": f"没有这个申请：{rid}"}
@@ -338,6 +377,33 @@ def submit(uid: str, rid: str) -> dict:
             errs, warns = _rule_check(cur, r[6], r[2], r[5], r[3], chain)
             if errs:
                 return {"error": "制度校验不通过，不能提交：" + "；".join(errs[:3])}
+            # 差旅报销/请款：必须关联本人已批准的出差申请（没传 link_request_id 就自动找最近一条已批准的）
+            if _needs_travel_link(r[6], r[2], r[5]):
+                link_id = str(r[7] or "").strip()
+                if link_id:
+                    cur.execute("SELECT applicant_uid, kind, status FROM approval_request WHERE id=%s", (link_id,))
+                    lr = cur.fetchone()
+                    if (not lr or str(lr[0]) != str(uid) or str(lr[1]) != "travel_application"
+                            or str(lr[2]) != "approved"):
+                        return {"error": f"制度校验不通过，不能提交：关联的出差申请 {link_id} 无效（须本人、"
+                                         f"kind=travel_application、已 approved）"}
+                else:
+                    cur.execute(
+                        "SELECT id FROM approval_request WHERE applicant_uid=%s AND kind='travel_application' "
+                        "AND status='approved' ORDER BY finished_at DESC NULLS LAST, created_at DESC LIMIT 1",
+                        (str(uid),))
+                    lr2 = cur.fetchone()
+                    if not lr2:
+                        return {"error": "制度校验不通过，不能提交：差旅报销/请款须关联本人已批准的出差申请"
+                                         "（差旅费用管理办法 5.1.2 / 6.7）——先走出差申请审批（kind=travel_application），"
+                                         "或在草稿里传 link_request_id"}
+                    link_id = str(lr2[0])
+                    cur.execute("UPDATE approval_request SET link_request_id=%s WHERE id=%s", (link_id, rid))
+            # basis 引用校验（防编）
+            berr, bwarn = _basis_check(cur, r[8])
+            if berr:
+                return {"error": "制度校验不通过，不能提交：" + "；".join(berr[:3])}
+            warns = list(warns or []) + list(bwarn or [])
             cur.execute("DELETE FROM approval_step WHERE request_id=%s", (rid,))
             for i, st in enumerate(chain, 1):
                 cur.execute("INSERT INTO approval_step (request_id, seq, approver_uid, approver_emp, role_label, basis) "
