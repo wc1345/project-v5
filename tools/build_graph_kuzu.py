@@ -13,6 +13,7 @@ Kùzu 两个坑（实测）：
 输出：V5_GRAPH_PATH（默认 v5_export/kuzu/v5.kuzu）
 """
 import json
+import re
 import shutil
 import sys
 import time
@@ -286,6 +287,35 @@ def main():
             print(f"[灌边失败] {rel}: {str(e).splitlines()[0][:100]}")
             n = 0
         edge_stat.append((rel, len(rows), n))
+
+    # ---------- 候选转正节点（entity_registry 里 CAND-* 且 confirmed；12-24）----------
+    # 转正的候选不进业务表：单建一张最小节点表（表名 = entity_registry.type，默认 candidate）
+    try:
+        cur.execute("SELECT id, name, type FROM entity_registry WHERE id LIKE 'CAND-%%' AND status='confirmed' ORDER BY id")
+        promo_rows = cur.fetchall()
+    except Exception as e:  # noqa: BLE001
+        promo_rows = []
+        print("[候选节点] 读 entity_registry 失败:", str(e).splitlines()[0][:120])
+    promo_by_label: dict[str, list] = {}
+    for pid, nm, typ in promo_rows:
+        lab = re.sub(r"[^a-z0-9_]", "", str(typ or "candidate").lower()) or "candidate"
+        promo_by_label.setdefault(lab, []).append({"k": str(pid), "n": str(nm or "")})
+    promo_n = 0
+    for lab, rows in promo_by_label.items():
+        try:
+            res = conn.execute("CALL show_tables() RETURN *")
+            have = set()
+            while res.has_next():
+                rr = res.get_next()
+                have.add(str(rr[1]))
+            if lab not in have:
+                conn.execute(f"CREATE NODE TABLE {q(lab)} (_key STRING, name STRING, PRIMARY KEY (_key))")
+            conn.execute(f"UNWIND $rows AS r CREATE (x:{q(lab)} {{_key: r.k, name: r.n}})", {"rows": rows})
+            promo_n += len(rows)
+        except Exception as e:  # noqa: BLE001
+            print(f"[候选节点] {lab} 灌失败: {str(e).splitlines()[0][:120]}")
+    if promo_n:
+        print(f"候选转正节点 {promo_n} 个（{', '.join(promo_by_label)}）")
 
     # ---------- 对账 ----------
     print("\n=== 节点（PG 行数 → 图里）===")

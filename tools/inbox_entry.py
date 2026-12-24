@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS inbox_items (
     dataset text default 'synthetic'
 );
 ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS dataset text DEFAULT 'synthetic';
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS review_status text;      -- pending / approved / rejected；NULL=不用审
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS reviewed_by text;
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+ALTER TABLE inbox_items ADD COLUMN IF NOT EXISTS review_note text;
 ALTER TABLE entity_candidates ADD COLUMN IF NOT EXISTS status text DEFAULT 'candidate';
 ALTER TABLE entity_candidates ADD COLUMN IF NOT EXISTS first_seen timestamptz DEFAULT now();
 ALTER TABLE entity_candidates ADD COLUMN IF NOT EXISTS last_seen timestamptz;
@@ -154,11 +158,12 @@ def queue_messages(cur):
         h = hashlib.sha256((text or "").encode("utf-8")).hexdigest()
         cur.execute("SELECT 1 FROM inbox_items WHERE item_id=%s", (item_id,))
         if not cur.fetchone():
+            rs = "pending" if str(perm or "").startswith("inbox:") else "none"
             cur.execute("""INSERT INTO inbox_items (item_id, kind, source, hash, text_content,
-                                entities, permission, occurred_at, note)
-                           VALUES (%s,'message',%s,%s,%s,%s,%s,%s,%s)""",
+                                entities, permission, occurred_at, note, review_status)
+                           VALUES (%s,'message',%s,%s,%s,%s,%s,%s,%s,%s)""",
                         (item_id, source or f"msg:{mid}", h, text, ents or [], perm or "internal",
-                         occurred, f"inbox message {mid}"))
+                         occurred, f"inbox message {mid}", rs))
             n += 1
         cur.execute("UPDATE inbox_messages SET status='queued' WHERE id=%s", (mid,))
     return n

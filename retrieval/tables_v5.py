@@ -35,9 +35,20 @@ SPECIAL_TABLES = {
     "_ingest_log",
     "pipeline_runs",
     "app_user",
+    "app_department",
+    "v5_source_manifest",
+    "v5_meta",
 }
 _TABLES_CACHE: list[str] | None = None
 _COLUMNS_CACHE: dict[str, list[dict[str, str]]] = {}
+
+
+def clear_cache() -> None:
+    """清进程内的表清单 / 列 / 员工名缓存（数据重建后由 MCP 的 /cache/clear 调）。"""
+    global _TABLES_CACHE
+    _TABLES_CACHE = None
+    _COLUMNS_CACHE.clear()
+    _EMPLOYEE_NAME_CACHE.clear()
 
 
 def _connect():

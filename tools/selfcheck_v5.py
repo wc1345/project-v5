@@ -6,6 +6,8 @@
 每次重建（导表 / 建图）之后跑一遍；全绿才算数。
 输出：data/v5/selfcheck_report.md
 """
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -142,6 +144,31 @@ def main():
     check("⑪ 合同扫描件挂接（147 份 1:1）",
           """SELECT count(*) FROM contract WHERE scan_file IS NOT NULL""",
           lambda rs: (rs[0][0] == 147, f"{rs[0][0]} 份"))
+
+    # ⑫ 无孤儿块（源清单）：v5_chunks 里文档块的 source_file 必须在本次源清单里
+    snap_path = ROOT / "data" / "v5" / "source_manifest_snapshot.json"
+    run_id = os.environ.get("V5_PIPELINE_RUN_ID", "")
+    snap = None
+    try:
+        snap = json.loads(snap_path.read_text(encoding="utf-8"))
+    except Exception:
+        snap = None
+    if not snap or (run_id and snap.get("run_id") != run_id):
+        results.append(("⑫ 无孤儿块（源清单）", True, "跳过：本次没有 0_sources 快照"))
+    else:
+        allowed = set((snap.get("entries") or {}).keys())
+        try:
+            cur.execute(
+                "SELECT DISTINCT source_file FROM v5_chunks "
+                "WHERE chunk_type NOT IN ('detail_summary','inbox') AND source_file IS NOT NULL")
+            orphan = sorted(r[0] for r in cur.fetchall() if r[0] not in allowed)
+            detail = f"{len(allowed)} 个源、孤儿 {len(orphan)} 个"
+            if orphan:
+                detail += "：" + "、".join(orphan[:5])
+            results.append(("⑫ 无孤儿块（源清单）", not orphan, detail))
+        except Exception as e:
+            c.rollback()
+            results.append(("⑫ 无孤儿块（源清单）", False, "SQL 失败：" + str(e).splitlines()[0][:120]))
 
     # 输出
     lines = ["# V5 自检回归报告", ""]

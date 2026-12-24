@@ -64,14 +64,8 @@ def doc_permission(doc_id: str) -> str:
     # 合同
     if d.startswith("contracts/"):
         return "sales"
-    # SOP：按编号职能分
+    # 制度 / SOP：内部公开资料，全员可读（12-24 定：不再按职能分 scope）
     if d.startswith("sop/"):
-        if any(k in d for k in ("SOP-API", "SOP-OPS", "SOP-SEC", "SOP-DEL")):
-            return "rd"
-        if any(k in d for k in ("SOP-CS", "SOP-PRE", "SOP-PRI")):
-            return "sales"
-        if any(k in d for k in ("SOP-FIN", "SOP-HR")):
-            return "admin"
         return "internal"
     # 产品线文档
     if d.startswith("L1_大模型API平台") or d.startswith("L2_GPU算力"):
@@ -136,7 +130,7 @@ def apply_db(cur, cfg: dict) -> None:
         if bad:
             raise SystemExit(f"{perm} 里有不存在的表: {bad}")
     cur.execute(DDL)
-    for t in ("v5_user_permissions", "v5_permission_tables", "v5_permission_scopes", "v5_permission_defs"):
+    for t in ("v5_permission_tables", "v5_permission_scopes", "v5_permission_defs"):
         cur.execute(f"DELETE FROM {t}")
     for perm, defn in cfg["defs"].items():
         cur.execute("INSERT INTO v5_permission_defs (perm, description) VALUES (%s,%s)", (perm, defn.get("description", "")))
@@ -144,9 +138,13 @@ def apply_db(cur, cfg: dict) -> None:
             cur.execute("INSERT INTO v5_permission_scopes (perm, scope) VALUES (%s,%s)", (perm, sc))
         for tb in defn["tables"]:
             cur.execute("INSERT INTO v5_permission_tables (perm, table_name) VALUES (%s,%s)", (perm, tb))
-    for uid, perms in cfg["users"].items():
-        for p in perms:
-            cur.execute("INSERT INTO v5_user_permissions (uid, perm) VALUES (%s,%s) ON CONFLICT DO NOTHING", (uid, p))
+    # 用户授权（v5_user_permissions）12-24 起由权限管理接口运行时维护：这里不再删/重灌，
+    # 只在空表（首次建库）时拿 JSON 里的 users 当种子灌一遍。
+    cur.execute("SELECT count(*) FROM v5_user_permissions")
+    if cur.fetchone()[0] == 0:
+        for uid, perms in cfg["users"].items():
+            for p in perms:
+                cur.execute("INSERT INTO v5_user_permissions (uid, perm) VALUES (%s,%s) ON CONFLICT DO NOTHING", (uid, p))
 
 
 def rewrite_jsonl(dry: bool) -> dict:

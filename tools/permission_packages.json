@@ -166,6 +166,18 @@
   "demo_rd": [
    "data:internal",
    "data:rd"
+  ],
+  "emp_0090": [
+   "data:internal",
+   "data:sales"
+  ],
+  "emp_0091": [
+   "data:internal",
+   "data:sales"
+  ],
+  "emp_0128": [
+   "data:internal",
+   "data:admin"
   ]
  },
  "profiles": {
@@ -183,6 +195,15 @@
   },
   "mock_hr": {
    "employee_id": "EMP-0120"
+  },
+  "emp_0090": {
+   "employee_id": "EMP-0090"
+  },
+  "emp_0091": {
+   "employee_id": "EMP-0091"
+  },
+  "emp_0128": {
+   "employee_id": "EMP-0128"
   }
  }
 }

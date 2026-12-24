@@ -188,6 +188,24 @@ def _connect():
         return _CONN
 
 
+def clear_cache() -> None:
+    """清图侧进程内缓存并关掉缓存的 Kùzu 连接（数据/本体重建后由 /cache/clear 调；下次查询重新打开）。"""
+    global _CONN, _DB, _ONTOLOGY, _MENTION_CACHE
+    with _LOCK:
+        conn, db = _CONN, _DB
+        _CONN = None
+        _DB = None
+        _ONTOLOGY = None
+        _MENTION_CACHE = None
+        _CATALOG_CACHE.clear()
+        for o in (conn, db):
+            try:
+                if o is not None:
+                    o.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def _plain(value: Any) -> Any:
     if isinstance(value, Decimal):
         return float(value)

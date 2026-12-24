@@ -31,7 +31,10 @@ LOG_DIR = ROOT / "data" / "v5" / "logs"
 PY = sys.executable
 
 # (键, 脚本, 说明)
+# 6_graph_incr 2026-12-24 撤出默认阶段：图只补不删会跟源表越走越远（一份合同新旧两个数并排挂着）。
+#   现在图只走全量 6_graph；真要增量就手动 python tools/build_graph_kuzu_incr.py。
 STAGES = [
+    ("0_sources", "tools/source_manifest.py", "源清单：数据目录 sha256 + new/changed/deleted 差异"),
     ("0_dict", "tools/build_jieba_dict.py", "jieba 用户词典"),
     ("1_schema", "tools/schema_probe.py", "字段级 schema：主键/外键/类型"),
     ("2_pg", "tools/pg_import.py", "业务表导入 PG v5"),
@@ -41,14 +44,14 @@ STAGES = [
     ("4_inbox", "tools/inbox_entry.py", "inbox 入口：文件 + 标记对话 → inbox_chunks.jsonl + 候选"),
     ("5_vec", "tools/vec_build_v5.py", "所有块（md/pdf/docs/inbox）编码进 pgvector"),
     ("6_graph", "tools/build_graph_kuzu.py", "Kùzu 建图（实体节点 + 58 类关系边）"),
-    ("6_graph_incr", "tools/build_graph_kuzu_incr.py", "Kùzu 图增量：只补新节点/新边（不重建）"),
     ("7_detail", "tools/build_detail_summaries.py", "明细摘要 1,847 条进向量"),
     ("7_permissions", "tools/apply_permissions_v5.py", "权限包 + 文档块 permission 打标（inbox 保留自身）"),
     ("7_fts", "tools/build_fts_v5.py", "关键词索引：jieba 分词 → tsvector + GIN"),
     ("7_registry", "tools/build_registry.py", "注册表 + 别名证据 + 冲突表"),
     ("7_semantic", "tools/semantic_alias.py", "语义别名（bge-m3 相似度 + 规则拦截）"),
     ("8_ontology", "tools/build_ontology.py", "本体版本化（ontology_version）"),
-    ("9_selfcheck", "tools/selfcheck_v5.py", "自检回归 15 项"),
+    ("9_selfcheck", "tools/selfcheck_v5.py", "自检回归 16 项（多一条孤儿块检查）"),
+    ("10_meta", "tools/write_v5_meta.py", "收尾：提交源清单 + 写 v5_meta 数据版本"),
 ]
 STAGE_MAP = {s[0]: s for s in STAGES}
 
@@ -225,6 +228,7 @@ def main():
         record_start(run_id, started, [s[0] for s in stages])
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
+    os.environ["V5_PIPELINE_RUN_ID"] = run_id      # 0_sources/10_meta 等阶段子进程读它当 data_version
 
     if any(s[0] == "6_graph" for s in stages) and not ensure_view_stopped():
         sys.exit(1)

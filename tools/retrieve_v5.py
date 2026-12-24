@@ -201,43 +201,45 @@ def embed_query(q: str):
             if hit is not None:
                 _EMBED_CACHE.move_to_end(key)
                 return list(hit)
-    tok = _qcache.get("tok")
-    if tok is None:
-        if (_qcache.get("fail_until") or 0) > _t.time():
-            raise RuntimeError("向量模型不可用：" + str(_qcache.get("fail_reason") or "未知"))
+    with _MODEL_LOCK:          # 只锁模型加载/推理这一段；SQL 检索等别的部分并发走
+        tok = _qcache.get("tok")
+        if tok is None:
+            if (_qcache.get("fail_until") or 0) > _t.time():
+                raise RuntimeError("向量模型不可用：" + str(_qcache.get("fail_reason") or "未知"))
+            try:
+                from transformers import AutoModel, AutoTokenizer
+                tok = AutoTokenizer.from_pretrained("BAAI/bge-m3", local_files_only=True)
+                model = AutoModel.from_pretrained("BAAI/bge-m3", local_files_only=True)
+                dev = "cuda" if torch.cuda.is_available() else "cpu"
+                model = model.to(dev).eval()
+                _qcache.update({"tok": tok, "model": model, "dev": dev})
+            except Exception as e:  # noqa: BLE001
+                _qcache["fail_reason"] = f"{type(e).__name__}: {str(e)[:200]}"
+                _qcache["fail_until"] = _t.time() + 60
+                raise
+        model, dev = _qcache["model"], _qcache["dev"]
         try:
-            from transformers import AutoModel, AutoTokenizer
-            tok = AutoTokenizer.from_pretrained("BAAI/bge-m3", local_files_only=True)
-            model = AutoModel.from_pretrained("BAAI/bge-m3", local_files_only=True)
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
-            model = model.to(dev).eval()
-            _qcache.update({"tok": tok, "model": model, "dev": dev})
-        except Exception as e:  # noqa: BLE001
+            enc = tok([q], padding=True, truncation=True, max_length=512,
+                      return_tensors="pt").to(dev)
+            with torch.no_grad():
+                v = model(**enc).last_hidden_state[:, 0]
+                v = torch.nn.functional.normalize(v, p=2, dim=1)
+            vec = v[0].cpu().tolist()
+        except Exception as e:  # noqa: BLE001 — 推理失败也短缓存，别每条查询都 OOM/超时
             _qcache["fail_reason"] = f"{type(e).__name__}: {str(e)[:200]}"
             _qcache["fail_until"] = _t.time() + 60
             raise
-    model, dev = _qcache["model"], _qcache["dev"]
-    try:
-        enc = tok([q], padding=True, truncation=True, max_length=512,
-                  return_tensors="pt").to(dev)
-        with torch.no_grad():
-            v = model(**enc).last_hidden_state[:, 0]
-            v = torch.nn.functional.normalize(v, p=2, dim=1)
-        vec = v[0].cpu().tolist()
-        if key:
-            with _EMBED_CACHE_LOCK:
-                _EMBED_CACHE[key] = vec
-                _EMBED_CACHE.move_to_end(key)
-                while len(_EMBED_CACHE) > _EMBED_CACHE_MAX:
-                    _EMBED_CACHE.popitem(last=False)
-        return vec
-    except Exception as e:  # noqa: BLE001 — 推理失败也短缓存，别每条查询都 OOM/超时
-        _qcache["fail_reason"] = f"{type(e).__name__}: {str(e)[:200]}"
-        _qcache["fail_until"] = _t.time() + 60
-        raise
+    if key:
+        with _EMBED_CACHE_LOCK:
+            _EMBED_CACHE[key] = vec
+            _EMBED_CACHE.move_to_end(key)
+            while len(_EMBED_CACHE) > _EMBED_CACHE_MAX:
+                _EMBED_CACHE.popitem(last=False)
+    return vec
 
 
 _qcache: dict = {}
+_MODEL_LOCK = threading.Lock()        # bge-m3 加载 + 推理（原来由 MCP 的 _search_lock 串行整条检索；现在只锁这一段）
 _EMBED_CACHE: "OrderedDict[str, list]" = OrderedDict()
 _EMBED_CACHE_LOCK = threading.Lock()
 _EMBED_CACHE_MAX = int(os.environ.get("V5_EMBED_CACHE_MAX", "512"))

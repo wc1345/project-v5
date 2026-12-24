@@ -11,7 +11,8 @@ r"""V5 数据 MCP 服务（Streamable HTTP，供 Yuxi 等 MCP 客户端调用）
 鉴权：
     每个请求带 X-V5-Token 头；token 从环境变量 V5_MCP_TOKEN 或 ~/.v5_mcp_token 文件读。
 环境变量：
-    V5_MCP_HOST（默认 0.0.0.0）、V5_MCP_PORT（默认 8771）、V5_MCP_TOKEN_FILE
+    V5_MCP_HOST（默认 127.0.0.1——只在误填时才会绑公网；要跨机/容器访问显式设）、
+    V5_MCP_PORT（默认 8771）、V5_MCP_TOKEN_FILE
 """
 from __future__ import annotations
 
@@ -45,17 +46,13 @@ try:
 except Exception:  # noqa: BLE001
     pass
 GRAPH = Path(os.environ.get("V5_GRAPH_PATH") or "v5_export/kuzu/v5.kuzu")
-SCHEMA_JSON = ROOT / "data" / "v5" / "schema" / "schema.json"
-HOST = os.environ.get("V5_MCP_HOST", "0.0.0.0")
+HOST = os.environ.get("V5_MCP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("V5_MCP_PORT", "8771"))
 MAX_ROWS = 100
 ROLES = {"boss", "admin", "sales", "pm", "rd"}
 
 _kuzu_lock = threading.Lock()
-_search_lock = threading.Lock()
-_SEARCH_LOCK_WAIT = 60.0   # 检索锁最多等这么久（首次 warmup / 并发排队）；拿不到才回「检索正忙」
 _KUZU_LOCK_WAIT = 8.0
-_schema_cache: dict = {}
 _DB_TABLES_CACHE: tuple[float, set[str]] | None = None
 
 # 查询结果缓存（LRU）：把「同一问题反复问」挡在嵌入/SQL/精排前面。
@@ -86,6 +83,12 @@ def _search_cache_put(key, value) -> None:
         _SEARCH_CACHE.move_to_end(key)
         while len(_SEARCH_CACHE) > _SEARCH_CACHE_MAX:
             _SEARCH_CACHE.popitem(last=False)
+
+
+def _search_cache_clear() -> None:
+    """主动清检索结果缓存（inbox 写入后 / 数据重建后）。"""
+    with _SEARCH_CACHE_LOCK:
+        _SEARCH_CACHE.clear()
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.streamable_http import TransportSecuritySettings
@@ -185,6 +188,8 @@ _RATE_LIMIT = {
 }
 _DEFAULT_RATE_LIMIT = 60
 _CONCURRENCY_LIMIT = 4
+_GLOBAL_CONCURRENCY_LIMIT = int(os.environ.get("V5_GLOBAL_CONCURRENCY", "6"))   # 全服务在途工具调用总上限
+_GUARD_ACTIVE_GLOBAL = 0
 _BREAKER_THRESHOLD = 3
 _BREAKER_COOLDOWN = 20.0
 _TOOL_TIMEOUT = {
@@ -205,14 +210,18 @@ _GUARD_CALLS: dict[tuple[str, str], deque] = defaultdict(deque)
 _GUARD_ACTIVE: dict[tuple[str, str], int] = defaultdict(int)
 _GUARD_BREAKER: dict[str, tuple[int, float]] = {}
 _AUDIT_LOCK = threading.Lock()
+_ROLES_REBUILD_LOCK = threading.Lock()
 
 
 def _guard_begin(uid: str, tool: str) -> str | None:
+    global _GUARD_ACTIVE_GLOBAL
     now = time.monotonic()
     with _GUARD_LOCK:
         fails, open_until = _GUARD_BREAKER.get(tool, (0, 0.0))
         if open_until > now:
             return f"工具 {tool} 暂时不可用（后端连接异常），约 {int(open_until - now) + 1} 秒后再试"
+        if _GUARD_ACTIVE_GLOBAL >= _GLOBAL_CONCURRENCY_LIMIT:
+            return f"服务正忙：在途工具调用已达上限（{_GLOBAL_CONCURRENCY_LIMIT} 个），请稍后再试"
         dq = _GUARD_CALLS[(uid, tool)]
         while dq and now - dq[0] > _RATE_WINDOW:
             dq.popleft()
@@ -223,11 +232,14 @@ def _guard_begin(uid: str, tool: str) -> str | None:
             return f"上一次 {tool} 调用还没结束，请等它返回后再试"
         dq.append(now)
         _GUARD_ACTIVE[(uid, tool)] += 1
+        _GUARD_ACTIVE_GLOBAL += 1
     return None
 
 
 def _guard_end(uid: str, tool: str, *, infra: bool) -> None:
+    global _GUARD_ACTIVE_GLOBAL
     with _GUARD_LOCK:
+        _GUARD_ACTIVE_GLOBAL = max(0, _GUARD_ACTIVE_GLOBAL - 1)
         key = (uid, tool)
         _GUARD_ACTIVE[key] = max(0, _GUARD_ACTIVE[key] - 1)
         if infra:
@@ -480,11 +492,88 @@ def _jsonable(v):
     return str(v)
 
 
-def _pg():
-    import psycopg2
+def _pg_kwargs() -> dict:
+    """v5 PG 连接参数（V5_PG_* 环境变量可改；默认本机 v5 库 postgres）。"""
+    kw = {
+        "dbname": os.environ.get("V5_PG_DB", "v5"),
+        "user": os.environ.get("V5_PG_USER", "postgres"),
+        "host": os.environ.get("V5_PG_HOST", "127.0.0.1"),
+        "port": int(os.environ.get("V5_PG_PORT", "5432")),
+    }
+    pwd = os.environ.get("V5_PG_PASSWORD")
+    if pwd:
+        kw["password"] = pwd
+    return kw
 
-    return psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=5,
-                            options="-c statement_timeout=15000")
+
+_PG_POOL = None
+_PG_POOL_LOCK = threading.Lock()
+
+
+class _PooledConn:
+    """池里借出来的连接：属性/方法透传给真连接；close() 先 rollback 再还池。"""
+    __slots__ = ("_pool", "_raw")
+
+    def __init__(self, pool, raw):
+        self._pool = pool
+        self._raw = raw
+
+    def __getattr__(self, name):
+        return getattr(self._raw, name)
+
+    def __setattr__(self, name, value):
+        # 像 conn.autocommit = True 这种赋值要落到真连接上（不是落到包装对象）
+        if name in ("_pool", "_raw"):
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self._raw, name, value)
+
+    def close(self):
+        raw, self._raw = self._raw, None
+        if raw is None:
+            return
+        try:
+            raw.rollback()
+            if raw.autocommit:
+                raw.autocommit = False
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self._pool.putconn(raw)
+        except Exception:  # noqa: BLE001
+            try:
+                raw.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def _pg():
+    """内部查询用的连接（池：ThreadedConnectionPool，最多 V5_PG_POOL_MAX=12）。close() = 还池。
+    池满时退回现开一条直连（跟原来一样，不挡人）。"""
+    global _PG_POOL
+    import psycopg2
+    kw = _pg_kwargs()
+    if _PG_POOL is None:
+        with _PG_POOL_LOCK:
+            if _PG_POOL is None:
+                import psycopg2.pool as _pgpool
+                _PG_POOL = _pgpool.ThreadedConnectionPool(
+                    1, int(os.environ.get("V5_PG_POOL_MAX", "12")),
+                    connect_timeout=5, options="-c statement_timeout=15000", **kw)
+    try:
+        raw = _PG_POOL.getconn()
+        if raw.closed:
+            _PG_POOL.putconn(raw, close=True)
+            raw = _PG_POOL.getconn()
+        return _PooledConn(_PG_POOL, raw)
+    except Exception:  # noqa: BLE001 — 池满或拿不到：现开一条
+        return psycopg2.connect(connect_timeout=5, options="-c statement_timeout=15000", **kw)
 
 
 def _pg_tool():
@@ -560,12 +649,8 @@ def _search_sync(query: str, k: int, scopes: list[str], mode: str, rerank: str,
     import retrieve_v5
 
     rr = {"auto": "auto", "on": True, "off": False}.get(rerank, "auto")
-    if not _search_lock.acquire(timeout=_SEARCH_LOCK_WAIT):
-        return _dumps({"error": "检索通道正忙（上一条查询还没返回），请稍后再试"})
-    try:
-        hits = retrieve_v5.search(query, k=k, role=list(scopes), mode=mode, rerank=rr, dataset=dataset)
-    finally:
-        _search_lock.release()
+    # 不在整条检索外面加锁：检索 SQL 并发走；只有模型加载/推理在 retrieve_v5 / rerank_v5 里各自串行
+    hits = retrieve_v5.search(query, k=k, role=list(scopes), mode=mode, rerank=rr, dataset=dataset)
     out = [_jsonable(h) for h in hits]
     _search_cache_put(key, out)
     return out
@@ -754,75 +839,6 @@ async def v5_sql(
     return await _guarded(ctx, "v5_sql", _sql_sync, sql, allowed, hint, uid)
 
 
-# ---------------- 表结构 ----------------
-
-def _load_schema_json() -> dict:
-    if not _schema_cache:
-        try:
-            data = json.loads(SCHEMA_JSON.read_text(encoding="utf-8"))
-            _schema_cache.update(data if isinstance(data, dict) else {})
-        except Exception as e:  # noqa: BLE001
-            _schema_cache["__error__"] = f"{type(e).__name__}: {e}"
-    return _schema_cache
-
-
-def _short(v, n: int = 80):
-    s = v if isinstance(v, str) else str(v)
-    return s if len(s) <= n else s[:n] + "…"
-
-
-def _schema_sync(table: str, keyword: str):
-    data = _load_schema_json()
-    if not table:
-        names = [k for k in data if not k.startswith("__")]
-        if keyword:
-            kw = keyword.lower()
-            names = [n for n in names if kw in n.lower()]
-        out = []
-        for n in names:
-            ent = data.get(n) or {}
-            if isinstance(ent, dict):
-                out.append({"table": n, "rows": ent.get("rows"), "file": ent.get("file")})
-            else:
-                out.append({"table": n})
-        return {
-            "count": len(out),
-            "tables": out,
-            "note": "另有运行期表：v5_chunks（文档块+向量）、entity_registry（实体注册表）、entity_candidates、alias_evidence、alias_conflicts、inbox_messages、inbox_items、pipeline_runs、ontology_version",
-        }
-    if table in data and isinstance(data[table], dict):
-        ent = data[table]
-        cols = {}
-        for cname, cinfo in (ent.get("columns") or {}).items():
-            if isinstance(cinfo, dict):
-                samples = cinfo.get("samples")
-                if isinstance(samples, list):
-                    samples = [_short(x, 60) for x in samples][:3]
-                cols[cname] = {
-                    "type": cinfo.get("type"),
-                    "distinct": cinfo.get("distinct"),
-                    "null_rate": cinfo.get("null_rate"),
-                    "samples": samples,
-                }
-            else:
-                cols[cname] = cinfo
-        return {"table": table, "rows": ent.get("rows"), "file": ent.get("file"), "columns": cols}
-    # 不在 schema.json 里：直接问 information_schema
-    conn = _pg()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            "select column_name, data_type from information_schema.columns where table_schema='public' and table_name=%s order by ordinal_position",
-            (table,),
-        )
-        rows = cur.fetchall()
-        if not rows:
-            return {"error": f"没有这张表: {table}"}
-        return {"table": table, "columns": [{"name": c, "type": t} for c, t in rows]}
-    finally:
-        conn.close()
-
-
 # ---------------- 实体注册表查找 ----------------
 
 def _entity_sync(name: str):
@@ -917,6 +933,51 @@ def _kuzu_connect():
     return db, conn
 
 
+_KUZU_DB = None
+_KUZU_CONN = None
+_KUZU_LAST_USED = 0.0
+_KUZU_IDLE_CLOSE = float(os.environ.get("V5_KUZU_IDLE_CLOSE", "60"))  # 闲置这么久就关（让管线换图文件）
+
+
+def _kuzu_conn():
+    """持 _kuzu_lock 时调：首次打开图，之后复用同一个只读连接（不再每次查询开/关 256MB 的图）。"""
+    global _KUZU_DB, _KUZU_CONN, _KUZU_LAST_USED
+    if _KUZU_CONN is None:
+        db, conn = _kuzu_connect()
+        _KUZU_DB, _KUZU_CONN = db, conn
+    _KUZU_LAST_USED = time.time()
+    return _KUZU_CONN
+
+
+def _kuzu_close() -> None:
+    """关掉缓存的 Kùzu 连接（调用方要持 _kuzu_lock，或启动/退出时单线程）。"""
+    global _KUZU_DB, _KUZU_CONN
+    conn, db = _KUZU_CONN, _KUZU_DB
+    _KUZU_CONN = _KUZU_DB = None
+    for o in (conn, db):
+        try:
+            if o is not None:
+                o.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _kuzu_idle_loop() -> None:
+    """闲置 _KUZU_IDLE_CLOSE 秒就关连接：本服务没在查图时，管线才能把 v5.kuzu 换名换上去。"""
+    while True:
+        time.sleep(10)
+        try:
+            if _KUZU_CONN is not None and time.time() - _KUZU_LAST_USED > _KUZU_IDLE_CLOSE:
+                if _kuzu_lock.acquire(timeout=1):
+                    try:
+                        if _KUZU_CONN is not None and time.time() - _KUZU_LAST_USED > _KUZU_IDLE_CLOSE:
+                            _kuzu_close()
+                    finally:
+                        _kuzu_lock.release()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _kuzu_query_sync(cypher: str):
     s = (cypher or "").strip()
     if not s:
@@ -927,7 +988,7 @@ def _kuzu_query_sync(cypher: str):
         return {"error": "图查询正忙（上一条查询还没返回），请稍后再试"}
     try:
         try:
-            db, conn = _kuzu_connect()
+            conn = _kuzu_conn()
         except Exception as e:  # noqa: BLE001
             return {"error": f"打不开 Kùzu 图（可能被别的进程占用）: {type(e).__name__}: {str(e)[:200]}"}
         try:
@@ -945,16 +1006,8 @@ def _kuzu_query_sync(cypher: str):
                 "truncated": truncated,
             }
         except Exception as e:  # noqa: BLE001
+            _kuzu_close()     # 出错就丢掉这条连接，下次重新打开
             return {"error": f"{type(e).__name__}: {str(e).strip()[:400]}"}
-        finally:
-            try:
-                conn.close()
-            except Exception:  # noqa: BLE001
-                pass
-            try:
-                db.close()
-            except Exception:  # noqa: BLE001
-                pass
     finally:
         _kuzu_lock.release()
 
@@ -1004,7 +1057,7 @@ def _kuzu_schema_sync(table: str, keyword: str, allowed_labels: list[str] | None
         return {"error": "图查询正忙（上一条查询还没返回），请稍后再试"}
     try:
         try:
-            db, conn = _kuzu_connect()
+            conn = _kuzu_conn()
         except Exception as e:  # noqa: BLE001
             return {"error": f"打不开 Kùzu 图（可能被别的进程占用）: {type(e).__name__}: {str(e)[:200]}"}
         try:
@@ -1049,16 +1102,8 @@ def _kuzu_schema_sync(table: str, keyword: str, allowed_labels: list[str] | None
                 out["connections"] = conns  # [source table, destination table]
             return out
         except Exception as e:  # noqa: BLE001
+            _kuzu_close()
             return {"error": f"{type(e).__name__}: {str(e).strip()[:400]}"}
-        finally:
-            try:
-                conn.close()
-            except Exception:  # noqa: BLE001
-                pass
-            try:
-                db.close()
-            except Exception:  # noqa: BLE001
-                pass
     finally:
         _kuzu_lock.release()
 
@@ -1415,11 +1460,181 @@ def _load_token() -> str:
     raise SystemExit(f"缺少 token：设 V5_MCP_TOKEN，或在 {path} 写一行 token")
 
 
+def _meta_snapshot() -> dict:
+    """v5_meta 单行（数据版本指针，10_meta 写）；表没建/读不到就返回空。"""
+    try:
+        conn = _pg()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT data_version, built_at, chunk_count, doc_count, source_count FROM v5_meta WHERE id=1")
+                row = cur.fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return {}
+        return {
+            "data_version": row[0],
+            "built_at": row[1].isoformat() if row[1] else None,
+            "chunk_count": row[2],
+            "doc_count": row[3],
+            "source_count": row[4],
+        }
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def clear_caches(reason: str = "") -> dict:
+    """清本进程内的结果/结构缓存 + 关掉缓存的 Kùzu 连接（数据/本体/授权变了之后用）。
+    管线 10_meta 收尾会 POST /cache/clear 调它；也供测试直接调。失败项记进 errors，不影响其它。"""
+    global _DB_TABLES_CACHE
+    done: list[str] = []
+    errors: list[str] = []
+    try:
+        _search_cache_clear(); done.append("search")
+    except Exception as e:  # noqa: BLE001
+        errors.append("search:" + str(e)[:60])
+    try:
+        with _GUARD_LOCK:
+            _ACTOR_CACHE.clear()
+        done.append("actor")
+    except Exception as e:  # noqa: BLE001
+        errors.append("actor:" + str(e)[:60])
+    try:
+        _DB_TABLES_CACHE = None; done.append("db_tables")
+        import agent_tools as T
+        with T._CACHE_LOCK:
+            T._CACHE.clear()
+        done.append("agent_tools")
+    except Exception as e:  # noqa: BLE001
+        errors.append("agent_tools:" + str(e)[:60])
+    try:
+        from retrieval import tables_v5 as TV
+        TV.clear_cache(); done.append("tables_v5")
+        from retrieval import graph_v5 as GV
+        GV.clear_cache(); done.append("graph_v5")
+        from retrieval import sales_scope as SS, docs_v5 as DV, policy as PL, actor as AC
+        SS._CACHE.clear()
+        DV._embed_query.cache_clear()
+        PL.load_roles.cache_clear()
+        AC._ontology_node_types.cache_clear()
+        done.append("retrieval_misc")
+    except Exception as e:  # noqa: BLE001
+        errors.append("retrieval:" + str(e)[:60])
+    try:
+        if _kuzu_lock.acquire(timeout=5):
+            try:
+                _kuzu_close()
+                done.append("kuzu_conn")
+            finally:
+                _kuzu_lock.release()
+    except Exception as e:  # noqa: BLE001
+        errors.append("kuzu:" + str(e)[:60])
+    out = {"status": "ok", "cleared": done}
+    if errors:
+        out["errors"] = errors
+    if reason:
+        out["reason"] = str(reason)[:120]
+    print("[cache] clear", reason or "", done, errors or "", flush=True)
+    return out
+
+
+@server.custom_route("/cache/clear", methods=["POST"])
+async def cache_clear(request):
+    from starlette.responses import JSONResponse
+
+    return JSONResponse(clear_caches("http"))
+
+
+@server.custom_route("/roles/rebuild", methods=["POST"])
+async def roles_rebuild(request):
+    """权限管理改了 v5_user_permissions 之后：重算每用户 v5_u_<uid> 的 GRANT + 清缓存。"""
+    from starlette.responses import JSONResponse
+
+    try:
+        with _ROLES_REBUILD_LOCK:
+            ensure_sql_roles()
+        out = clear_caches("roles-rebuild")
+        return JSONResponse({"status": "ok", "roles": "rebuilt", "cleared": out.get("cleared")})
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"status": "error", "error": f"{type(e).__name__}: {str(e)[:200]}"},
+                            status_code=500)
+
+
+def _upsert_candidate_node(cid: str, name: str, ctype: str = "candidate") -> dict:
+    """候选转正 → 写进 Kùzu 图：节点表名 = type（默认 candidate）；没有这张表就建最小表 (_key, name)。
+    Kùzu 一个文件同时只能一个进程（本进程里也是）读写 → 先关掉本进程只读连接，开读写写完再关。"""
+    import kuzu
+    label = re.sub(r"[^a-z0-9_]", "", str(ctype or "").lower()) or "candidate"
+    if _kuzu_lock.acquire(timeout=10):
+        try:
+            _kuzu_close()
+        finally:
+            _kuzu_lock.release()
+    try:
+        from retrieval import graph_v5 as GV
+        GV.clear_cache()
+    except Exception:  # noqa: BLE001
+        pass
+    path = GRAPH
+    if not path.is_absolute() and Path.cwd().resolve() != ROOT.resolve():
+        os.chdir(ROOT)
+    db = kuzu.Database(str(path))
+    conn = kuzu.Connection(db)
+    try:
+        res = conn.execute("CALL show_tables() RETURN *")
+        have = set()
+        while res.has_next():
+            rr = res.get_next()
+            have.add(str(rr[1]))
+        if label not in have:
+            conn.execute(f"CREATE NODE TABLE `{label}` (_key STRING, name STRING, PRIMARY KEY (_key))")
+        chk = conn.execute(f"MATCH (n:`{label}` {{_key: $key}}) RETURN n._key", {"key": cid})
+        if chk.has_next():
+            conn.execute(f"MATCH (n:`{label}` {{_key: $key}}) SET n.name = $name", {"key": cid, "name": name})
+        else:
+            conn.execute(f"CREATE (n:`{label}` {{_key: $key, name: $name}})", {"key": cid, "name": name})
+        return {"status": "ok", "label": label, "key": cid, "name": name}
+    finally:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            db.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+@server.custom_route("/admin/candidate_node", methods=["POST"])
+async def candidate_node(request):
+    """候选转正写节点（{id, name, type?}）。调用方：experience admin.review_candidate。"""
+    from starlette.responses import JSONResponse
+
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    cid = str((body or {}).get("id") or "").strip()
+    name = str((body or {}).get("name") or "").strip()
+    ctype = str((body or {}).get("type") or "candidate").strip()
+    if not cid or not name:
+        return JSONResponse({"status": "error", "error": "缺少 id / name"}, status_code=400)
+    try:
+        out = await asyncio.to_thread(_upsert_candidate_node, cid, name, ctype)
+        return JSONResponse(out)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"status": "error", "error": f"{type(e).__name__}: {str(e)[:200]}"},
+                            status_code=500)
+
+
 @server.custom_route("/health", methods=["GET"])
 async def health(request):
     from starlette.responses import JSONResponse
 
-    return JSONResponse({"status": "ok", "service": "v5-data"})
+    payload = {"status": "ok", "service": "v5-data"}
+    payload.update(_meta_snapshot())
+    return JSONResponse(payload)
 
 
 def _ingest_loop() -> None:
@@ -1434,17 +1649,15 @@ def _ingest_loop() -> None:
             res = ingest_jobs.process_one()
             if res:
                 print("[ingest]", _dumps(res), flush=True)
+                _search_cache_clear()     # 新 inbox 块进来了：清检索结果缓存（作者马上能搜到）
         except Exception as e:  # noqa: BLE001
             print("[ingest] error", type(e).__name__, str(e)[:200], flush=True)
         time.sleep(3)
 
 
 def _warmup_models() -> None:
-    """启动后后台预加载 bge-m3 / reranker（持检索锁，避免第一条查询和 warmup 同时加载双份模型）。"""
-    try:
-        _search_lock.acquire()
-    except Exception:  # noqa: BLE001
-        return
+    """启动后后台预加载 bge-m3 / reranker。
+    各自带模型锁（retrieve_v5._MODEL_LOCK / rerank_v5._LOCK）→ 第一条查询进来时不会重复加载。"""
     try:
         import rerank_v5
         import retrieve_v5
@@ -1454,8 +1667,6 @@ def _warmup_models() -> None:
         print("[warmup] bge-m3 + reranker loaded", flush=True)
     except Exception as e:  # noqa: BLE001
         print("[warmup] failed:", type(e).__name__, str(e)[:200], flush=True)
-    finally:
-        _search_lock.release()
 
 
 def main() -> None:
@@ -1471,6 +1682,7 @@ def main() -> None:
         print("[sql-roles] init failed:", type(e).__name__, str(e)[:200], flush=True)
     threading.Thread(target=_ingest_loop, daemon=True, name="v5-ingest-worker").start()
     threading.Thread(target=_warmup_models, daemon=True, name="v5-warmup").start()
+    threading.Thread(target=_kuzu_idle_loop, daemon=True, name="v5-kuzu-idle").start()
     app = server.streamable_http_app(
         streamable_http_path="/mcp",
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
