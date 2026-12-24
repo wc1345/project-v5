@@ -204,15 +204,66 @@ def create_draft(uid: str, body: dict) -> dict:
         conn.close()
 
 
+# ---- 可见性（org 角色，12-24）----
+_FINANCE_KINDS = ("expense", "payment", "travel_advance", "advance", "fund_transfer",
+                  "reimbursement", "expense_claim")
+_FINANCE_WORDS = ("报销", "付款", "请款", "调拨", "票据", "印鉴")
+_HR_KINDS = ("meeting", "training", "onboarding", "offboarding", "contract")
+_HR_WORDS = ("会议", "培训", "入职", "离职", "合同", "协议")
+
+
+def _org_viewer(cur, uid: str) -> dict:
+    """组织可见性身份：总经理/执行董事/监事 → all；部门负责人 → depts；财务部/人事部负责人 → finance/hr。"""
+    v = {"all": False, "finance": False, "hr": False, "depts": set()}
+    cur.execute("SELECT employee_id, position, roles FROM real_employee WHERE uid=%s", (str(uid),))
+    r = cur.fetchone()
+    if not r:
+        return v
+    eid, pos, roles = r[0], r[1], (r[2] or [])
+    if pos == "总经理" or "执行董事" in roles or "监事" in roles:
+        v["all"] = True
+    cur.execute("SELECT name FROM real_department WHERE head_emp=%s", (eid,))
+    heads = {x[0] for x in cur.fetchall()}
+    v["depts"] = heads
+    v["finance"] = "财务部" in heads
+    v["hr"] = "人事部" in heads
+    return v
+
+
+def _can_view(cur, uid: str, applicant_uid: str, kind: str, title: str) -> bool:
+    """组织角色能否看这张单：总经理/执行董事/监事=全部；部门负责人=本部门；财务/人事负责人=归口类别。"""
+    if str(uid) == str(applicant_uid):
+        return True
+    v = _org_viewer(cur, uid)
+    if v["all"]:
+        return True
+    k = str(kind or "").lower()
+    t = str(title or "")
+    if v["finance"] and (k in _FINANCE_KINDS or any(w in t for w in _FINANCE_WORDS)):
+        return True
+    if v["hr"] and (k in _HR_KINDS or any(w in t for w in _HR_WORDS)):
+        return True
+    if v["depts"]:
+        cur.execute("SELECT department FROM real_employee WHERE uid=%s", (str(applicant_uid),))
+        ar = cur.fetchone()
+        if ar and ar[0] in v["depts"]:
+            return True
+    return False
+
+
 def list_requests(uid: str, box: str = "mine", is_boss: bool = False, limit: int = 100) -> dict:
     box = str(box or "mine").strip().lower()
     if box not in ("mine", "todo", "all"):
         box = "mine"
-    if box == "all" and not is_boss:
-        return {"error": "box=all 只有 boss 能看"}
     conn = auth.v5_connect(options="-c statement_timeout=10000")
     try:
         with conn.cursor() as cur:
+            filter_view = False
+            if box == "all" and not is_boss:
+                v = _org_viewer(cur, uid)
+                if not (v["all"] or v["finance"] or v["hr"] or v["depts"]):
+                    return {"error": "box=all 只有 boss / 总经理 / 监事 / 部门负责人（财务/人事）能看"}
+                filter_view = not v["all"]
             where, params = "", []
             if box == "mine":
                 where = "WHERE r.applicant_uid = %s"
@@ -222,13 +273,16 @@ def list_requests(uid: str, box: str = "mine", is_boss: bool = False, limit: int
                          "WHERE s0.request_id=r.id AND s0.approver_uid=%s AND s0.status='pending' "
                          "AND s0.seq = (SELECT min(s.seq) FROM approval_step s WHERE s.request_id=r.id AND s.status='pending'))")
                 params = [str(uid)]
+            sql_limit = 300 if filter_view else int(limit)
             cur.execute(
                 "SELECT r.id, r.kind, r.title, r.applicant_uid, coalesce(u.username, r.applicant_uid), "
                 "r.amount, r.status, r.created_at, r.submitted_at "
                 "FROM approval_request r LEFT JOIN app_user u ON u.uid = r.applicant_uid "
-                + where + " ORDER BY r.created_at DESC LIMIT %s", (*params, int(limit)),
+                + where + " ORDER BY r.created_at DESC LIMIT %s", (*params, sql_limit),
             )
             rows = cur.fetchall()
+            if filter_view:
+                rows = [x for x in rows if _can_view(cur, uid, x[3], x[1], x[2])][:int(limit)]
             items = []
             for r in rows:
                 cs = _current_step(cur, r[0])
@@ -267,7 +321,8 @@ def get_request(uid: str, rid: str, is_boss: bool = False) -> dict:
                       "approverName": s[3] or s[2] or "", "roleLabel": s[4], "status": s[5],
                       "comment": s[6], "decidedAt": s[7].isoformat() if s[7] else None}
                      for s in cur.fetchall()]
-            allowed = is_boss or r[2] == uid or any(s["approverUid"] == uid for s in steps)
+            allowed = (is_boss or r[2] == uid or any(s["approverUid"] == uid for s in steps)
+                       or _can_view(cur, uid, r[2], r[1], r[4]))
             if not allowed:
                 return {"error": "无权查看这条申请"}
             cur.execute("SELECT at, actor, action, detail FROM approval_event WHERE request_id=%s ORDER BY id", (rid,))
