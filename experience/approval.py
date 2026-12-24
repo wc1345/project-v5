@@ -11,11 +11,14 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 
 from . import agent as AG
 from . import auth
 from . import real_org as RO
+
+_NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def _emp_of(uid: str) -> str:
@@ -142,12 +145,23 @@ def _travel_meal_rates(dest: str) -> tuple:
 
 
 def _num(v):
+    """数值解析（容忍模型写成长串）：'150' → 150；'省外 50 元/天 × 3 天 = 150 元' → 取 = 后面最后一个数 150；
+    没有 = 就取整串最后一个数。"""
     if isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
         return float(v)
+    s = str(v or "").strip()
+    if not s:
+        return None
     try:
-        return float(str(v).strip())
+        return float(s)
+    except Exception:  # noqa: BLE001
+        pass
+    tail = s.rsplit("=", 1)[-1] if "=" in s else s
+    nums = _NUM_RE.findall(tail) or _NUM_RE.findall(s)
+    try:
+        return float(nums[-1]) if nums else None
     except Exception:  # noqa: BLE001
         return None
 
@@ -161,7 +175,7 @@ def _travel_amount_check(cur, uid: str, kind: str, title: str, fields, amount):
     if k != "expense" or not any(x in t or x in json.dumps(f, ensure_ascii=False) for x in ("差旅", "出差")):
         return errs, warns
     if not any(x in f for x in ("destination", "days", "nights", "hotel", "meals", "local", "train")):
-        return errs, ["未按差旅字段模板填（destination/days/nights/hotel/train/meals/local），服务端无法重算应报金额"]
+        return ["差旅报销 fields 必须用固定键（destination/days/nights/hotel/train/meals/local，数值型），服务端要按制度重算应报金额"], warns
     dest = str(f.get("destination") or "").strip()
     days = _num(f.get("days"))
     nights = _num(f.get("nights"))
@@ -274,6 +288,14 @@ def create_draft(uid: str, body: dict) -> dict:
     basis = body.get("basis")
     amount = body.get("amount")
     steps = body.get("steps") if isinstance(body.get("steps"), list) else None
+    # 差旅报销：必须在建草稿时就按固定字段模板填（否则提交时服务端没法按制度重算金额）
+    if kind == "expense":
+        _txt = f"{title} {json.dumps(fields, ensure_ascii=False)}"
+        if ("差旅" in _txt or "出差" in _txt) and not any(
+                k in fields for k in ("destination", "days", "nights", "hotel", "train", "meals", "local")):
+            return {"error": "差旅报销 fields 必须用固定键（数值型）：destination, days, nights, hotel, train, meals, local, reason；"
+                             "例如 {\"destination\":\"北京\",\"days\":3,\"nights\":2,\"hotel\":1500,\"train\":1200,"
+                             "\"meals\":150,\"local\":90,\"reason\":\"...\"}；不要用中文键"}
     conn = auth.v5_connect(options="-c statement_timeout=10000")
     try:
         with conn.cursor() as cur:
