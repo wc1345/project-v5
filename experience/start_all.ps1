@@ -1,6 +1,6 @@
-# Start V5 local services with health gates (5432 / 5433 -> 8771 MCP -> 8787 experience).
+# Start V5 local services with health gates (5432 -> 8771 MCP -> 8787 experience).
 # Usage:  .\experience\start_all.ps1
-# PG 5432 is the pg17 service (do not stop/start without admin); 5433 belongs to Docker Yuxi.
+# PG 5432 is the pg17 service (do not stop/start without admin). 12-24 起不再依赖砚台/5433。
 param()
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -22,7 +22,6 @@ function Wait-Tcp([int]$Port, [int]$Seconds = 30) {
 
 $down = @()
 if (-not (Test-Tcp 5432)) { $down += '5432(v5 PG / pg17 service)' }
-if (-not (Test-Tcp 5433)) { $down += '5433(Yuxi PG / Docker)' }
 
 if (-not (Test-Tcp 8771)) {
     $log = Join-Path $v5 'data\v5\logs'

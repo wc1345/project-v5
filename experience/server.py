@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""平台层体验接口服务（web/ 前端 ↔ 砚台平台 / V5 图谱）。
+"""平台层体验接口服务（本地账号 + 本地模型配置 + V5 知识层）。
 
-web/ 的接口契约见 v5 仓库 docs/体验层接口契约.md；本服务把 web 要的 /api/* 转给
-砚台平台（/api/auth/token + /api/v1/agents/sessions + items）+ 本地 V5 图谱。
+2026-12-24：登录/用户/部门/模型配置从砚台搬进本地（v5 PG 的 app_user / app_department；
+模型配置在 platform/.env 的 V5_LLM_*），不再依赖砚台 5050。
+web/ 的接口契约见 v5 仓库 docs/体验层接口契约.md。
 
 启动（platform 目录下，用 E:\\项目\\.venv）：
     E:\\项目\\.venv\\Scripts\\python.exe -m experience.server
@@ -11,52 +12,54 @@ web/ 的接口契约见 v5 仓库 docs/体验层接口契约.md；本服务把 w
     .\\experience\\start.ps1
 
 接口：
-    POST /api/auth/login            转砚台 /api/auth/token（表单）→ {token, user}
-    GET  /api/auth/me               转砚台 /api/auth/me
-    POST /api/auth/logout           204（砚台无服务端登出）
-    GET  /api/health                {ok, service, time, yuxi}
-    POST /api/agent/stream          建/复用砚台会话 → SSE status / result / done
+    POST /api/auth/login            → {token, user}（本地 app_user + argon2 + JWT）
+    GET  /api/auth/me               本地 JWT 验签 → user
+    POST /api/auth/logout           204
+    GET  /api/health                {ok, service, time, deps{auth,mcp,pg}}
+    POST /api/agent/stream          SSE status / result / done
     POST /api/agent/ask             一次返回 AgentResult + requestId
     GET  /api/graph/search?q=       V5 图实体搜索
     GET  /api/graph/neighbors?focus=&depth=
 
-环境变量：
-    V5_YUXI_BASE        默认 http://127.0.0.1:5050
-    V5_BFF_HOST/PORT    默认 127.0.0.1:8787（web 的 vite 代理目标）
-    V5_YUXI_AGENT       默认 v5（砚台里 V5 数据助手的 slug）
+环境变量（platform/.env 里的同名键也认）：
+    V5_BFF_HOST/PORT    默认 127.0.0.1:8787
     V5_ROOT             默认 E:\\项目\\v5（借 retrieval.graph_v5 读图）
-    V5_GRAPH_PATH       默认 E:\\v5_graph\\v5.kuzu
-    V5_ROLE_MAP         可选，JSON：{"用户名": "boss|sales|rd|admin"}，覆盖默认角色映射
+    V5_GRAPH_PATH       默认 v5_export/kuzu/v5.kuzu
+    V5_ROLE_MAP         可选，JSON：{"uid": "boss|sales|rd|admin"}，覆盖默认角色映射
+    V5_PG_*             v5 PG 连接（默认 127.0.0.1:5432 / 库 v5 / 用户 postgres）
+    V5_LLM_BASE_URL / V5_LLM_API_KEY / V5_LLM_MODEL   模型配置（scenario._planner_cfg）
+    V5_JWT_SECRET       本地登录 token 的签名密钥
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import admin as ADM
+from . import approval as APV
+from . import auth
 from . import blocks as B
 from . import request_log as RL
 from . import usage as U
 
 HERE = Path(__file__).resolve().parent
 PLATFORM_ROOT = HERE.parent
-V5_ROOT = Path(os.environ.get("V5_ROOT", r"E:\项目\v5"))
+_V5_ROOT_RAW = auth._setting("V5_ROOT", "")
+V5_ROOT = Path(_V5_ROOT_RAW) if _V5_ROOT_RAW else Path(".")   # 缺 V5_ROOT 时 main() 直接退出（不默默猜）
 os.environ.setdefault("V5_GRAPH_PATH", "v5_export/kuzu/v5.kuzu")
 
-YUXI_BASE = os.environ.get("V5_YUXI_BASE", "http://127.0.0.1:5050").rstrip("/")
 HOST = os.environ.get("V5_BFF_HOST", "127.0.0.1")
 PORT = int(os.environ.get("V5_BFF_PORT", "8787"))
-AGENT_SLUG = os.environ.get("V5_YUXI_AGENT", "v5")
 GRAPH_ROLE = os.environ.get("V5_GRAPH_ROLE", "boss")   # 图谱接口目前用 boss 视角全量
 
 ROLE_LABELS = {"boss": "老板", "sales": "销售", "rd": "研发", "admin": "行政"}
@@ -118,48 +121,19 @@ class YuxiError(Exception):
         self.message = message
 
 
-def _yuxi(method: str, path: str, token: str | None = None, body: dict | None = None,
-          form: dict | None = None, headers: dict | None = None, timeout: float = 60) -> dict:
-    h = {"Accept": "application/json"}
-    if token:
-        h["Authorization"] = "Bearer " + token
-    if headers:
-        h.update(headers)
-    data = None
-    if form is not None:
-        data = urllib.parse.urlencode(form).encode("utf-8")
-        h["Content-Type"] = "application/x-www-form-urlencoded"
-    elif body is not None:
-        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        h["Content-Type"] = "application/json"
-    req = urllib.request.Request(YUXI_BASE + path, data=data, headers=h, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        msg = f"HTTP {e.code}"
-        try:
-            d = json.loads(e.read())
-            det = d.get("detail") or d.get("message") or d.get("error")
-            if isinstance(det, list) and det:
-                det = det[0].get("msg") if isinstance(det[0], dict) else str(det[0])
-            if det:
-                msg = str(det)
-        except Exception:  # noqa: BLE001
-            pass
-        raise YuxiError(e.code, msg) from None
-    except Exception as e:  # noqa: BLE001
-        raise YuxiError(502, f"砚台不可达：{type(e).__name__}: {e}") from None
+def _me(token: str) -> dict:
+    """本地 JWT → 用户行（uid/username/role/department_name）。无效/过期抛 YuxiError(401)。"""
+    u = auth.user_from_token(token)
+    if not u:
+        raise YuxiError(401, "登录已过期，请重新登录")
+    return u
 
 
 # ---------------- 用户 / 角色映射 ----------------
 
 def _has_hr_perm(uid: str) -> bool:
     try:
-        import psycopg2
-        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3,
-                                     options="-c statement_timeout=15000")
+        conn = auth.v5_connect(options="-c statement_timeout=15000")
         try:
             with conn.cursor() as cur:
                 cur.execute(
@@ -219,38 +193,10 @@ def _web_user(y: dict) -> dict:
     return out
 
 
-def _yuxi_retry(method: str, path: str, token: str | None = None, body: dict | None = None,
-                form: dict | None = None, headers: dict | None = None,
-                timeout: float = 60, attempts: int = 3) -> dict:
-    """_yuxi + 短重试：只对 5xx/断连（YuxiError.status >= 500）重试，4xx 直接抛。
-    POST 重试必须由调用方传同一个 Idempotency-Key（砚台按 key 去重，不会重复执行）。"""
-    last: YuxiError | None = None
-    for i in range(max(1, attempts)):
-        try:
-            return _yuxi(method, path, token=token, body=body, form=form, headers=headers, timeout=timeout)
-        except YuxiError as e:
-            last = e
-            if e.status < 500 or i == attempts - 1:
-                raise
-            time.sleep(0.6 * (i + 1))
-    raise last or YuxiError(502, "砚台不可达")
-
-
-def _yuxi_get(token: str, path: str, attempts: int = 3, timeout: float = 60) -> dict:
-    """GET 请求带短重试：Yuxi/网络短暂抖动（502/503/504/断连）不一次就判死。"""
-    return _yuxi_retry("GET", path, token=token, timeout=timeout, attempts=attempts)
-
-
-def _me(token: str) -> dict:
-    return _yuxi_get(token, "/api/auth/me", attempts=3, timeout=30)
-
-
 def _user_scopes(uid: str) -> list[str]:
     """用户 → 权限中间表 → 可见 scope（internal / sales / rd / admin / hr ...）。没有授权就是空。"""
     try:
-        import psycopg2
-        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3,
-                                     options="-c statement_timeout=15000")
+        conn = auth.v5_connect(options="-c statement_timeout=15000")
         try:
             with conn.cursor() as cur:
                 cur.execute(
@@ -264,11 +210,68 @@ def _user_scopes(uid: str) -> list[str]:
         return []
 
 
-def _health_deps() -> dict:
-    """健康探针：砚台 / MCP / v5 PG 三样都报出来（前端/运维能看是哪一环挂了）。"""
-    deps = {"yuxi": "down", "mcp": "down", "pg": "down"}
+def _data_version() -> str | None:
+    """v5_meta.data_version（管线 10_meta 写的版本指针）；没有/读不到返回 None。"""
     try:
-        deps["yuxi"] = _yuxi("GET", "/api/system/ready", timeout=3).get("status", "ok")
+        conn = auth.v5_connect(options="-c statement_timeout=3000")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("select data_version from v5_meta where id=1")
+                row = cur.fetchone()
+                return str(row[0]) if row and row[0] else None
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _internal_token() -> str:
+    """内部调用用（清缓存）：跟 MCP 共用 X-V5-Token（环境变量或 ~/.v5_mcp_token）。"""
+    t = os.environ.get("V5_MCP_TOKEN", "").strip()
+    if t:
+        return t
+    try:
+        p = Path.home() / ".v5_mcp_token"
+        if p.exists():
+            return p.read_text(encoding="utf-8").strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def _is_internal(headers) -> bool:
+    want = _internal_token()
+    got = (headers.get("X-V5-Token") or "").strip()
+    return bool(want and got and hmac.compare_digest(want, got))
+
+
+def clear_caches() -> list[str]:
+    """清本进程的缓存（管线 10_meta 写完 v5_meta 后 POST /api/cache/clear 调）。"""
+    cleared: list[str] = []
+    try:
+        from . import plan_graph
+        try:
+            plan_graph._TOOLS_CACHE.clear()
+        except Exception:  # noqa: BLE001
+            plan_graph._TOOLS_CACHE = {}
+        cleared.append("tools")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import scenario
+        scenario._CFG_CACHE = None
+        scenario._SCHEMA_TEXT = None
+        cleared.append("cfg+schema")
+    except Exception:  # noqa: BLE001
+        pass
+    return cleared
+
+
+def _health_deps() -> dict:
+    """健康探针：auth（本地账号库）/ MCP / v5 PG 三样都报出来（前端/运维能看是哪一环挂了）。"""
+    deps = {"auth": "down", "mcp": "down", "pg": "down"}
+    try:
+        deps["auth"] = "ok" if auth.ready() else "down"
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -286,9 +289,7 @@ def _health_deps() -> dict:
     except Exception:  # noqa: BLE001
         pass
     try:
-        import psycopg2
-        c = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3,
-                             options="-c statement_timeout=3000")
+        c = auth.v5_connect(options="-c statement_timeout=3000")
         try:
             with c.cursor() as cur:
                 cur.execute("select 1")
@@ -304,9 +305,7 @@ def _health_deps() -> dict:
 def _user_tables(uid: str) -> set[str]:
     """用户 → 权限中间表 → 可见表名集合（图接口按节点 type 套这份表名过滤）。"""
     try:
-        import psycopg2
-        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3,
-                                     options="-c statement_timeout=15000")
+        conn = auth.v5_connect(options="-c statement_timeout=15000")
         try:
             with conn.cursor() as cur:
                 cur.execute(
@@ -389,7 +388,7 @@ def _assemble_result(answer: str, turn_items: list[dict], uid: str, request_id: 
 
 def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
                        on_status=None, timeout: float = 300, on_tick=None,
-                       request_id: str | None = None) -> tuple[dict, str]:
+                       request_id: str | None = None, mode: str | None = None) -> tuple[dict, str]:
     """一整轮：先试计划-执行循环（失败回落砚台多轮链路）→ 取 items → AgentResult。
 
     request_id：这一整个请求的 id（外部可传：同一请求重入/续跑）；不传就新生成。
@@ -418,6 +417,11 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
         if rec is None or str(rec.get("uid")) != str(uid) or rec.get("question") != question:
             RL.prune()
             RL.create(request_id, uid, web_session_id, question)
+            if mode:
+                try:
+                    RL.update(request_id, mode=str(mode))
+                except Exception:  # noqa: BLE001
+                    pass
         elif rec.get("status") == "failed":
             # 上一次是失败的：这次当全新一次尝试——旧的幂等键不能再用（砚台会去重回原轮）
             RL.update(request_id, idem={}, yuxi={"sessionId": None, "turnId": None})
@@ -438,7 +442,7 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
             pe = None
             try:
                 from . import plan_graph
-                pe = plan_graph.run(str(uid), question, web_session_id, request_id=request_id)
+                pe = plan_graph.run(str(uid), question, web_session_id, request_id=request_id, mode=mode)
             except Exception:  # noqa: BLE001
                 pe = None
             if pe:
@@ -497,7 +501,8 @@ def _resume_in_background(token: str, uid: str, rid: str, rec: dict) -> None:
     def go() -> None:
         try:
             _run_yuxi_question(token, uid, str(rec.get("question") or ""),
-                               str(rec.get("webSession") or "ui"), request_id=rid)
+                               str(rec.get("webSession") or "ui"), request_id=rid,
+                               mode=rec.get("mode"))
         except Exception:  # noqa: BLE001  （失败已记进请求台账）
             pass
     threading.Thread(target=go, name=f"resume-{rid}", daemon=True).start()
@@ -506,9 +511,7 @@ def _resume_in_background(token: str, uid: str, rid: str, rec: dict) -> None:
 def _guess_entity_from_answer(answer: str) -> str | None:
     """回答正文里出现过的注册表实体名（最长优先）；用于给工作区「图谱」找一个落点。"""
     try:
-        import psycopg2
-        conn = psycopg2.connect(dbname="v5", user="postgres", host="127.0.0.1", connect_timeout=3,
-                                     options="-c statement_timeout=15000")
+        conn = auth.v5_connect(options="-c statement_timeout=15000")
         try:
             with conn.cursor() as cur:
                 cur.execute(
@@ -649,6 +652,22 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization") or ""
         return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
 
+    def _boss_user(self) -> dict | None:
+        """管理接口（权限管理 / 审核 / 候选转正）的闸：登录且 web 角色是 boss；不过就回错误、返 None。"""
+        tok = self._token()
+        if not tok:
+            self._err(401, 401, "未登录", "UNAUTHORIZED")
+            return None
+        try:
+            y = _me(tok)
+        except YuxiError as e:
+            self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+            return None
+        if _web_role(y) != "boss":
+            self._err(403, 403, "只有老板（boss）账号能调用管理接口", "FORBIDDEN")
+            return None
+        return y
+
     def _read_json(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(n) if n else b"{}"
@@ -671,10 +690,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/health":
                 deps = _health_deps()
-                y = deps["yuxi"]
-                self._json(200, {"ok": y == "ready" and deps["mcp"] == "ok" and deps["pg"] == "ok",
-                                 "service": "v5-experience", "yuxi": y, "deps": deps,
-                                 "time": datetime.now(timezone.utc).isoformat()})
+                body = {"ok": deps["auth"] == "ok" and deps["mcp"] == "ok" and deps["pg"] == "ok",
+                        "service": "v5-experience", "deps": deps,
+                        "time": datetime.now(timezone.utc).isoformat()}
+                dv = _data_version()
+                if dv:
+                    body["dataVersion"] = dv
+                self._json(200, body)
                 return
             if path == "/api/auth/me":
                 tok = self._token()
@@ -701,6 +723,76 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 uid = str(y.get("uid") or y.get("username") or "")
                 self._json(200, U.status(uid))
+                return
+            # ---- 每个账号自己的 agent：我是谁 / 我的收件箱 ----
+            if path in ("/api/agent/me", "/api/agent/inbox"):
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                from . import agent as AG   # noqa: PLC0415
+                if path == "/api/agent/me":
+                    prof = AG.get_profile(uid)
+                    names: list[str] = []
+                    try:
+                        from . import plan_graph   # noqa: PLC0415
+                        names = [t["name"] for t in plan_graph._tools(uid)]
+                    except Exception:  # noqa: BLE001
+                        pass
+                    self._json(200, {"uid": uid, "name": prof["name"], "persona": prof["persona"],
+                                     "tools": names, "inboxNew": AG.inbox_new_count(uid)})
+                    return
+                st = (q.get("status") or ["new"])[0]
+                self._json(200, AG.list_inbox(uid, st))
+                return
+            # ---- 审批流程（报销试点）：列表 / 详情 ----
+            if path == "/api/approvals" or path.startswith("/api/approvals/"):
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                is_boss = _web_role(y) == "boss"
+                if path == "/api/approvals":
+                    box = (q.get("box") or ["mine"])[0]
+                    res = APV.list_requests(uid, box, is_boss=is_boss)
+                else:
+                    rid = path[len("/api/approvals/"):].strip("/")
+                    if not rid or "/" in rid:
+                        self._err(404, 404, "not found", "NOT_FOUND")
+                        return
+                    res = APV.get_request(uid, rid, is_boss=is_boss)
+                if res.get("error"):
+                    msg = str(res["error"])
+                    code = 404 if "没有" in msg else (403 if ("无权" in msg or "只有" in msg) else 400)
+                    self._err(code, code, msg, "ERROR")
+                    return
+                self._json(200, res)
+                return
+            # ---- 管理接口（只有 boss 账号）：权限管理 / inbox 审核 / 候选转正 ----
+            if path in ("/api/admin/permissions", "/api/admin/inbox", "/api/admin/candidates"):
+                if not self._boss_user():
+                    return
+                if path == "/api/admin/permissions":
+                    self._json(200, ADM.list_permissions())
+                    return
+                if path == "/api/admin/inbox":
+                    st = (q.get("status") or ["pending"])[0]
+                    self._json(200, ADM.list_inbox(st))
+                    return
+                st = (q.get("status") or ["candidate"])[0]
+                self._json(200, ADM.list_candidates(st))
                 return
             if path == "/api/agent/result":
                 # 凭 requestId 取回结果（断线/重启后不用重新提问）：
@@ -800,21 +892,114 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/auth/login":
                 body = self._read_json()
-                try:
-                    d = _yuxi_retry("POST", "/api/auth/token", form={
-                        "username": str(body.get("username") or ""),
-                        "password": str(body.get("password") or ""),
-                    }, timeout=30, attempts=3)
-                except YuxiError as e:
-                    self._err(401, 401, "账号或密码不对" if e.status in (400, 401) else e.message,
-                              "INVALID_CREDENTIALS")
+                u = auth.verify_login(str(body.get("username") or ""), str(body.get("password") or ""))
+                if not u:
+                    self._err(401, 401, "账号或密码不对", "INVALID_CREDENTIALS")
                     return
-                self._json(200, {"token": d.get("access_token", ""), "user": _web_user(d)})
+                self._json(200, {"token": auth.make_token(u), "user": _web_user(u)})
                 return
             if path == "/api/auth/logout":
                 self.send_response(204)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+                return
+            if path == "/api/cache/clear":
+                # 内部钩子（跟 MCP 共用 X-V5-Token）：数据版本变了，清进程内缓存
+                if not _is_internal(self.headers):
+                    self._err(401, 401, "未授权", "UNAUTHORIZED")
+                    return
+                self._json(200, {"status": "ok", "cleared": clear_caches()})
+                return
+            if path == "/api/agent/inbox":
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                body = self._read_json()
+                if body.get("id") is None:
+                    self._err(400, 400, "缺少 id", "BAD_REQUEST")
+                    return
+                from . import agent as AG   # noqa: PLC0415
+                try:
+                    res = AG.mark_inbox(uid, int(body.get("id")), body.get("action") or "read")
+                except Exception as e:  # noqa: BLE001
+                    self._err(400, 400, str(e)[:120], "BAD_REQUEST")
+                    return
+                if res.get("error"):
+                    self._err(400, 400, res["error"], "BAD_REQUEST")
+                    return
+                self._json(200, res)
+                return
+            # ---- 审批流程（报销试点）：建草稿 / 提交 / 审批 ----
+            if path == "/api/approvals" or path.startswith("/api/approvals/"):
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                if path == "/api/approvals":
+                    res = APV.create_draft(uid, self._read_json())
+                else:
+                    m = re.match(r"^/api/approvals/([^/]+)/(submit|decision)$", path)
+                    if not m:
+                        self._err(404, 404, "not found", "NOT_FOUND")
+                        return
+                    rid, act = m.group(1), m.group(2)
+                    if act == "submit":
+                        res = APV.submit(uid, rid)
+                    else:
+                        body = self._read_json()
+                        res = APV.decide(uid, rid, body.get("action"), body.get("comment") or "")
+                if res.get("error"):
+                    msg = str(res["error"])
+                    code = 404 if "没有这个" in msg else (403 if ("无权" in msg or "只能" in msg or "还没轮到" in msg) else 400)
+                    self._err(code, code, msg, "ERROR")
+                    return
+                self._json(200, res)
+                return
+            if path in ("/api/admin/permissions", "/api/admin/inbox", "/api/admin/candidates"):
+                y = self._boss_user()
+                if not y:
+                    return
+                body = self._read_json()
+                uid = str(y.get("uid") or y.get("username") or "")
+                if path == "/api/admin/permissions":
+                    res = ADM.set_permission(body.get("uid"), body.get("perm"), body.get("action"))
+                    if res.get("error"):
+                        self._err(400, 400, res["error"], "BAD_REQUEST")
+                        return
+                    if res.get("changed"):
+                        res["mcp"] = ADM.rebuild_mcp_roles()
+                        res["cleared"] = clear_caches()
+                    self._json(200, res)
+                    return
+                if path == "/api/admin/inbox":
+                    res = ADM.review_inbox(body.get("itemId"), body.get("action"), uid,
+                                           body.get("note") or "", body.get("scope") or "")
+                    if res.get("error"):
+                        self._err(400, 400, res["error"], "BAD_REQUEST")
+                        return
+                    res["cleared"] = clear_caches()
+                    res["mcp"] = ADM.clear_mcp_caches()
+                    self._json(200, res)
+                    return
+                res = ADM.review_candidate(body.get("name"), body.get("action"), body.get("type") or "", uid)
+                if res.get("error"):
+                    self._err(400, 400, res["error"], "BAD_REQUEST")
+                    return
+                res["mcp"] = ADM.clear_mcp_caches()
+                self._json(200, res)
                 return
             if path == "/api/agent/stream":
                 self._stream()
@@ -838,8 +1023,10 @@ class Handler(BaseHTTPRequestHandler):
                         if rec and str(rec.get("uid")) != uid:
                             self._err(404, 404, "没有这个请求", "NOT_FOUND")
                             return
+                    md = str(body.get("mode") or "").strip().lower()
+                    md = md if md in ("task", "query") else None
                     res, rid = _run_yuxi_question(tok, uid, q, str(body.get("sessionId") or "ui"),
-                                                  request_id=rid_in)
+                                                  request_id=rid_in, mode=md)
                 except YuxiError as e:
                     self._err(e.status, e.status, e.message)
                     return
@@ -869,6 +1056,8 @@ class Handler(BaseHTTPRequestHandler):
             body = self._read_json()
             question = str(body.get("question") or "").strip()
             web_session = str(body.get("sessionId") or "ui")
+            mode = str(body.get("mode") or "").strip().lower()
+            mode = mode if mode in ("task", "query") else None
         except YuxiError as e:
             self._err(401 if e.status == 401 else 502, e.status, e.message)
             return
@@ -903,7 +1092,7 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             result, rid = _run_yuxi_question(tok, uid, question, web_session, on_status=on_status,
-                                             on_tick=on_tick, request_id=request_id)
+                                             on_tick=on_tick, request_id=request_id, mode=mode)
             # 不带 ui 字段 → 前端用本地 composer 从 blocks 生成 OpenUI
             self._sse("result", {"type": "result", "result": result})
             self._sse("done", {"type": "done", "requestId": rid})
@@ -915,9 +1104,34 @@ class Handler(BaseHTTPRequestHandler):
             self._sse("done", {"type": "done", "requestId": request_id})
 
 
+def _acquire_singleton():
+    """单实例锁：锁 experience/state/experience.lock（进程活着/被杀，OS 自动释放）。返回文件对象，进程活着要一直拿着。"""
+    p = HERE / "state" / "experience.lock"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    f = open(p, "a+b")
+    try:
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        try:
+            f.close()
+        except Exception:  # noqa: BLE001
+            pass
+        raise SystemExit(f"8787 已有实例在跑（{p} 被占用），别重复起")
+    return f
+
+
 def main() -> int:
+    if not auth._setting("V5_ROOT", ""):
+        raise SystemExit("缺少 V5_ROOT：在 platform/.env 里设 V5_ROOT=<v5 仓库的路径>")
+    _singleton = _acquire_singleton()   # noqa: F841 — 进程活着就一直拿着这把锁
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"[experience] http://{HOST}:{PORT}  →  砚台 {YUXI_BASE}  (agent={AGENT_SLUG})", flush=True)
+    print(f"[experience] http://{HOST}:{PORT}  (本地账号 + 本地模型配置；MCP 见 V5_MCP_URL)", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

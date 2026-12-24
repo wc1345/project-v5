@@ -23,8 +23,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PLATFORM_ROOT = HERE.parent
-V5_ROOT = Path(os.environ.get("V5_ROOT", r"E:\项目\v5"))
 MCP_URL = os.environ.get("V5_MCP_URL", "http://127.0.0.1:8771/mcp")
+
+
+def _v5_root() -> Path:
+    """v5 仓库路径：环境变量或 platform/.env 的 V5_ROOT（不再默默回退到写死的盘符路径）。"""
+    raw = os.environ.get("V5_ROOT", "").strip() or str(_platform_env().get("V5_ROOT") or "").strip()
+    if not raw:
+        raise RuntimeError("缺少 V5_ROOT：在 platform/.env 里设 V5_ROOT=<v5 仓库的路径>")
+    return Path(raw)
 
 _CFG_CACHE: tuple[float, dict] | None = None
 _SCHEMA_TEXT: str | None = None
@@ -86,41 +93,20 @@ def _platform_env() -> dict:
 
 
 def _planner_cfg() -> dict | None:
-    """读砚台库里的默认模型（provider + model + base_url + api_key）。"""
+    """读本地模型配置（platform/.env 的 V5_LLM_BASE_URL / V5_LLM_API_KEY / V5_LLM_MODEL）。
+    2026-12-24 从砚台库（config_options + model_providers）搬出，不再读砚台。"""
     global _CFG_CACHE
     now = time.time()
     if _CFG_CACHE and now - _CFG_CACHE[0] < 120:
         return _CFG_CACHE[1]
     try:
-        import psycopg2
-        from psycopg2.extras import RealDictCursor
-
         env = _platform_env()
-        conn = psycopg2.connect(
-            dbname=env.get("YUXI_PG_DB", "yuxi"), user=env.get("POSTGRES_USER", "postgres"),
-            password=env.get("POSTGRES_PASSWORD", ""), host=env.get("YUXI_PG_HOST", "127.0.0.1"),
-            port=int(env.get("YUXI_POSTGRES_PORT", "5433")), connect_timeout=3,
-        )
-        try:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("select value::text as v from config_options where key='system_options'")
-                row = cur.fetchone() or {}
-                so = json.loads((row.get("v") or "{}"))
-                spec = str(so.get("default_model") or "")
-                if ":" not in spec:
-                    return None
-                pid, mid = spec.split(":", 1)
-                cur.execute(
-                    "select base_url, api_key from model_providers where provider_id=%s", (pid,)
-                )
-                prow = cur.fetchone() or {}
-                base = str(prow.get("base_url") or "").rstrip("/")
-                key = str(prow.get("api_key") or "")
-                if not base or not key:
-                    return None
-                cfg = {"base_url": base, "api_key": key, "model": mid}
-        finally:
-            conn.close()
+        base = (os.environ.get("V5_LLM_BASE_URL") or env.get("V5_LLM_BASE_URL") or "").rstrip("/")
+        key = os.environ.get("V5_LLM_API_KEY") or env.get("V5_LLM_API_KEY") or ""
+        model = os.environ.get("V5_LLM_MODEL") or env.get("V5_LLM_MODEL") or ""
+        if not base or not key or not model:
+            return None
+        cfg = {"base_url": base, "api_key": key, "model": model}
         _CFG_CACHE = (now, cfg)
         return cfg
     except Exception:  # noqa: BLE001
@@ -165,7 +151,9 @@ def _schema_text() -> str:
     if _SCHEMA_TEXT is not None:
         return _SCHEMA_TEXT
     try:
-        data = json.loads((V5_ROOT / "data" / "v5" / "schema" / "schema.json").read_text(encoding="utf-8"))
+        data = json.loads((_v5_root() / "data" / "v5" / "schema" / "schema.json").read_text(encoding="utf-8"))
+    except RuntimeError:
+        raise
     except Exception:  # noqa: BLE001
         data = {}
     lines = []

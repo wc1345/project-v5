@@ -37,9 +37,46 @@ _PLAN_MAX_TOKENS = 2400        # 规划也在吃 reasoning token：1200 经常�
 _PLAN_MAX_TOKENS_RETRY = 3600  # 被 max_tokens 截断后放宽到这一档
 _COMPOSE_MAX_TOKENS = 3000
 _COMPOSE_MAX_TOKENS_RETRY = 4000
+# ---- 本地动作工具（不走 MCP，宿主直接调 experience 里的审批/流程函数）----
+_ACTION_TOOLS = [
+    {"name": "approval_create_draft",
+     "description": "生成一张申请单草稿（按制度办事用，不提交）。args: {kind, title, fields:{...}, basis:[{chunkId,quote}], amount, steps:[{approver_emp, role_label, basis:{chunkId,quote}}]}",
+     "args_schema": {"type": "object", "properties": {
+         "kind": {"type": "string"}, "title": {"type": "string"},
+         "fields": {"type": "object"}, "basis": {"type": "array"},
+         "amount": {"type": "number"}, "steps": {"type": "array"}}}},
+    {"name": "approval_submit",
+     "description": "提交已生成的申请单草稿（只有用户明确说确认提交/提交时才调）",
+     "args_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+    {"name": "approval_list",
+     "description": "查自己提交的申请单列表（box=mine 默认；可带 status 筛 draft/submitted/…）",
+     "args_schema": {"type": "object", "properties": {"box": {"type": "string"}, "status": {"type": "string"}}}},
+]
+_ACTION_NAMES = {t["name"] for t in _ACTION_TOOLS}
+
+
+def _local_action(tool: str, args: dict, uid: str) -> str:
+    """本地动作工具（不是 MCP）：审批草稿 / 提交 / 列表。返回 JSON 文本，跟 MCP 工具结果一个形状。"""
+    try:
+        from . import approval as APV
+        if tool == "approval_create_draft":
+            return json.dumps(APV.create_draft(uid, args or {}), ensure_ascii=False)
+        if tool == "approval_submit":
+            return json.dumps(APV.submit(uid, str((args or {}).get("id") or "")), ensure_ascii=False)
+        if tool == "approval_list":
+            res = APV.list_requests(uid, str((args or {}).get("box") or "mine"), is_boss=False)
+            st = str((args or {}).get("status") or "").strip()
+            if st and isinstance(res.get("items"), list):
+                res["items"] = [x for x in res["items"] if x.get("status") == st]
+            return json.dumps(res, ensure_ascii=False)
+    except Exception as e:  # noqa: BLE001
+        return json.dumps({"error": f"{type(e).__name__}: {str(e)[:200]}"}, ensure_ascii=False)
+    return json.dumps({"error": f"unknown action tool: {tool}"}, ensure_ascii=False)
+
+
 _HIST_LOCK = threading.Lock()
 _HISTORY: dict[str, list[dict]] | None = None
-_TOOLS_CACHE: tuple[float, list[dict]] | None = None
+_TOOLS_CACHE: dict[str, tuple[float, list[dict]]] = {}   # uid → (ts, tools)：按账号过滤后的工具表
 _LOG_RID: contextvars.ContextVar[str] = contextvars.ContextVar("plan_log_rid", default="")
 
 
@@ -98,13 +135,92 @@ def _history(uid: str, sid: str) -> list[dict]:
         return list(_load_hist().get(_hist_key(uid, sid)) or [])
 
 
-def _remember(uid: str, sid: str, q: str, a: str) -> None:
+_SQL_TABLE_RE = re.compile(r"(?i)\b(?:from|join)\s+\"?([a-z_][a-z0-9_]*)\"?")
+
+
+def _facts_from_executed(executed: list[dict], limit: int = 10) -> list[dict]:
+    """从本轮工具结果里抽关键数（label / value / scope）——给下一轮追问当「上一轮结论」。
+    只认 {columns, rows} 形状的结果（v5_sql / table_query / metric_query 都有）；
+    口径取该步的 note（没有就看结果里的 title/note）。"""
+    facts: list[dict] = []
+    for e in executed or []:
+        if len(facts) >= limit:
+            break
+        text = str(e.get("text") or "").strip()
+        if not text.startswith("{"):
+            continue
+        try:
+            obj = json.loads(text)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(obj, dict):
+            continue
+        rows = obj.get("rows")
+        cols = obj.get("columns")
+        note = str(e.get("note") or "").strip()
+        sc = (note or str(obj.get("title") or obj.get("note") or "").strip())[:120]
+        if not isinstance(rows, list) or not rows or not isinstance(cols, list) or not cols:
+            continue
+        for r in rows:
+            if len(facts) >= limit:
+                break
+            if isinstance(r, dict):
+                vals = [r.get(c) for c in cols]
+            elif isinstance(r, (list, tuple)):
+                vals = list(r)
+            else:
+                continue
+            if not vals:
+                continue
+            dims = [str(v) for v in vals[:-1] if v is not None and str(v).strip()]
+            vcol = str(cols[-1]) if cols else ""
+            if dims:
+                label = (vcol + "（" + " / ".join(dims) + "）") if vcol else " / ".join(dims)
+            else:
+                label = vcol or sc
+            facts.append({"label": label[:120], "value": str(vals[-1])[:60], "scope": sc})
+    return facts
+
+
+def _tables_from_executed(executed: list[dict]) -> list[str]:
+    """本轮用到的表（args.table / SQL 里的 FROM、JOIN）——给下一轮追问当「上轮查过什么」。"""
+    out: list[str] = []
+    for e in executed or []:
+        a = e.get("args") if isinstance(e.get("args"), dict) else {}
+        t = a.get("table")
+        if t:
+            out.append(str(t))
+        sql = str(a.get("sql") or "")
+        if sql:
+            for m in _SQL_TABLE_RE.finditer(sql):
+                out.append(m.group(1))
+    seen: set[str] = set()
+    uniq: list[str] = []
+    for x in out:
+        k = x.lower()
+        if k not in seen:
+            seen.add(k)
+            uniq.append(x)
+    return uniq[:12]
+
+
+def _remember(uid: str, sid: str, q: str, a: str, executed: list[dict] | None = None) -> None:
     with _HIST_LOCK:
         h = _load_hist()
         key = _hist_key(uid, sid)
         arr = list(h.get(key) or [])
         now = time.time()
-        arr.append({"q": q, "a": a, "ts": int(now)})
+        item: dict = {"q": q, "a": str(a)[:1200], "ts": int(now)}
+        try:
+            facts = _facts_from_executed(executed or [])
+            if facts:
+                item["facts"] = facts
+            tables = _tables_from_executed(executed or [])
+            if tables:
+                item["tables"] = tables
+        except Exception:  # noqa: BLE001
+            pass
+        arr.append(item)
         h[key] = arr[-6:]
         # 清理：30 天没动的会话历史删掉；key 太多时只留最近 500 个
         try:
@@ -128,32 +244,38 @@ def _remember(uid: str, sid: str, q: str, a: str) -> None:
 
 
 def _history_text(uid: str, sid: str) -> str:
-    rows = _history(uid, sid)[-3:]
-    return "\n".join(f"用户：{x.get('q','')}\n助手：{str(x.get('a',''))[:1200]}" for x in rows)
+    """最近 3 轮：问题 + 结论 + 关键数（按口径分组）+ 用到的表。老条目没有 facts 就只印问答。"""
+    blocks = []
+    for x in _history(uid, sid)[-3:]:
+        lines = [f"用户：{x.get('q','')}", f"助手：{str(x.get('a',''))[:1200]}"]
+        facts = x.get("facts") or []
+        if facts:
+            groups: dict[str, list[str]] = {}
+            for f in facts:
+                try:
+                    sc = str(f.get("scope") or "")
+                    s = f"{f.get('label','')} = {f.get('value','')}"
+                except Exception:  # noqa: BLE001
+                    continue
+                groups.setdefault(sc, []).append(s)
+            for sc, items in groups.items():
+                lines.append(("上一轮关键数（" + sc + "）：" if sc else "上一轮关键数：") + "；".join(items))
+        tables = x.get("tables") or []
+        if tables:
+            lines.append("上轮用到的表：" + "、".join(str(t) for t in tables[:12]))
+        blocks.append("\n".join(lines))
+    return "\n".join(blocks)
 
 
 def _user_identity(uid: str) -> str:
-    """当前登录用户（姓名/uid/部门）——给计划用的 prompt 带上，免得「我的下属」我不知道我是谁。"""
+    """当前登录用户（姓名/uid/部门）——给计划用的 prompt 带上，免得「我的下属」我不知道我是谁。
+    2026-12-24 从砚台库（users/departments）改读本地 v5 库的 app_user/app_department。"""
     try:
-        import psycopg2
-        env = S._platform_env()
-        conn = psycopg2.connect(
-            dbname=env.get("YUXI_PG_DB", "yuxi"), user=env.get("POSTGRES_USER", "postgres"),
-            password=env.get("POSTGRES_PASSWORD", ""), host=env.get("YUXI_PG_HOST", "127.0.0.1"),
-            port=int(env.get("YUXI_POSTGRES_PORT", "5433")), connect_timeout=3,
-        )
-        try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "select u.username, coalesce(d.name,''), u.role from users u "
-                    "left join departments d on d.id=u.department_id where u.uid=%s",
-                    (str(uid),),
-                )
-                row = cur.fetchone()
-            if row:
-                return f"{row[0]}（uid {uid}，部门 {row[1] or '未设置'}，平台角色 {row[2]}）"
-        finally:
-            conn.close()
+        from . import auth
+        u = auth.get_user(str(uid))
+        if u:
+            return (f"{u['username']}（uid {uid}，部门 {u.get('department_name') or '未设置'}，"
+                    f"平台角色 {u.get('role') or 'user'}）")
     except Exception:  # noqa: BLE001
         pass
     return f"uid {uid}"
@@ -177,17 +299,27 @@ async def _list_tools_async(uid: str) -> list[dict]:
 
 
 def _tools(uid: str) -> list[dict]:
-    global _TOOLS_CACHE
+    """按 uid 取这个 agent 的工具表：MCP 的全部工具 − 权限不够的 + profile 附加的。
+    12-24：按权限提前过滤（kuzu_query 只有 boss），免得模型去试没权限的表；缓存按 uid 分开。"""
     now = time.time()
-    if _TOOLS_CACHE and now - _TOOLS_CACHE[0] < 120:
-        return _TOOLS_CACHE[1]
+    hit = _TOOLS_CACHE.get(uid)
+    if hit and now - hit[0] < 120:
+        return hit[1]
     import asyncio
     last_err = ""
     for attempt in range(1, 4):  # 取工具列表失败（MCP 刚重启/短暂超时）重试最多 3 次
         try:
             tools = asyncio.run(_list_tools_async(uid))
             if tools:
-                _TOOLS_CACHE = (now, tools)
+                try:
+                    from . import agent as AG
+                    pol = AG.tool_policy(uid)
+                    deny, extra = set(pol.get("deny") or []), set(pol.get("extra") or [])
+                    tools = [t for t in tools if t["name"] not in deny or t["name"] in extra]
+                except Exception as e:  # noqa: BLE001
+                    _log(f"tool_policy fail（不过滤）: {type(e).__name__}: {str(e)[:120]}")
+                tools = list(tools) + list(_ACTION_TOOLS)     # 本地动作工具（审批草稿/提交/列表）
+                _TOOLS_CACHE[uid] = (now, tools)
                 return tools
             last_err = "empty_tools"
         except Exception as e:  # noqa: BLE001
@@ -199,10 +331,16 @@ def _tools(uid: str) -> list[dict]:
     return []
 
 
-def _plan_messages(uid: str, question: str, sid: str) -> list[dict]:
+def _plan_messages(uid: str, question: str, sid: str,
+                   only: set[str] | None = None, exclude: set[str] | None = None,
+                   task_hint: bool = False) -> list[dict]:
     import datetime
     tools = _tools(uid)
-    tool_txt = json.dumps(tools, ensure_ascii=False)
+    if only is not None:
+        tools = [t for t in tools if t["name"] in only]
+    if exclude:
+        tools = [t for t in tools if t["name"] not in exclude]
+    tool_txt = json.dumps(tools, ensure_ascii=False, separators=(",", ":"))
     schema = S._schema_text()
     hist = _history_text(uid, sid)
     sys = (
@@ -237,8 +375,36 @@ def _plan_messages(uid: str, question: str, sid: str) -> list[dict]:
         "8) 数据库表结构（表名: 列名）：\n" + schema + "\n"
         "8b) employee.department / department.name 的取值：交付一部、交付二部、产品部、人事行政部、售前方案部、"
         "客户成功部、市场部、平台研发部、总经办、算法研究部、财务部、销售部\n"
-        "9) 可用语义指标 key：" + S.SEMANTIC_METRICS
+        "9) 可用语义指标 key：" + S.SEMANTIC_METRICS + "\n"
+        "10) 按制度办事（task）：用户说「我要报销…」「帮我按制度申请…」这类要办成一件具体的事（不是只问规定）时：\n"
+        "  a) 先查制度原文：v5_search(dataset='real')（真实企业财务/人事制度：费用报销、差旅、资金支付等）；内部制度还可查 SOP；\n"
+        "  b) 再查要用的数据：申请人自己的 employee 记录（level/department/position/manager_id）、制度里提到的标准/岗位（用 v5_sql 查 employee 等表，按表结构写）；\n"
+        "  c) 缺关键信息（天数、金额、有没发票、是否已提前审批）就在 reply 里直接问，别猜；\n"
+        "  d) 算清楚后调 approval_create_draft 生成草稿（不要调 approval_submit）——草稿就是你能做的事，"
+        "不要说「V5 没有提交入口/要你自己去财务交单」；模板栏目没全拿到就照拿到的填、缺的写进 fields 的待补项：\n"
+        "     args={kind:'expense'等, title, fields:{申请单字段}, basis:[{chunkId, quote}], amount, steps:[{approver_emp, role_label, basis:{chunkId, quote}}]}\n"
+        "     - fields 优先照制度里的固定模板/附表来：先看制度/附件里有没有对应表单（如《会议申请表》《差旅费用报销单》等，附件可能单独成块，可用 grep 搜「申请表」「报销单」），"
+        "有就照模板的栏目名和顺序填（basis 里标上模板 chunkId）；没有模板（或找到的是别场景的表，如《会议申请表》是事前申请不是报销单）就按制度要求自己拟 fields，别漏制度点名要填的内容，别因为模板不匹配就不建草稿；\n"
+        "     - basis 必须来自你实际读到的制度 chunk（chunkId 原文里给的那个，quote 摘一句原话）；\n"
+        "     - steps 是审批链：照制度/模板上的审批栏，到 employee 表里找真实员工（approver_emp 填 employee_id，role_label 写角色）。"
+        "本套数据常用：销售部负责人 钟勇 EMP-0090（销售VP）；人事行政部负责人 钟亮 EMP-0120（HRBP）；财务部负责人 万辉 EMP-0128；"
+        "公司领导/总经理 孟霖 EMP-0001（CEO）。模板上的审批栏（如 部门负责人意见 / 人事部门意见 / 公司领导审批）每一栏都要到 employee 找对应的人，别偷懒写「待补」；"
+        "实在查不到才写并在正文说明——approver_emp 是「待补」的那一步会让整张草稿提交被拒；\n"
+        "     - steps 要完整覆盖制度里的审批层级（含按金额阈值加的上级：如 ≥1000 元要加总经理）；正文里提到的审批层级必须和 steps 一致，"
+        "不能正文说还要总经理、steps 却漏了；也不要说「没找到某人」却把他填进 steps；\n"
+        "  e) 草稿生成后，在回复里告诉用户：草稿号 AP-…、要点（能报多少/要补什么材料）、审批链、以及「确认提交请回复：提交 AP-…」；\n"
+        "  f) 只有用户明确说「确认提交 / 提交 AP-…」时，才调 approval_submit(id)；\n"
+        "  g) 只是问规定/标准/流程怎么走（如「住宿标准是多少」「报销要什么材料」）照原样回答，不要建草稿。\n"
+        "  h) 办事题别把 3 段都花在检索上：v5_search(dataset='real') 一般 1~2 次就够（换同义词反复搜同一件事没用）；"
+        "查到制度和员工信息后，最迟第 3 段的上半段就把 approval_create_draft 放进 steps 出草稿；"
+        "办事题的 JSON 顶层带上 task: true（例如 {\"task\":true,\"steps\":[...],\"more\":false}），问答不用带。"
     )
+    if only is not None:
+        sys += ("\n【本轮特别指示】只允许调用这些工具：" + "、".join(sorted(only)) +
+                "；不要再调用检索/查询工具。依据前面已拿到的结果直接出草稿，缺的栏目写「待补」。")
+    if task_hint and only is None:
+        sys += ("\n【已识别为办事 task】按第 10 条办：先查制度(real)+查员工，算清后调 approval_create_draft 出草稿；"
+                "JSON 顶层带 task:true；别一直查，也别当问答答完就完。")
     user = (("最近对话：\n" + hist + "\n\n") if hist else "") + f"用户问题：{question}\n只输出 JSON。"
     return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 
@@ -267,8 +433,11 @@ def _clean_plan(obj, valid_names: set[str], allow_done: bool = False):
             stp["note"] = note
         steps.append(stp)
     if steps:
-        return {"kind": "steps", "steps": steps, "more": bool(obj.get("more")),
-                "hint": str(obj.get("hint") or "").strip()[:300]}
+        out = {"kind": "steps", "steps": steps, "more": bool(obj.get("more")),
+               "hint": str(obj.get("hint") or "").strip()[:300]}
+        if obj.get("task") is True:
+            out["task"] = True      # 办事（task）题：宿主据此走「阶段→工具白名单」
+        return out
     if allow_done and obj.get("done") is True:
         return {"kind": "done"}
     reply = str(obj.get("reply") or "").strip()
@@ -309,18 +478,31 @@ _PLAN_FORMS = ('{"steps":[{"tool":"工具名","args":{...}}],"more":false,"hint"
 
 def _plan(uid: str, question: str, sid: str, base_msgs: list[dict] | None = None,
           allow_done: bool = False, hard_deadline: float | None = None,
-          usage: dict | None = None):
+          usage: dict | None = None, only: set[str] | None = None,
+          exclude: set[str] | None = None, task_hint: bool = False):
     """出计划：规划调用失败（空响应/超时/被截断/不是合法 JSON）后原地重试，
     最多重试 _PLAN_RETRIES 次，且受 _PLAN_DEADLINE 总时限约束；全失败才返回 None 回落砚台。
     base_msgs：续段的起点消息（含上一段结果）；不传就用首段 _plan_messages。
     allow_done：续段允许 {"steps":[],"done":true} 表示查够了。
+    only：本轮只准用这些工具（task 阶段白名单，force_draft 时 = {approval_create_draft}）；
+    exclude：本轮禁用的工具（配额用完的）。
     返回 (plan, msgs, raw)；失败返回 None。"""
     tools = _tools(uid)
+    if only is not None:
+        tools = [t for t in tools if t["name"] in only]
+    if exclude:
+        tools = [t for t in tools if t["name"] not in exclude]
     valid = {t["name"] for t in tools}
     if not valid:
         _log("plan fail: 拿不到工具列表（MCP 8771 未起或鉴权失败）")
         return None
-    msgs = list(base_msgs) if base_msgs is not None else _plan_messages(uid, question, sid)
+    msgs = list(base_msgs) if base_msgs is not None else _plan_messages(uid, question, sid,
+                                                                       only=only, exclude=exclude,
+                                                                       task_hint=task_hint)
+    if base_msgs is not None and only is not None:
+        msgs = list(base_msgs) + [{"role": "user", "content":
+                                   "本轮只允许调用这些工具：" + "、".join(sorted(only)) +
+                                   "；不要再查新的东西，依据上面已拿到的结果直接出草稿（缺的栏目写「待补」）。"}]
     max_tokens = _PLAN_MAX_TOKENS
     deadline = time.monotonic() + _PLAN_DEADLINE
     if hard_deadline is not None:
@@ -408,6 +590,7 @@ _ANSWER_SYS = (
     "- 每个数字都必须能在下面的步骤结果里找到（或由它们直接相加/相除得到）；找不到的数不要写，宁可不写或说没有；\n"
     "- 步骤抬头里的「口径」写的是全公司就不能说成某个部门、写的是某人名下就不能说成全公司；范围/归因必须与口径一致；\n"
     "- 结果为空/报错/没有就如实说 V5 数据里没有或查不到，并说明缺哪一块；多条结果要综合，不重复说同一个数；\n"
+    "- 结果里出现权限被拒的（没有权限）：就明说这块当前账号没权限（不要说成没数据），其余有结果的照常答；\n"
     "- 问的是预测/推荐/主观评价而结果里没有：直接说 V5 数据里没有这项。"
 )
 
@@ -541,6 +724,33 @@ def _step_key(st: dict) -> str:
     return st["tool"] + "|" + json.dumps(st["args"], ensure_ascii=False, sort_keys=True)
 
 
+# 每个工具在单次请求里的调用配额（防止它对着同一个工具反复乱翻；写动作只给 1 次）
+_TOOL_CAPS = {"v5_search": 8, "v5_sql": 6, "describe": 4, "table_query": 4, "metric_query": 4,
+              "entity_facts": 4, "link_query": 4, "kuzu_query": 3,
+              "approval_create_draft": 1, "approval_submit": 1, "approval_list": 3}
+
+
+def _exhausted_tools(executed: list[dict]) -> set[str]:
+    """这次请求里配额用完的工具 → 下一轮规划的表里把它们拿掉。"""
+    hits: dict[str, int] = {}
+    for e in executed or []:
+        n = e.get("tool")
+        if n:
+            hits[n] = hits.get(n, 0) + 1
+    return {n for n, cap in _TOOL_CAPS.items() if hits.get(n, 0) >= cap}
+
+
+# 办事（task）意图的规则判断（12-24：不再全靠语气/模型）——命中就当 task；前端也可显式传 mode=task
+_TASK_HINT_RE = re.compile(
+    r"(帮我办|替我办|帮我起草|帮我申请|帮我提交|请帮我[^，。？?]{0,8}(申请|报销|起草|办一?下)"
+    r"|我要(报销|申请|起草|付款|用章|请假)|帮我走.{0,6}审批|提交(?:一下)?(?:申请|报销))"
+)
+
+
+def _looks_like_task(q: str) -> bool:
+    return bool(_TASK_HINT_RE.search(str(q or "")))
+
+
 class GState(TypedDict, total=False):
     request_id: str
     uid: str
@@ -560,6 +770,9 @@ class GState(TypedDict, total=False):
     force_compose: bool
     failed: bool
     final_result: dict | None
+    task_mode: bool
+    force_draft: bool
+    task_hint: bool
 
 
 def _usage0() -> dict:
@@ -593,8 +806,11 @@ def node_plan(st: GState) -> dict:
         st2 = {**st, "usage": usage}
         return {"usage": usage, "final_result": _timeout_result(st2)}
     hard_mono = time.monotonic() + max(1.0, _remaining(st))
+    only = {"approval_create_draft"} if st.get("force_draft") else None
+    excl = None if only is not None else _exhausted_tools(st.get("executed") or [])
     p = _plan(uid, q, sid, base_msgs=st.get("base_msgs"), allow_done=rounds > 0,
-                hard_deadline=hard_mono, usage=usage)
+                hard_deadline=hard_mono, usage=usage, only=only, exclude=excl,
+                task_hint=bool(st.get("task_hint")))
     if not p or not p[0]:
         if rounds == 0:
             if _remaining(st) <= 0.5:
@@ -614,10 +830,13 @@ def node_plan(st: GState) -> dict:
     if plan["kind"] == "done":
         return {"usage": usage, "phase": "compose", "plan": None, "base_msgs": None}
     executed = st.get("executed") or []
+    tm0 = st.get("task_mode")
+    tm = bool(tm0) if tm0 is not None else bool(plan.get("task"))
     return {
         "usage": usage, "plan": plan, "plan_msgs": plan_msgs, "raw_plan": raw_plan,
         "rounds": rounds + 1, "step_idx": 0, "exec_from": len(executed),
         "phase": "exec", "force_compose": False,
+        "task_mode": tm,
     }
 
 
@@ -635,7 +854,10 @@ def node_exec_one(st: GState) -> dict:
     rem = _remaining(st)
     if rem <= 0.5:
         return {"force_compose": True}
-    text = S._mcp_call(stp["tool"], stp["args"], st["uid"], timeout=min(90.0, rem)) or ""
+    if stp["tool"] in _ACTION_NAMES:
+        text = _local_action(stp["tool"], stp["args"], st["uid"]) or ""
+    else:
+        text = S._mcp_call(stp["tool"], stp["args"], st["uid"], timeout=min(90.0, rem)) or ""
     executed.append({"tool": stp["tool"], "args": stp["args"], "text": text,
                      "note": str(stp.get("note") or "").strip()[:120]})
     return {"executed": executed, "step_idx": idx + 1}
@@ -650,19 +872,40 @@ def node_stage_done(st: GState) -> dict:
     errors = [e for e in new_exec if _error_of(e["text"])]
     perm = [e for e in errors if S._is_perm_error(_error_of(e["text"]))]
     if perm:
-        ans = S._perm_answer(_error_of(perm[0]["text"]))
-        return {"final_result": {
-            "answer": ans, "turn_items": _items_of(executed),
-            "mode": "plan-execute-denied", "usage": dict(st.get("usage") or _usage0())}}
+        ok_ones = [e for e in executed if not _error_of(e.get("text") or "")]
+        if not ok_ones:
+            ans = S._perm_answer(_error_of(perm[0]["text"]))
+            return {"final_result": {
+                "answer": ans, "turn_items": _items_of(executed),
+                "mode": "plan-execute-denied", "usage": dict(st.get("usage") or _usage0())}}
+        # 已经拿到部分结果：不整条否掉，继续/作答——回答里说明这一块没权限（别换写法硬试）
+    task_mode = bool(st.get("task_mode"))
+    if task_mode:
+        made = any(e.get("tool") == "approval_create_draft" and not _error_of(e.get("text") or "")
+                   for e in executed)
+        if made:
+            # task：草稿已出 → 不再规划/检索，直接 compose（拟稿后不该再多轮乱查）
+            return {"plan": None, "base_msgs": None, "phase": "compose", "task_mode": True}
     more = bool(plan.get("more")) or bool(errors)
-    if (not more) or rounds >= _MAX_ROUNDS:
+    force_draft = task_mode and rounds >= 1 and not st.get("force_draft")
+    if ((not more) and not force_draft) or rounds >= _MAX_ROUNDS:
         return {"plan": None, "base_msgs": None, "phase": "compose"}
     follow = _stage_feedback(new_exec, [], plan.get("hint") or "", _MAX_ROUNDS - rounds)
+    if perm:
+        follow += ("\n注意：上面有步骤被权限拒绝了：不要换写法重试同一件事，也不要猜数；"
+                   "作答时就说明这块当前账号没有权限，其余已有结果照常答。")
+    if force_draft:
+        follow += ("\n（本轮只允许调 approval_create_draft：依据上面拿到的结果出草稿；"
+                   "缺的栏目写「待补」；不要再调检索/查询工具。）")
     base = list(st.get("plan_msgs") or []) + [
         {"role": "assistant", "content": st.get("raw_plan") or ""},
         {"role": "user", "content": follow},
     ]
-    return {"base_msgs": base, "plan": None, "plan_msgs": None, "phase": "plan"}
+    out = {"base_msgs": base, "plan": None, "plan_msgs": None, "phase": "plan"}
+    if force_draft:
+        out["force_draft"] = True
+        out["task_mode"] = True
+    return out
 
 
 def node_compose(st: GState) -> dict:
@@ -696,7 +939,7 @@ def node_compose(st: GState) -> dict:
 def node_finalize(st: GState) -> dict:
     res = st.get("final_result")
     if res and res.get("answer"):
-        _remember(st["uid"], st["sid"], st["question"], res["answer"])
+        _remember(st["uid"], st["sid"], st["question"], res["answer"], st.get("executed") or [])
     return {}
 
 
@@ -807,17 +1050,24 @@ def _state(config: dict):
         return None
 
 
-def run(uid: str, question: str, web_sid: str, request_id: str | None = None) -> dict | None:
+def run(uid: str, question: str, web_sid: str, request_id: str | None = None,
+        mode: str | None = None) -> dict | None:
+    """mode：'task' 强制当办事（前端/调用方可显式传）；'query' 强制只当问答；None=自动（规则命中就 task）。"""
     rid = str(request_id or ("plan-" + uuid.uuid4().hex[:12]))
     _LOG_RID.set(rid)
     S.set_request_id(rid)
     config = {"configurable": {"thread_id": rid}}
+    mode = str(mode or "").strip().lower()
+    if mode not in ("task", "query"):
+        mode = None
+    auto_task = mode is None and _looks_like_task(question)
+    tm_init = True if (mode == "task" or auto_task) else (False if mode == "query" else None)
     init: GState = {
         "request_id": rid, "uid": str(uid), "question": question, "sid": str(web_sid),
         "started_ts": time.time(), "usage": _usage0(), "executed": [],
         "plan": None, "plan_msgs": None, "raw_plan": "", "exec_from": 0, "step_idx": 0,
         "rounds": 0, "phase": "plan", "base_msgs": None, "force_compose": False, "failed": False,
-        "final_result": None,
+        "final_result": None, "task_mode": tm_init, "task_hint": bool(mode == "task" or auto_task),
     }
     try:
         snap = _state(config)
