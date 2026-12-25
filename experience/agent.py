@@ -160,7 +160,7 @@ def _scopes(uid: str) -> list[str]:
     except Exception:  # noqa: BLE001
         pass
     try:
-        conn = auth.real_v5_connect(options="-c statement_timeout=5000")
+        conn = auth.v5_connect(options="-c statement_timeout=5000")
         try:
             with conn.cursor() as cur:
                 cur.execute(
