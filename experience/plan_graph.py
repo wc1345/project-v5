@@ -51,6 +51,12 @@ _ACTION_TOOLS = [
     {"name": "approval_list",
      "description": "查自己提交的申请单列表（box=mine 默认；可带 status 筛 draft/submitted/…）",
      "args_schema": {"type": "object", "properties": {"box": {"type": "string"}, "status": {"type": "string"}}}},
+    {"name": "file_list",
+     "description": "列出当前账号用户文件库里的文件（用户上传/发来的文档，只列本人的 active 文件）",
+     "args_schema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "file_delete",
+     "description": "删除当前账号用户文件库里的一份文件（按 file_id 或文件名；匹配多份会返回候选）",
+     "args_schema": {"type": "object", "properties": {"file_id": {"type": "string"}, "name": {"type": "string"}}}},
 ]
 _ACTION_NAMES = {t["name"] for t in _ACTION_TOOLS}
 
@@ -69,6 +75,13 @@ def _local_action(tool: str, args: dict, uid: str) -> str:
             if st and isinstance(res.get("items"), list):
                 res["items"] = [x for x in res["items"] if x.get("status") == st]
             return json.dumps(res, ensure_ascii=False)
+        from . import user_files as UF
+        if tool == "file_list":
+            return json.dumps(UF.list_files(uid), ensure_ascii=False)
+        if tool == "file_delete":
+            return json.dumps(UF.delete_file(
+                uid, str((args or {}).get("name") or (args or {}).get("query") or ""),
+                str((args or {}).get("file_id") or "")), ensure_ascii=False)
     except Exception as e:  # noqa: BLE001
         return json.dumps({"error": f"{type(e).__name__}: {str(e)[:200]}"}, ensure_ascii=False)
     return json.dumps({"error": f"unknown action tool: {tool}"}, ensure_ascii=False)
@@ -505,6 +518,11 @@ def _plan_messages(uid: str, question: str, sid: str,
     if task_hint and only is None:
         sys += ("\n【已识别为办事 task】按第 10 条办：先查制度(real)+查员工，算清后调 approval_create_draft 出草稿；"
                 "JSON 顶层带 task:true；别一直查，也别当问答答完就完。")
+    sys += (
+        "\n11) 用户文件：用户上传的文件存在他自己的用户文件库（只有本人能搜到，v5_search 会自动一起搜）。"
+        "用户问「我有哪些文件/上传过什么」→ file_list；用户说「把之前那份删了 / 删掉 XX」→ 先 file_list 看看，"
+        "再 file_delete（传 file_id 或 name）；匹配到多份或不确定是哪份时把候选告诉用户，别乱删。\n"
+    )
     user = (("最近对话：\n" + hist + "\n\n") if hist else "") + f"用户问题：{question}\n只输出 JSON。"
     return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 

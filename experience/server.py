@@ -32,6 +32,7 @@ web/ 的接口契约见 v5 仓库 docs/体验层接口契约.md。
 """
 from __future__ import annotations
 
+import base64
 import hmac
 import json
 import os
@@ -51,6 +52,7 @@ from . import auth
 from . import blocks as B
 from . import request_log as RL
 from . import usage as U
+from . import user_files as UF
 
 HERE = Path(__file__).resolve().parent
 PLATFORM_ROOT = HERE.parent
@@ -867,6 +869,27 @@ class Handler(BaseHTTPRequestHandler):
                 st = (q.get("status") or ["new"])[0]
                 self._json(200, AG.list_inbox(uid, st))
                 return
+            # ---- 用户文件（个人文件库）：列表 ----
+            if path == "/api/files":
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                if y.get("domain") != "real":
+                    self._err(403, 403, "模拟数据账号没有真实用户文件库", "FORBIDDEN")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                try:
+                    inc = (q.get("all") or ["0"])[0] in ("1", "true", "yes")
+                    self._json(200, UF.list_files(uid, include_deleted=inc))
+                except Exception as e:  # noqa: BLE001
+                    self._err(500, 500, f"用户文件库不可用：{type(e).__name__}: {str(e)[:120]}", "ERROR")
+                return
             # ---- 审批流程（报销试点）：列表 / 详情 ----
             if path == "/api/approvals" or path.startswith("/api/approvals/"):
                 tok = self._token()
@@ -1087,6 +1110,49 @@ class Handler(BaseHTTPRequestHandler):
                     self._err(401, 401, "未授权", "UNAUTHORIZED")
                     return
                 self._json(200, {"status": "ok", "cleared": clear_caches()})
+                return
+            # ---- 用户文件：上传 / 删除（个人文件库，仅真实域账号） ----
+            if path in ("/api/files", "/api/files/delete"):
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                if y.get("domain") != "real":
+                    self._err(403, 403, "模拟数据账号没有真实用户文件库", "FORBIDDEN")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                body = self._read_json()
+                try:
+                    if path == "/api/files":
+                        name = str(body.get("name") or "").strip()
+                        if body.get("content_base64") is not None:
+                            try:
+                                data = base64.b64decode(str(body.get("content_base64") or ""))
+                            except Exception:
+                                self._err(400, 400, "content_base64 不是有效的 base64", "BAD_REQUEST")
+                                return
+                        else:
+                            data = str(body.get("text") or "").encode("utf-8")
+                            name = name or "上传文本.txt"
+                        res = UF.add_file(uid, name, data)
+                    else:
+                        res = UF.delete_file(uid, str(body.get("name") or body.get("query") or ""),
+                                             str(body.get("file_id") or ""))
+                except Exception as e:  # noqa: BLE001
+                    self._err(500, 500, f"用户文件库操作失败：{type(e).__name__}: {str(e)[:120]}", "ERROR")
+                    return
+                if res.get("error"):
+                    if res.get("candidates"):
+                        self._json(200, {"ok": False, **res})
+                        return
+                    self._err(400, 400, str(res["error"]), "ERROR")
+                    return
+                self._json(200, res)
                 return
             if path == "/api/agent/inbox":
                 tok = self._token()

@@ -79,3 +79,7 @@ experience/state/
 # 真实企业数据独立图谱（本地生成，不入公开库）
 v5_export/kuzu_real/
 
+
+# 用户上传的私人文件（本地存储）
+user_files/
+

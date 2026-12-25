@@ -72,32 +72,49 @@ def _rerank_mode(v):
     return "auto"
 
 
+def _both(q: str, uid: str, k: int, md: str, rr):
+    """公共真实库 + 本人的用户文件库（real_user_chunks）各搜一遍。"""
+    import retrieve_v5 as RV  # noqa: PLC0415
+    pub = RV.search(q=q, k=k, role=["real"], mode=md, rerank=rr,
+                    dataset="real", db=REAL_DB, table=TABLE)
+    try:
+        priv = RV.search(q=q, k=k, role=[f"user:{uid}"], mode=md, rerank=rr,
+                         dataset="user", db=REAL_DB, table="real_user_chunks")
+    except Exception:  # noqa: BLE001 — 还没有用户文件表/没上传过：当没有
+        priv = []
+    return list(pub or []), list(priv or [])
+
+
+def _merged(pub: list[dict], priv: list[dict], k: int) -> list[dict]:
+    by: dict[str, dict] = {}
+    for h in list(pub) + list(priv):
+        cid = h.get("chunk_id")
+        if cid and cid not in by:
+            by[cid] = h
+    return sorted(by.values(), key=lambda x: -(x.get("score") or 0))[: int(k)]
+
+
 def search(query: str, uid: str, k: int = 5, mode: str = "hybrid",
            rerank="auto") -> list[dict]:
-    """真实域检索：先验 data:real，再调共用的 retrieve_v5（库/表/域换成真实域）。"""
+    """真实域检索：先验 data:real，再调共用的 retrieve_v5（公共库 + 本人 user 文件）。"""
     authorize(uid)
     q = str(query or "").strip()
     if not q:
         return []
-    import retrieve_v5 as RV  # noqa: PLC0415
-
     md = str(mode or "hybrid").strip().lower()
     rr = _rerank_mode(rerank)
     if md == "grep":
-        # 真实域没有原文本目录：用混合检索宽一点召回，再按词全命中筛（多个词都得在块里）
+        pub, priv = _both(q, uid, max(int(k) * 3, 12), "hybrid", rr)
+        hits = sorted(pub + priv, key=lambda x: -(x.get("score") or 0))
         terms = [t for t in q.split() if t]
-        hits = RV.search(q=q, k=max(int(k) * 3, 12), role=["real"], mode="hybrid",
-                         rerank=rr, dataset="real", db=REAL_DB, table=TABLE)
         matched = [h for h in hits if isinstance(h, dict)
                    and all(t in (str(h.get("text") or "") + " " + str(h.get("heading") or ""))
                            for t in terms)]
-        if matched:
-            return matched[: int(k)]
-        return hits[: int(k)]
+        return (matched or hits)[: int(k)]
     if md not in ("hybrid", "vec", "kw", "lit"):
         md = "hybrid"
-    return RV.search(q=q, k=int(k), role=["real"], mode=md, rerank=rr,
-                     dataset="real", db=REAL_DB, table=TABLE)
+    pub, priv = _both(q, uid, int(k), md, rr)
+    return _merged(pub, priv, k)
 
 
 def stats() -> dict:
