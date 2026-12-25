@@ -291,6 +291,22 @@ def _user_identity(uid: str) -> str:
     return f"uid {uid}"
 
 
+def _agent_persona(uid: str) -> str:
+    """这个账号的 agent 身份/职责（agent_profile.persona）——塞进规划和作答的 system prompt。"""
+    try:
+        from . import agent as AG
+        p = AG.get_profile(str(uid))
+        name = str(p.get("name") or "").strip()
+        txt = str(p.get("persona") or "").strip()
+        if not (name or txt):
+            return ""
+        if txt:
+            return f"你的 agent 身份与职责：{txt}"
+        return f"你的 agent：{name or uid}"
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 _REAL_SCHEMA_TEXT = (
     "real_employee(employee_id, uid, display_name, real_name, department, departments, "
     "position, level, manager_id, roles, status)；"
@@ -415,7 +431,8 @@ def _plan_messages(uid: str, question: str, sid: str,
         "预测/主观评价/超出 V5 数据：steps=[] 并在 reply 说明做不到。\n"
         "6) 同一账号的可用工具、参数 schema（JSON）：\n" + tool_txt + "\n"
         "7) 当前日期：" + datetime.date.today().isoformat() + "；当前登录用户：" + _user_identity(uid) + "\n"
-        "8) 数据库表结构（表名: 列名）：\n" + schema + "\n"
+        + (("7b) " + _agent_persona(uid) + "\n") if _agent_persona(uid) else "")
+        + "8) 数据库表结构（表名: 列名）：\n" + schema + "\n"
         + (
             "8b) real_employee.department 的取值：用 v5_sql 查 SELECT DISTINCT department FROM real_employee，"
             "或 v5_search(dataset='real') 查组织架构文档；不要套用模拟公司部门列表。\n"
@@ -752,7 +769,8 @@ def _compose(uid: str, question: str, sid: str, executed: list[dict], fix_note: 
     user += f"用户问题：{question}\n\n宿主执行的步骤与结果：\n" + "\n".join(lines)
     if fix_note:
         user += "\n\n注意：" + fix_note
-    msgs = [{"role": "system", "content": _ANSWER_SYS}, {"role": "user", "content": user}]
+    _sys = _ANSWER_SYS + (("\n\n" + _agent_persona(uid)) if _agent_persona(uid) else "")
+    msgs = [{"role": "system", "content": _sys}, {"role": "user", "content": user}]
     # 作答也吃 reasoning token：复杂结果下 1200 会光想不说（content 空、finish=length）。
     # 初始 3000；失败（空内容/被截断）放宽到 4000 再试一次，不直接回落砚台。
     max_tokens = _COMPOSE_MAX_TOKENS
