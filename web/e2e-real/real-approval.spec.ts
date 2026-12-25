@@ -49,6 +49,9 @@ test.describe('真实企业域审批 E2E', () => {
     expect(idMatch).toBeTruthy()
     const id = idMatch![0]
 
+    // 草稿卡片可直接补填缺失字段（出发/返回日期），再确认提交
+    await card.getByLabel('出发日期').fill('2026-12-26')
+    await card.getByLabel('返回日期').fill('2026-12-28')
     await card.getByRole('button', { name: '确认提交' }).click()
     await expect(card.locator('.draft-status')).toContainText('已提交审批中', { timeout: 20_000 })
     await expect(card.locator('.draft-message.success')).toContainText('草稿已提交')
@@ -67,7 +70,7 @@ test.describe('真实企业域审批 E2E', () => {
       data: {
         kind: 'travel_application',
         title: 'E2E 附件测试 · 杭州',
-        fields: { destination: '杭州', days: 2, reason: 'E2E 附件测试' },
+        fields: { destination: '杭州', days: 2, reason: 'E2E 附件测试', start: '2026-12-26', end: '2026-12-27' },
         amount: 1200,
       },
     })
@@ -104,7 +107,7 @@ test.describe('真实企业域审批 E2E', () => {
       data: {
         kind: 'travel_application',
         title: 'E2E 审批链路 · 成都',
-        fields: { destination: '成都', days: 1, reason: 'E2E 审批链路' },
+        fields: { destination: '成都', days: 1, reason: 'E2E 审批链路', start: '2026-12-26', end: '2026-12-27' },
         amount: 800,
       },
     })

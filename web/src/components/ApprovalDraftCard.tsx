@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ClipboardList, Send } from 'lucide-react'
+import { Check, ClipboardList, Save, Send } from 'lucide-react'
 import type { ApprovalDraft } from '../api/types'
-import { postSubmitted } from '../api/approvals'
+import { postDraftUpdate, postSubmitted } from '../api/approvals'
 
 interface Props {
   draft: ApprovalDraft
@@ -16,18 +16,119 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: '已取消',
 }
 
+function isBlankValue(value: unknown): boolean {
+  const s = String(value ?? '').trim()
+  return !s || s.includes('待补')
+}
+
+function initialEditFields(draft: ApprovalDraft): Record<string, string | number> {
+  const raw = { ...(draft.fields || {}) } as Record<string, string | number>
+  const spec = draft.fieldSpec || []
+  const out: Record<string, string | number> = {}
+  const used = new Set<string>()
+  for (const item of spec) {
+    used.add(item.key)
+    let value = raw[item.key]
+    if (value == null || value === '') {
+      for (const alias of item.aliases || []) {
+        if (raw[alias] != null && raw[alias] !== '') {
+          value = raw[alias]
+          used.add(alias)
+          break
+        }
+      }
+    }
+    if (value != null && value !== '') out[item.key] = value
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (!used.has(key)) out[key] = value
+  }
+  return out
+}
+
+function fieldInputValue(value: string | number | undefined): string {
+  if (value == null || isBlankValue(value)) return ''
+  return String(value)
+}
+
 export function ApprovalDraftCard({ draft }: Props) {
   const navigate = useNavigate()
   const [status, setStatus] = useState(draft.status || 'draft')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
-  if (!draft?.id) return null
+  const [editFields, setEditFields] = useState<Record<string, string | number>>(() =>
+    initialEditFields(draft),
+  )
+  const [amount, setAmount] = useState<string>(() =>
+    draft.amount != null ? String(draft.amount) : '',
+  )
 
-  const submit = async () => {
-    if (busy || status !== 'draft') return
+  const spec = draft.fieldSpec || []
+  const missing = useMemo(
+    () =>
+      spec
+        .filter((item) => item.required && isBlankValue(editFields[item.key]))
+        .map((item) => item.label),
+    [editFields, spec],
+  )
+  const coveredKeys = useMemo(() => {
+    const keys = new Set<string>()
+    for (const item of spec) {
+      keys.add(item.key)
+      for (const alias of item.aliases || []) keys.add(alias)
+    }
+    return keys
+  }, [spec])
+  const extraFields = Object.entries(editFields).filter(([key]) => !coveredKeys.has(key))
+  if (!draft?.id) return null
+  const isDraft = status === 'draft'
+
+  const setField = (key: string, value: string | number) => {
+    setEditFields((current) => ({ ...current, [key]: value }))
+  }
+
+  const parseAmount = (): number | null | 'invalid' => {
+    const text = amount.trim()
+    if (!text) return null
+    const num = Number(text)
+    return Number.isFinite(num) ? num : 'invalid'
+  }
+
+  const persistDraft = async (): Promise<boolean> => {
+    const parsed = parseAmount()
+    if (parsed === 'invalid') {
+      setMessage({ tone: 'error', text: '金额请输入数字' })
+      return false
+    }
+    const out = await postDraftUpdate(draft.id, editFields, parsed)
+    if (out?.error) {
+      setMessage({ tone: 'error', text: String(out.error) })
+      return false
+    }
+    return true
+  }
+
+  const save = async () => {
+    if (busy || !isDraft) return
     setBusy(true)
     setMessage(null)
     try {
+      const ok = await persistDraft()
+      if (ok) setMessage({ tone: 'success', text: '草稿已保存；可继续填写，确认无误后点击「确认提交」。' })
+    } catch (err) {
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : '保存失败' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submit = async () => {
+    if (busy || !isDraft) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      const saved = await persistDraft()
+      if (!saved) return
       const out = await postSubmitted(draft.id)
       if (out?.error) {
         setMessage({ tone: 'error', text: String(out.error) })
@@ -61,15 +162,115 @@ export function ApprovalDraftCard({ draft }: Props) {
         <span className={`draft-status status-${status}`}>{STATUS_LABEL[status] || status}</span>
       </header>
 
-      {fields.length > 0 && (
-        <dl className="draft-fields">
-          {fields.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{String(value)}</dd>
+      {isDraft ? (
+        <div className="draft-form-wrap">
+          <div className={`draft-missing ${missing.length ? 'has-missing' : 'all-done'}`}>
+            {missing.length
+              ? `待补项：${missing.join('、')}。可直接在下面填写/选择，保存后提交。`
+              : '必填项已填写完整，可保存草稿或直接确认提交。'}
+          </div>
+          <div className="draft-form">
+            {spec.map((item) => {
+              const rawValue = editFields[item.key]
+              const inputValue = fieldInputValue(rawValue)
+              const requiredMark = item.required ? ' *' : ''
+              const missingThis = item.required && isBlankValue(rawValue)
+              if (item.type === 'select') {
+                const options = item.options || []
+                const current = String(rawValue ?? '')
+                const extraOption =
+                  current && !isBlankValue(current) && !options.includes(current) ? current : ''
+                return (
+                  <label
+                    key={item.key}
+                    className={`draft-field-row ${missingThis ? 'is-missing' : ''}`}
+                  >
+                    <span>
+                      {item.label}
+                      {requiredMark}
+                    </span>
+                    <select
+                      value={isBlankValue(current) ? '' : current}
+                      onChange={(event) => setField(item.key, event.target.value)}
+                      aria-label={item.label}
+                    >
+                      <option value="">请选择</option>
+                      {options.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                      {extraOption && <option value={extraOption}>{extraOption}</option>}
+                    </select>
+                  </label>
+                )
+              }
+              return (
+                <label
+                  key={item.key}
+                  className={`draft-field-row ${missingThis ? 'is-missing' : ''}`}
+                >
+                  <span>
+                    {item.label}
+                    {requiredMark}
+                  </span>
+                  <input
+                    type={item.type === 'number' ? 'number' : item.type === 'date' ? 'date' : 'text'}
+                    value={inputValue}
+                    placeholder={item.placeholder || '待补'}
+                    aria-label={item.label}
+                    onChange={(event) => {
+                      const next = event.target.value
+                      if (item.type === 'number') {
+                        setField(item.key, next === '' ? '' : Number(next))
+                      } else {
+                        setField(item.key, next)
+                      }
+                    }}
+                  />
+                </label>
+              )
+            })}
+            <label className="draft-field-row draft-amount-row">
+              <span>金额（元，可选）</span>
+              <input
+                type="number"
+                value={amount}
+                placeholder="如 2000"
+                aria-label="金额（元，可选）"
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            </label>
+          </div>
+          {extraFields.length > 0 && (
+            <div className="draft-extra">
+              <span className="draft-section-label">其他字段（可继续修改）</span>
+              <div className="draft-form">
+                {extraFields.map(([key, value]) => (
+                  <label key={key} className="draft-field-row">
+                    <span>{key}</span>
+                    <input
+                      value={String(value ?? '')}
+                      aria-label={key}
+                      onChange={(event) => setField(key, event.target.value)}
+                    />
+                  </label>
+                ))}
+              </div>
             </div>
-          ))}
-        </dl>
+          )}
+        </div>
+      ) : (
+        fields.length > 0 && (
+          <dl className="draft-fields">
+            {fields.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{String(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        )
       )}
 
       {steps.length > 0 && (
@@ -102,11 +303,17 @@ export function ApprovalDraftCard({ draft }: Props) {
       {message && <div className={`draft-message ${message.tone}`}>{message.text}</div>}
 
       <footer className="draft-actions">
-        {status === 'draft' && (
-          <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
-            {busy ? <Send size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
-            {busy ? '提交中…' : '确认提交'}
-          </button>
+        {isDraft && (
+          <>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void save()} disabled={busy}>
+              <Save size={14} aria-hidden="true" />
+              {busy ? '处理中…' : '保存草稿'}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
+              {busy ? <Send size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+              {busy ? '处理中…' : '确认提交'}
+            </button>
+          </>
         )}
         <button
           type="button"

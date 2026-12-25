@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   Clock,
   FileText,
@@ -216,6 +217,10 @@ export function ApprovalCenterPage() {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/chat')}>
               <ArrowLeft size={14} aria-hidden="true" />
               返回对话
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/dashboard')}>
+              <BarChart3 size={14} aria-hidden="true" />
+              真实看板
             </button>
             <div>
               <span className="eyebrow">

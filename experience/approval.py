@@ -298,14 +298,7 @@ def create_draft(uid: str, body: dict) -> dict:
     basis = body.get("basis")
     amount = body.get("amount")
     steps = body.get("steps") if isinstance(body.get("steps"), list) else None
-    # 差旅报销：必须在建草稿时就按固定字段模板填（否则提交时服务端没法按制度重算金额）
-    if kind == "expense":
-        _txt = f"{title} {json.dumps(fields, ensure_ascii=False)}"
-        if ("差旅" in _txt or "出差" in _txt) and not any(
-                k in fields for k in ("destination", "days", "nights", "hotel", "train", "meals", "local")):
-            return {"error": "差旅报销 fields 必须用固定键（数值型）：destination, days, nights, hotel, train, meals, local, reason；"
-                             "例如 {\"destination\":\"北京\",\"days\":3,\"nights\":2,\"hotel\":1500,\"train\":1200,"
-                             "\"meals\":150,\"local\":90,\"reason\":\"...\"}；不要用中文键"}
+    # 草稿允许信息不全：缺的字段写「待补」，用户可在草稿卡片上直接补充/选择；提交时再按制度校验
     conn = auth.real_v5_connect(options="-c statement_timeout=10000")
     try:
         with conn.cursor() as cur:
@@ -329,12 +322,214 @@ def create_draft(uid: str, body: dict) -> dict:
         conn.close()
 
 
+def update_draft(uid: str, rid: str, body: dict) -> dict:
+    """更新本人草稿字段/金额（仅申请人、仅 draft）；返回最新详情（含 fieldSpec / missingFields）。"""
+    body = body if isinstance(body, dict) else {}
+    conn = auth.real_v5_connect(options="-c statement_timeout=10000")
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT applicant_uid, status, fields, amount FROM approval_request WHERE id=%s FOR UPDATE", (rid,))
+            r = cur.fetchone()
+            if not r:
+                return {"error": f"没有这个申请：{rid}"}
+            if str(r[0]) != str(uid):
+                return {"error": "只能修改自己的申请草稿"}
+            if str(r[1]) != "draft":
+                return {"error": f"只有草稿可以修改（当前 {r[1]}）"}
+            fields = body.get("fields") if isinstance(body.get("fields"), dict) else (r[2] or {})
+            amount = body.get("amount") if "amount" in body else r[3]
+            if amount in ("", None):
+                amount = None
+            else:
+                try:
+                    amount = float(amount)
+                except (TypeError, ValueError):
+                    return {"error": "amount 必须是数字"}
+            cur.execute("UPDATE approval_request SET fields=%s::jsonb, amount=%s WHERE id=%s",
+                        (json.dumps(fields, ensure_ascii=False), amount, rid))
+            _event(cur, rid, str(uid), "updated", "更新草稿内容")
+            _audit(cur, str(uid), "approval.update_draft", rid, True, "更新草稿内容")
+            conn.commit()
+    finally:
+        conn.close()
+    return get_request(uid, rid)
+
+
 # ---- 可见性（org 角色，12-24）----
 _FINANCE_KINDS = ("expense", "payment", "travel_advance", "advance", "fund_transfer",
                   "reimbursement", "expense_claim")
 _FINANCE_WORDS = ("报销", "付款", "请款", "调拨", "票据", "印鉴")
 _HR_KINDS = ("meeting", "training", "onboarding", "offboarding", "contract")
 _HR_WORDS = ("会议", "培训", "入职", "离职", "合同", "协议")
+_STATUS_ORDER = ("draft", "submitted", "approved", "rejected", "cancelled")
+_STATUS_CN = {"draft": "草稿", "submitted": "审批中", "approved": "已通过",
+              "rejected": "已驳回", "cancelled": "已取消"}
+_KIND_CN = {
+    "travel_application": "出差申请", "expense": "费用报销", "travel_advance": "差旅请款",
+    "advance": "差旅请款", "expense_claim": "日常费用报销/请款", "reimbursement": "费用报销",
+    "payment": "采购/非采购付款", "fund_transfer": "资金调拨",
+    "meeting_application": "会议申请", "meeting": "会议申请", "seal_use": "财务印鉴使用",
+    "document_lost": "票据丢失/无据支出", "training_application": "培训申请",
+    "training": "培训申请", "onboarding_contract": "入职/合同签署",
+    "onboarding": "入职/合同签署", "offboarding_handover": "离职交接",
+    "offboarding": "离职交接",
+}
+
+
+def _kind_label(kind: str, title: str = "") -> str:
+    k = str(kind or "").strip().lower()
+    if k == "expense" and any(w in str(title or "") for w in ("差旅", "出差")):
+        return "差旅费用报销"
+    return _KIND_CN.get(k, k or "其他审批")
+
+
+def _field_spec(kind: str, title: str = "", fields=None) -> list[dict]:
+    """草稿卡片可编辑字段定义（key/label/type/required/aliases/options/placeholder）。"""
+    k = str(kind or "").strip().lower()
+    t = str(title or "")
+    f = fields if isinstance(fields, dict) else {}
+
+    def item(key, label, typ="text", required=True, aliases=None, options=None, placeholder=""):
+        d = {"key": key, "label": label, "type": typ, "required": bool(required)}
+        if aliases:
+            d["aliases"] = list(aliases)
+        if options:
+            d["options"] = list(options)
+        if placeholder:
+            d["placeholder"] = placeholder
+        return d
+
+    is_travel_expense = k == "expense" and (
+        any(w in t for w in ("差旅", "出差"))
+        or any(x in f for x in ("destination", "nights", "hotel", "train", "meals", "local"))
+    )
+    if k == "travel_application":
+        return [
+            item("destination", "目的地", aliases=["目的地"], placeholder="如 北京"),
+            item("start", "出发日期", "date", aliases=["开始日期", "起止日期"]),
+            item("end", "返回日期", "date", aliases=["结束日期", "起止日期"]),
+            item("days", "出差天数", "number", aliases=["天数"], placeholder="如 3"),
+            item("reason", "出差事由", aliases=["事由"], placeholder="如 客户现场交付"),
+        ]
+    if is_travel_expense:
+        return [
+            item("destination", "目的地（城市）", aliases=["目的地"], placeholder="如 北京"),
+            item("days", "出差天数", "number", aliases=["天数"], placeholder="如 3"),
+            item("nights", "住宿晚数", "number", required=False, aliases=["晚数"], placeholder="默认同天数"),
+            item("hotel", "住宿费合计（元）", "number", aliases=["住宿费"], placeholder="如 1500"),
+            item("train", "城市间交通费（元）", "number", aliases=["交通费"], placeholder="如 1200"),
+            item("meals", "伙食补助（元）", "number", required=False, placeholder="按标准：50元/天"),
+            item("local", "市内交通费（元）", "number", required=False, placeholder="按标准：30元/天"),
+            item("reason", "出差事由", required=False, aliases=["事由"]),
+            item("invoice", "发票情况", "select", required=False, options=["有发票", "无发票", "部分发票"]),
+            item("advance_approved", "是否已提前审批", "select", required=False, options=["已提前审批", "未提前审批"]),
+        ]
+    if k in ("expense", "expense_claim", "reimbursement"):
+        return [
+            item("expense_type", "费用类型", "select", aliases=["费用类别", "类型"],
+                 options=["办公费", "交通费", "培训费", "其他"]),
+            item("amount", "报销金额（元）", "number", aliases=["金额"]),
+            item("reason", "报销事由", aliases=["事由", "用途"]),
+            item("invoice", "发票情况", "select", required=False, options=["有发票", "无发票", "部分发票"]),
+            item("date", "发生日期", "date", required=False, aliases=["日期"]),
+        ]
+    if k in ("travel_advance", "advance"):
+        return [
+            item("destination", "目的地", aliases=["目的地"]),
+            item("days", "出差天数", "number", aliases=["天数"]),
+            item("amount", "请款金额（元）", "number", aliases=["金额"]),
+            item("purpose", "请款用途", aliases=["用途", "事由"]),
+            item("link_request_id", "关联已批出差申请（可选）", required=False, aliases=["关联出差申请"]),
+        ]
+    if k == "payment":
+        return [
+            item("amount", "付款金额（元）", "number", aliases=["金额"]),
+            item("payee", "收款方", aliases=["收款单位"]),
+            item("purpose", "付款用途", aliases=["用途"]),
+            item("has_contract", "是否有合同", "select", options=["有合同", "无合同"]),
+            item("invoice", "发票情况", "select", required=False, options=["有发票", "无发票", "部分发票"]),
+        ]
+    if k == "fund_transfer":
+        return [
+            item("amount", "调拨金额（元）", "number", aliases=["金额"]),
+            item("from_account", "转出账户", aliases=["转出账户"]),
+            item("to_account", "转入账户", aliases=["转入账户"]),
+            item("purpose", "用途", aliases=["用途", "事由"]),
+        ]
+    if k in ("meeting_application", "meeting"):
+        return [
+            item("meeting_name", "会议名称", aliases=["会议名称", "会议主题"]),
+            item("date", "会议日期", "date", aliases=["会议时间", "日期"]),
+            item("attendees", "参会人数", "number", aliases=["参会人员", "人数"]),
+            item("budget", "费用预算（元）", "number", aliases=["费用预算", "预算"]),
+            item("location", "会议地点", aliases=["会议地点", "地点"]),
+            item("host", "主持人", required=False, aliases=["主持人"]),
+            item("agenda", "会议议程", required=False, aliases=["会议议程"]),
+            item("contact", "联系电话", required=False, aliases=["联系电话"]),
+        ]
+    if k == "seal_use":
+        return [
+            item("seal_type", "印章类型", "select", aliases=["印章"], options=["财务专用章", "人名章"]),
+            item("reason", "用印事由", aliases=["事由"]),
+            item("take_out", "是否带离办公场所", "select", aliases=["带离"],
+                 options=["带离办公场所", "不带离"]),
+        ]
+    if k == "document_lost":
+        return [
+            item("doc_type", "票据类型", "select", aliases=["票据"],
+                 options=["车票", "住宿发票", "会务发票", "其他"]),
+            item("amount", "金额（元）", "number", aliases=["金额"]),
+            item("reason", "丢失/无据原因", aliases=["原因"]),
+        ]
+    if k in ("training_application", "training"):
+        return [
+            item("training_name", "培训名称", aliases=["培训名称"]),
+            item("date", "培训日期", "date", aliases=["日期"]),
+            item("days", "培训天数", "number", aliases=["天数"]),
+            item("fee", "培训费用（元）", "number", aliases=["费用"]),
+            item("purpose", "培训目的", aliases=["目的", "事由"]),
+            item("approved", "签批情况", "select", required=False, aliases=["是否签批"],
+                 options=["已签批", "未签批"]),
+        ]
+    if k in ("onboarding_contract", "onboarding"):
+        return [
+            item("candidate", "候选人", aliases=["候选人", "姓名"]),
+            item("position", "岗位"),
+            item("contract_type", "合同/协议类型", "select", aliases=["合同类型"],
+                 options=["劳动合同", "实习协议", "保密协议", "竞业限制协议", "顾问协议"]),
+            item("date", "生效/入职日期", "date", aliases=["日期"]),
+        ]
+    if k in ("offboarding_handover", "offboarding"):
+        return [
+            item("employee", "离职员工", aliases=["员工", "姓名"]),
+            item("last_day", "最后工作日", "date", aliases=["最后工作日"]),
+            item("handover_done", "交接完成情况", "select", aliases=["交接情况"],
+                 options=["已完成", "未完成"]),
+            item("confidentiality", "保密确认书", "select", options=["已签", "未签"]),
+            item("permissions", "需回收权限", required=False, aliases=["权限回收"]),
+        ]
+    return []
+
+
+def _blank_value(v) -> bool:
+    s = str(v if v is not None else "").strip()
+    return (not s) or ("待补" in s)
+
+
+def _missing_fields(fields, spec: list[dict]) -> list[str]:
+    f = fields if isinstance(fields, dict) else {}
+    out: list[str] = []
+    for s in spec or []:
+        if not s.get("required"):
+            continue
+        found = False
+        for key in [s.get("key")] + list(s.get("aliases") or []):
+            if key and key in f and not _blank_value(f.get(key)):
+                found = True
+                break
+        if not found:
+            out.append(str(s.get("label") or s.get("key")))
+    return out
 
 
 def _org_viewer(cur, uid: str) -> dict:
@@ -536,7 +731,7 @@ def list_requests(uid: str, box: str = "mine", is_boss: bool = False, limit: int
             sql_limit = 300 if filter_view else int(limit)
             cur.execute(
                 "SELECT r.id, r.kind, r.title, r.applicant_uid, coalesce(u.username, r.applicant_uid), "
-                "r.amount, r.status, r.created_at, r.submitted_at, "
+                "r.amount, r.status, r.created_at, r.submitted_at, r.finished_at, "
                 "coalesce((SELECT e.department FROM real_employee e WHERE e.uid = r.applicant_uid LIMIT 1), '') "
                 "FROM approval_request r LEFT JOIN app_user u ON u.uid = r.applicant_uid "
                 + where + " ORDER BY r.created_at DESC LIMIT %s", (*params, sql_limit),
@@ -549,6 +744,7 @@ def list_requests(uid: str, box: str = "mine", is_boss: bool = False, limit: int
                 cs = _current_step(cur, r[0])
                 items.append({
                     "id": r[0], "kind": r[1], "title": r[2],
+                    "kindName": _kind_label(r[1], r[2]),
                     "applicantUid": r[3], "applicantName": r[4],
                     "amount": float(r[5]) if r[5] is not None else None,
                     "status": r[6],
@@ -556,13 +752,100 @@ def list_requests(uid: str, box: str = "mine", is_boss: bool = False, limit: int
                     "currentApprover": (_user_name(cur, cs[1]) if cs and cs[1] else (cs[2] if cs else None)),
                     "currentApproverUid": cs[1] if cs else None,
                     "currentRole": cs[3] if cs else None,
-                    "applicantDept": r[9] or "",
+                    "applicantDept": r[10] or "",
                     "createdAt": r[7].isoformat() if r[7] else None,
                     "submittedAt": r[8].isoformat() if r[8] else None,
+                    "finishedAt": r[9].isoformat() if r[9] else None,
                 })
             return {"box": box, "items": items}
     finally:
         conn.close()
+
+
+def stats(uid: str, box: str = "") -> dict:
+    """真实审批统计（按当前账号可见范围）：状态/类型/部门分布、待办数、通过率、平均办结耗时。
+    box 为空时：可看全部的角色看「全部可见申请」，其他账号退回「我提交的申请」。"""
+    box0 = str(box or "").strip().lower()
+    if box0 in ("", "all", "全部"):
+        res = list_requests(uid, "all", is_boss=False, limit=500)
+        if res.get("error"):
+            box_used, scope = "mine", "我提交的申请"
+            res = list_requests(uid, "mine", is_boss=False, limit=500)
+        else:
+            box_used, scope = "all", "全部可见申请"
+    else:
+        box_used = box0 if box0 in ("mine", "todo", "done") else "mine"
+        scope = {"mine": "我提交的申请", "todo": "待我审批", "done": "我已审批"}[box_used]
+        res = list_requests(uid, box_used, is_boss=False, limit=500)
+    if res.get("error"):
+        return res
+    items = list(res.get("items") or [])
+    from collections import Counter
+
+    sc = Counter(str(x.get("status") or "") for x in items)
+    by_status = [
+        {"status": key, "label": _STATUS_CN.get(key, key), "count": int(sc.get(key, 0))}
+        for key in _STATUS_ORDER
+    ]
+    kc = Counter(_kind_label(x.get("kind") or "", x.get("title") or "") for x in items)
+    by_kind = [
+        {"kind": k, "label": k, "count": int(v)}
+        for k, v in sorted(kc.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    dc = Counter((str(x.get("applicantDept") or "").strip() or "未设置") for x in items)
+    by_dept = [
+        {"dept": k, "count": int(v)}
+        for k, v in sorted(dc.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+
+    def _dt(value):
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")) if value else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    hours = []
+    for x in items:
+        if x.get("status") not in ("approved", "rejected"):
+            continue
+        a, b = _dt(x.get("submittedAt")), _dt(x.get("finishedAt"))
+        if a and b and b >= a:
+            hours.append((b - a).total_seconds() / 3600.0)
+    approved, rejected = int(sc.get("approved", 0)), int(sc.get("rejected", 0))
+    finished = approved + rejected
+    todo = list_requests(uid, "todo", is_boss=False, limit=500)
+    mine = list_requests(uid, "mine", is_boss=False, limit=500)
+    total_amount = round(sum(float(x.get("amount") or 0) for x in items), 2)
+    return {
+        "box": box_used,
+        "scope": scope,
+        "total": len(items),
+        "pending": int(sc.get("submitted", 0)),
+        "draft": int(sc.get("draft", 0)),
+        "approved": approved,
+        "rejected": rejected,
+        "cancelled": int(sc.get("cancelled", 0)),
+        "approvalRate": round((approved / finished) * 100.0, 1) if finished else 0.0,
+        "avgHours": round(sum(hours) / len(hours), 1) if hours else 0.0,
+        "totalAmount": total_amount,
+        "todoCount": len(todo.get("items") or []) if not todo.get("error") else 0,
+        "mineCount": len(mine.get("items") or []) if not mine.get("error") else 0,
+        "byStatus": by_status,
+        "byKind": by_kind,
+        "byDept": by_dept,
+        "recent": [
+            {
+                "id": x.get("id"), "kind": x.get("kind"), "kindName": x.get("kindName"),
+                "title": x.get("title"), "status": x.get("status"),
+                "statusLabel": _STATUS_CN.get(str(x.get("status") or ""), x.get("status")),
+                "amount": x.get("amount"), "applicantName": x.get("applicantName"),
+                "applicantDept": x.get("applicantDept"),
+                "currentApprover": x.get("currentApprover"),
+                "createdAt": x.get("createdAt"),
+            }
+            for x in items[:10]
+        ],
+    }
 
 
 def get_request(uid: str, rid: str, is_boss: bool = False) -> dict:
@@ -630,6 +913,7 @@ def get_request(uid: str, rid: str, is_boss: bool = False) -> dict:
                 "id": f"RA-{a[0]}", "name": a[1] or "", "kind": a[2] or "附件",
                 "addedBy": a[3] or "", "addedAt": a[4].isoformat() if a[4] else None,
             } for a in cur.fetchall()]
+            spec = _field_spec(r[1], r[4], r[5] or {})
             return {"id": r[0], "kind": r[1], "applicantUid": r[2], "applicantName": r[3],
                     "applicantDept": r[13] or "", "title": r[4],
                     "fields": r[5] or {}, "basis": _enrich_basis(cur, r[6]), "amount": float(r[7]) if r[7] is not None else None,
@@ -638,7 +922,8 @@ def get_request(uid: str, rid: str, is_boss: bool = False) -> dict:
                     "finishedAt": r[11].isoformat() if r[11] else None,
                     "linkRequestId": r[12],
                     "steps": steps, "events": events, "attachments": attachments,
-                    "requiredAttachments": _required_attachments(r[1], r[4])}
+                    "requiredAttachments": _required_attachments(r[1], r[4]),
+                    "fieldSpec": spec, "missingFields": _missing_fields(r[5] or {}, spec)}
     finally:
         conn.close()
 
@@ -717,6 +1002,10 @@ def submit(uid: str, rid: str) -> dict:
                 return {"error": "只能提交自己的申请"}
             if r[1] != "draft":
                 return {"error": f"这个申请不是草稿（当前 {r[1]}），不能重复提交"}
+            _spec = _field_spec(r[6], r[2], r[5])
+            _missing = _missing_fields(r[5], _spec)
+            if _missing:
+                return {"error": "还有必填项未填写：" + "、".join(_missing) + "。请在草稿卡片上补全后再提交"}
             proposal = r[4] if isinstance(r[4], list) else []
             chain: list[dict] = []
             skipped: list[str] = []

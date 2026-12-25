@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  BarChart3,
   BookOpen,
   ChevronDown,
   ClipboardCheck,
@@ -24,6 +25,7 @@ interface Props {
   noticeUnread?: number
   onOpenInbox: () => void
   onOpenApprovals: () => void
+  onOpenDashboard?: () => void
   onQuickAction: (prompt: string) => void
   canAudit?: boolean
   onOpenAudit?: () => void
@@ -41,6 +43,7 @@ export function FunctionBar({
   noticeUnread = 0,
   onOpenInbox,
   onOpenApprovals,
+  onOpenDashboard,
   onQuickAction,
   canAudit,
   onOpenAudit,
@@ -103,9 +106,10 @@ export function FunctionBar({
           onClick={onToggleHistory}
           aria-haspopup="dialog"
           aria-expanded={Boolean(historyOpen)}
+          aria-label="历史对话"
         >
           <History size={14} aria-hidden="true" />
-          历史对话
+          <span className="fn-label">历史对话</span>
         </button>
 
         <button
@@ -113,10 +117,18 @@ export function FunctionBar({
           className={`function-btn ${workspaceOpen ? 'is-on' : ''}`}
           onClick={onToggleWorkspace}
           aria-pressed={workspaceOpen}
+          aria-label="工作区"
         >
           {workspaceOpen ? <PanelRightClose size={14} aria-hidden="true" /> : <PanelRightOpen size={14} aria-hidden="true" />}
-          工作区
+          <span className="fn-label">工作区</span>
         </button>
+
+        {!synthetic && onOpenDashboard && (
+          <button type="button" className="function-btn" onClick={onOpenDashboard} aria-label="真实看板">
+            <BarChart3 size={14} aria-hidden="true" />
+            <span className="fn-label">真实看板</span>
+          </button>
+        )}
 
         {!synthetic && (
           <>
@@ -125,16 +137,17 @@ export function FunctionBar({
               className="function-btn has-badge"
               onClick={onOpenInbox}
               title={noticeUnread > 0 ? `待审批 ${todoCount} 条 · 未读通知 ${noticeUnread} 条` : `待审批 ${todoCount} 条`}
+              aria-label="待办"
             >
               <ListTodo size={14} aria-hidden="true" />
-              待办
+              <span className="fn-label">待办</span>
               {todoCount > 0 && <span className="fn-badge">{todoCount > 99 ? '99+' : todoCount}</span>}
               {noticeUnread > 0 && <span className="fn-dot" aria-label={`有 ${noticeUnread} 条未读通知`} />}
             </button>
 
-            <button type="button" className="function-btn" onClick={onOpenApprovals}>
+            <button type="button" className="function-btn" onClick={onOpenApprovals} aria-label="审批中心">
               <ClipboardCheck size={14} aria-hidden="true" />
-              审批中心
+              <span className="fn-label">审批中心</span>
             </button>
 
             <div className="function-popover-anchor">
@@ -144,9 +157,10 @@ export function FunctionBar({
                 onClick={() => setOpenMenu((value) => (value === 'request' ? null : 'request'))}
                 aria-haspopup="menu"
                 aria-expanded={openMenu === 'request'}
+                aria-label="发起申请"
               >
                 <Plus size={14} aria-hidden="true" />
-                发起申请
+                <span className="fn-label">发起申请</span>
                 <ChevronDown size={12} aria-hidden="true" />
               </button>
               {openMenu === 'request' && (
@@ -183,9 +197,10 @@ export function FunctionBar({
             onClick={() => setOpenMenu((value) => (value === 'policy' ? null : 'policy'))}
             aria-haspopup="dialog"
             aria-expanded={openMenu === 'policy'}
+            aria-label="制度检索"
           >
             <BookOpen size={14} aria-hidden="true" />
-            制度检索
+            <span className="fn-label">制度检索</span>
           </button>
           {openMenu === 'policy' && (
             <div className="function-popover policy-popover" role="dialog" aria-label="制度检索">
@@ -241,9 +256,9 @@ export function FunctionBar({
         )}
 
         {canAudit && onOpenAudit && (
-          <button type="button" className="function-btn" onClick={onOpenAudit}>
+          <button type="button" className="function-btn" onClick={onOpenAudit} aria-label="审计 / A2A">
             <ShieldCheck size={14} aria-hidden="true" />
-            审计 / A2A
+            <span className="fn-label">审计 / A2A</span>
           </button>
         )}
       </div>

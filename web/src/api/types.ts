@@ -200,6 +200,16 @@ export interface ApprovalDraftStep {
   decidedAt?: string
 }
 
+export interface ApprovalFieldSpec {
+  key: string
+  label: string
+  type: 'text' | 'number' | 'date' | 'select' | string
+  required?: boolean
+  aliases?: string[]
+  options?: string[]
+  placeholder?: string
+}
+
 export interface ApprovalDraft {
   id: string
   kind?: string
@@ -214,6 +224,8 @@ export interface ApprovalDraft {
   steps?: ApprovalDraftStep[]
   attachments?: { id?: string; name: string; kind?: string }[]
   requiredAttachments?: string[]
+  fieldSpec?: ApprovalFieldSpec[]
+  missingFields?: string[]
   linkRequestId?: string
   events?: { at?: string; actor?: string; action?: string; detail?: string }[]
 }

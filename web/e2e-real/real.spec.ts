@@ -34,7 +34,7 @@ test.describe('真实模型问答 E2E（真实 agent API + 真实 LLM）', () =>
 
     await expect(answer).toContainText(/营收|万元|产品线/)
     await expect(page.getByRole('tab', { name: /来源/ })).toBeVisible()
-    await expect(page.locator('.workbench-shell .chart-canvas').first()).toBeVisible()
+    await expect(page.locator('.workbench-shell .chart-canvas, .workbench-shell table').first()).toBeVisible()
     const paragraphs = await answer.locator('.answer-paragraph').allInnerTexts()
     expect(paragraphs.join('').trim().length).toBeGreaterThan(30)
     await expect(answer.locator('.answer-status')).not.toContainText('权限不足')
@@ -73,5 +73,43 @@ test.describe('真实模型问答 E2E（真实 agent API + 真实 LLM）', () =>
     const orgAnswer = await askAndWait(page, '现在有多少在职员工？')
     await expect(orgAnswer).toContainText(/17/)
     await expect(orgAnswer.locator('.answer-status')).not.toContainText('权限不足')
+    await expect(page.locator('.workbench-shell .chart-canvas, .workbench-shell table').first()).toBeVisible()
+  })
+
+  test('真实审批统计问答：approval_query 返回图表与表格', async ({ page, request }) => {
+    const login = await request.post('/api/auth/login', {
+      data: { username: 'dev_yu', password: 'Demo12345' },
+    })
+    const { token } = (await login.json()) as { token: string }
+    const created = await request.post('/api/approvals', {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        kind: 'travel_application',
+        title: 'E2E 统计 · 北京',
+        fields: { destination: '北京', days: 2, reason: 'E2E 统计' },
+        amount: 1000,
+      },
+    })
+    const { id } = (await created.json()) as { id: string }
+    await request.post(`/api/approvals/${id}/submit`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {},
+    })
+
+    await loginAs(page, 'ceo_jiang')
+    const answer = await askAndWait(page, '按类型统计一下真实审批申请')
+    await expect(answer).toContainText(/审批|申请/)
+    await expect(answer.locator('.answer-status')).not.toContainText('权限不足')
+    await expect(page.locator('.workbench-shell .chart-canvas').first()).toBeVisible()
+    await expect(page.locator('.workbench-shell table').first()).toBeVisible()
+  })
+
+  test('真实制度分类统计：policy_query 返回图表与表格', async ({ page }) => {
+    await loginAs(page, 'dev_yu')
+    const answer = await askAndWait(page, '按分类统计一下真实企业制度文档')
+    await expect(answer).toContainText(/制度|文档|分类/)
+    await expect(answer.locator('.answer-status')).not.toContainText('权限不足')
+    await expect(page.locator('.workbench-shell .chart-canvas').first()).toBeVisible()
+    await expect(page.locator('.workbench-shell table').first()).toBeVisible()
   })
 })

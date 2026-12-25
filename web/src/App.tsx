@@ -6,6 +6,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ChatPage } from './pages/ChatPage'
 import { GraphPage } from './pages/GraphPage'
 import { ApprovalCenterPage } from './pages/ApprovalCenterPage'
+import { RealDashboardPage } from './pages/RealDashboardPage'
 
 export default function App() {
   return (
@@ -34,6 +35,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <GraphPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <RequireAuth>
+                <RealDashboardPage />
               </RequireAuth>
             }
           />

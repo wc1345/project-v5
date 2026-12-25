@@ -255,6 +255,25 @@ def _user_scopes(uid: str) -> list[str]:
         return []
 
 
+def _is_real_account(uid: str, y: dict | None = None) -> bool:
+    """当前登录账号是否真实企业域（token domain 或 v5_real 独立授权）。"""
+    if y and y.get("domain") == "real":
+        return True
+    try:
+        conn = auth.real_v5_connect(options="-c statement_timeout=3000")
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM real_user_permissions WHERE uid=%s AND perm='data:real' LIMIT 1",
+                    (str(uid),),
+                )
+                return cur.fetchone() is not None
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _data_version() -> str | None:
     """v5_meta.data_version（管线 10_meta 写的版本指针）；没有/读不到返回 None。"""
     try:
@@ -389,7 +408,7 @@ def _extract_approval_draft(turn_items: list[dict], uid: str) -> dict | None:
     calls: dict[str, str] = {}
     for it in turn_items or []:
         if it.get("type") == "function_call" and it.get("name") in (
-            "approval_create_draft", "approval_submit", "approval_list"
+            "approval_create_draft", "approval_update_draft", "approval_submit", "approval_list"
         ):
             calls[str(it.get("call_id") or "")] = str(it.get("name") or "")
     draft_id = ""
@@ -397,12 +416,12 @@ def _extract_approval_draft(turn_items: list[dict], uid: str) -> dict | None:
         if it.get("type") != "function_call_output":
             continue
         name = calls.get(str(it.get("call_id") or ""), "")
-        if name not in ("approval_create_draft", "approval_submit"):
+        if name not in ("approval_create_draft", "approval_update_draft", "approval_submit"):
             continue
         out = B._parse_out(it.get("output"))
         if isinstance(out, dict) and out.get("id") and not out.get("error"):
             draft_id = str(out["id"])
-            if name == "approval_create_draft":
+            if name in ("approval_create_draft", "approval_update_draft"):
                 break
     if not draft_id:
         return None
@@ -435,6 +454,15 @@ def _assemble_result(answer: str, turn_items: list[dict], uid: str, request_id: 
                     b["refs"] = ids
                     break
     graph = _graph_from_turn(turn_items, answer, uid)
+    # 真实域账号：问题没显式触发图谱工具时，按问题自动挂一个真实子图（组织/部门/岗位/人物/制度）
+    if not graph and question and _is_real_account(uid):
+        try:
+            if str(V5_ROOT) not in sys.path:
+                sys.path.insert(0, str(V5_ROOT))
+            from retrieval import real_graph as RG  # noqa: PLC0415
+            graph = RG.auto_subgraph(question, uid)
+        except Exception:  # noqa: BLE001
+            graph = None
 
     calls = [x for x in turn_items if x.get("type") == "function_call"]
     trace = [{"step": i + 1, "tool": c.get("name"), "ok": True} for i, c in enumerate(calls)][:20]
@@ -493,6 +521,7 @@ def _assemble_result(answer: str, turn_items: list[dict], uid: str, request_id: 
 
 def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
                        on_status=None, timeout: float = 300, on_tick=None,
+                       on_activity=None,
                        request_id: str | None = None, mode: str | None = None) -> tuple[dict, str]:
     """一整轮：先试计划-执行循环（失败回落砚台多轮链路）→ 取 items → AgentResult。
 
@@ -547,7 +576,8 @@ def _run_yuxi_question(token: str, uid: str, question: str, web_session_id: str,
             pe = None
             try:
                 from . import plan_graph
-                pe = plan_graph.run(str(uid), question, web_session_id, request_id=request_id, mode=mode)
+                pe = plan_graph.run(str(uid), question, web_session_id, request_id=request_id, mode=mode,
+                                    on_activity=on_activity)
             except Exception:  # noqa: BLE001
                 pe = None
             if pe:
@@ -658,9 +688,11 @@ def _graph_from_turn(turn_items: list[dict], answer: str, uid: str = "") -> dict
             continue
         name, args = calls.get(it.get("call_id"), ("", {}))
         out = B._parse_out(it.get("output"))
-        # 同学版图谱工具（ask_kg / profile / compare / assess）自带 GraphData（已按权限过滤）
+        # 同学版图谱工具（ask_kg / profile / compare / assess / real_graph）自带 GraphData（已按权限过滤）
         if isinstance(out, dict) and isinstance(out.get("graph"), dict) and out["graph"].get("nodes"):
             g0 = out["graph"]
+            if out.get("domain") == "real":
+                return g0
             return _filter_graph(g0, uid) if uid else g0
         if name == "resolve_entity":
             graph_related = True
@@ -870,6 +902,78 @@ class Handler(BaseHTTPRequestHandler):
                 st = (q.get("status") or ["new"])[0]
                 self._json(200, AG.list_inbox(uid, st))
                 return
+            # ---- 真实企业数据看板（组织 / 制度 / 审批统计；仅真实域账号） ----
+            if path == "/api/real/overview":
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                if y.get("domain") != "real":
+                    self._err(403, 403, "模拟数据账号仅用于模拟数据问答，不支持真实数据看板", "FORBIDDEN")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                try:
+                    conn = auth.real_v5_connect(options="-c statement_timeout=10000")
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute("SELECT count(*) FROM real_employee WHERE status='在职'")
+                            active = int(cur.fetchone()[0])
+                            cur.execute("SELECT count(*) FROM real_employee")
+                            total_emp = int(cur.fetchone()[0])
+                            cur.execute(
+                                "SELECT e.department, count(*), coalesce(d.head_emp,'') "
+                                "FROM real_employee e LEFT JOIN real_department d ON d.name=e.department "
+                                "WHERE e.status='在职' GROUP BY e.department, d.head_emp "
+                                "ORDER BY count(*) DESC, e.department"
+                            )
+                            depts = []
+                            for name, cnt, head_emp in cur.fetchall():
+                                head_name = ""
+                                if head_emp:
+                                    cur.execute("SELECT display_name FROM real_employee WHERE employee_id=%s", (head_emp,))
+                                    hr = cur.fetchone()
+                                    head_name = hr[0] if hr else ""
+                                depts.append({"name": name, "count": int(cnt), "head": head_name})
+                            cur.execute(
+                                "SELECT position, count(*) FROM real_employee WHERE status='在职' "
+                                "GROUP BY position ORDER BY count(*) DESC, position"
+                            )
+                            positions = [{"name": r[0] or "未设置", "count": int(r[1])} for r in cur.fetchall()]
+                            cur.execute(
+                                "SELECT category, count(*), coalesce(sum(chunk_count),0) FROM real_documents "
+                                "GROUP BY category ORDER BY count(*) DESC, category"
+                            )
+                            policy_cats = [{"category": r[0] or "未分类", "docs": int(r[1]),
+                                            "chunks": int(r[2] or 0)} for r in cur.fetchall()]
+                            cur.execute("SELECT count(*), coalesce(sum(chunk_count),0) FROM real_documents")
+                            pd, pc = cur.fetchone()
+                    finally:
+                        conn.close()
+                    approvals = APV.stats(uid, "")
+                    self._json(200, {
+                        "domain": "real",
+                        "org": {
+                            "totalEmployees": total_emp,
+                            "activeEmployees": active,
+                            "departments": depts,
+                            "positions": positions,
+                        },
+                        "policies": {
+                            "documents": int(pd or 0),
+                            "chunks": int(pc or 0),
+                            "categories": policy_cats,
+                        },
+                        "approvals": approvals,
+                    })
+                except Exception as e:  # noqa: BLE001
+                    self._err(500, 500, f"真实看板数据加载失败：{type(e).__name__}: {e}")
+                return
+
             # ---- agent 之间的任务（a2a task）：列表 ----
             if path == "/api/agent/a2a":
                 tok = self._token()
@@ -895,6 +999,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self._json(200, res)
                 return
+
             # ---- 用户文件（个人文件库）：列表 ----
             if path == "/api/files":
                 tok = self._token()
@@ -932,7 +1037,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._err(403, 403, "模拟数据账号仅用于模拟数据问答，请切换真实岗位演示账号使用审批", "FORBIDDEN")
                     return
                 is_boss = _web_role(y) == "boss"
-                if path == "/api/approvals":
+                if path == "/api/approvals/stats":
+                    res = APV.stats(uid, (q.get("box") or [""])[0])
+                elif path == "/api/approvals":
                     box = (q.get("box") or ["mine"])[0]
                     res = APV.list_requests(uid, box, is_boss=is_boss)
                 else:
@@ -1067,6 +1174,37 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 # 按我们 V5 的权限中间表：没有授权 scope 的账号不能看图
                 uid = str(y.get("uid") or y.get("username") or "")
+                if _is_real_account(uid, y):
+                    # 真实企业账号：走独立 real.kuzu + ontology/real_ontology.json，不碰模拟图
+                    try:
+                        if str(V5_ROOT) not in sys.path:
+                            sys.path.insert(0, str(V5_ROOT))
+                        from retrieval import real_graph as RG  # noqa: PLC0415
+                        if path == "/api/graph/search":
+                            text = (q.get("q") or [""])[0]
+                            res = RG.search_entities(text, uid, limit=60)
+                            self._json(200, {"items": (res.get("items") or [])[:16]})
+                            return
+                        focus = (q.get("focus") or ["余工程师"])[0]
+                        depth_raw = str((q.get("depth") or ["auto"])[0]).strip().lower()
+                        expand_type = (q.get("expand_type") or [""])[0] or None
+                        if depth_raw in ("", "auto", "0"):
+                            depth = "auto"
+                        else:
+                            try:
+                                depth = max(1, min(3, int(depth_raw)))
+                            except ValueError:
+                                depth = "auto"
+                        res = RG.subgraph(focus, uid, depth=depth, expand_type=expand_type)
+                        if res.get("error"):
+                            self._json(404, {"detail": res["error"]})
+                            return
+                        self._json(200, res)
+                    except PermissionError as e:
+                        self._err(403, 403, str(e), "FORBIDDEN")
+                    except Exception as e:  # noqa: BLE001
+                        self._err(500, 500, f"真实图谱暂不可用：{type(e).__name__}: {e}")
+                    return
                 act = _actor_for(uid)
                 if not act:
                     self._err(403, 403, "当前用户没有数据权限（v5_user_permissions 未授权）", "FORBIDDEN")
@@ -1282,13 +1420,16 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/approvals":
                     res = APV.create_draft(uid, self._read_json())
                 else:
-                    m = re.match(r"^/api/approvals/([^/]+)/(submit|decision|cancel|attachments)$", path)
+                    m = re.match(r"^/api/approvals/([^/]+)/(submit|decision|cancel|attachments|draft)$", path)
                     if not m:
                         self._err(404, 404, "not found", "NOT_FOUND")
                         return
                     rid, act = m.group(1), m.group(2)
                     if act == "submit":
                         res = APV.submit(uid, rid)
+                    elif act == "draft":
+                        body = self._read_json()
+                        res = APV.update_draft(uid, rid, body)
                     elif act == "cancel":
                         res = APV.cancel(uid, rid)
                     elif act == "attachments":
@@ -1423,12 +1564,19 @@ class Handler(BaseHTTPRequestHandler):
         def on_status(label: str, detail: str | None = None) -> None:
             self._sse("status", {"type": "status", "label": label, "detail": detail or ""})
 
+        def on_activity(payload: dict) -> None:
+            data = {"type": "activity", "requestId": request_id}
+            if isinstance(payload, dict):
+                data.update(payload)
+            self._sse("activity", data)
+
         def on_tick() -> None:
             self._sse_comment(": keepalive\n\n")
 
         try:
             result, rid = _run_yuxi_question(tok, uid, question, web_session, on_status=on_status,
-                                             on_tick=on_tick, request_id=request_id, mode=mode)
+                                             on_tick=on_tick, on_activity=on_activity,
+                                             request_id=request_id, mode=mode)
             # 不带 ui 字段 → 前端用本地 composer 从 blocks 生成 OpenUI
             self._sse("result", {"type": "result", "result": result})
             self._sse("done", {"type": "done", "requestId": rid})

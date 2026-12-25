@@ -119,8 +119,8 @@ def _derive(parsed: dict) -> list[dict]:
             "position": pos, "level": "经理及以上" if pos in _MANAGER_LEVEL else "员工",
             "roles": roles, "status": "在职", "_py": py,
         })
-    # uid / display 去重（同姓同岗会撞）
-    used_uid, used_disp = {}, {}
+    # uid 去重（同姓同岗会撞）
+    used_uid: dict[str, str] = {}
     for e in base:
         u = e["uid"]
         if u in used_uid:
@@ -130,14 +130,14 @@ def _derive(parsed: dict) -> list[dict]:
             u = f"{u}{n}"
         used_uid[u] = e["employee_id"]
         e["uid"] = u
-        d = e["display_name"]
-        if d in used_disp:
-            n = 2
-            while f"{d}{n}" in used_disp:
-                n += 1
-            d = f"{d}{n}"
-        used_disp[d] = e["employee_id"]
-        e["display_name"] = d
+    # display 去重：同名同岗用 A/B/C 后缀（如 易工程师A / 易工程师B），避免看起来像重复登记
+    groups: dict[str, list[dict]] = {}
+    for e in base:
+        groups.setdefault(e["display_name"], []).append(e)
+    for name, group in groups.items():
+        if len(group) > 1:
+            for i, e in enumerate(group):
+                e["display_name"] = f"{name}{chr(ord('A') + i)}"
     # 负责人：总经理；各部门的部长
     top = next((e for e in base if e["position"] == "总经理"), None)
     dept_head: dict[str, str] = {}

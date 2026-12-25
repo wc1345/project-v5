@@ -1649,6 +1649,269 @@ async def table_query(
 
 
 @server.tool(
+    name="approval_query",
+    description=(
+        "真实企业审批查询/统计（仅真实企业域账号可用；数据来自独立库 v5_real，按当前账号可见范围过滤）。"
+        "【何时用】问「有多少待审批/已通过/已驳回」「按类型/部门统计审批单」「我提交了哪些申请」「待我审批的申请」等。"
+        "mode=stats（默认）返回统计表+图表数据；group_by=status（默认）/kind/dept 选择统计维度；"
+        "mode=list 返回申请列表（box=mine/todo/done/all，status/kind 可筛选）。"
+        "【返回】table/chart/summary/byStatus/byKind/byDept/recent 或 items；失败返回 error。"
+    ),
+)
+async def approval_query(
+    ctx: Context,
+    mode: Annotated[str, Field(description="stats（默认，统计）或 list（申请列表）")] = "stats",
+    group_by: Annotated[str, Field(description="统计维度：status（默认）/ kind / dept")] = "status",
+    box: Annotated[str, Field(description="范围：空=按权限自动（管理角色全部可见，否则我提交的）；mine/todo/done/all")] = "",
+    status: Annotated[str, Field(description="list 模式按状态筛选：draft/submitted/approved/rejected/cancelled")] = "",
+    kind: Annotated[str, Field(description="list 模式按类型筛选，如 travel_application/expense")] = "",
+    limit: Annotated[int, Field(description="list 模式返回条数上限，默认 20")] = 20,
+) -> str:
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if not await asyncio.to_thread(_is_real, uid):
+        return _dumps({"error": "approval_query 仅真实企业账号可用"})
+    try:
+        from experience import approval as APV  # noqa: PLC0415
+    except Exception as e:  # noqa: BLE001
+        return _dumps({"error": f"审批模块不可用：{type(e).__name__}: {str(e)[:160]}"})
+    md = str(mode or "stats").strip().lower()
+    if md == "list":
+        res = await asyncio.to_thread(
+            APV.list_requests, uid, box or "mine", False, min(max(int(limit or 20), 1), 100)
+        )
+        if res.get("error"):
+            return _dumps(res)
+        items = list(res.get("items") or [])
+        st = str(status or "").strip().lower()
+        kd = str(kind or "").strip().lower()
+        if st:
+            items = [x for x in items if str(x.get("status") or "").lower() == st]
+        if kd:
+            items = [x for x in items if str(x.get("kind") or "").lower() == kd]
+        cols = ["编号", "类型", "标题", "申请人", "部门", "状态", "金额", "当前审批人"]
+        rows = [[
+            x.get("id") or "", x.get("kindName") or x.get("kind") or "", x.get("title") or "",
+            x.get("applicantName") or "", x.get("applicantDept") or "", x.get("status") or "",
+            x.get("amount") if x.get("amount") is not None else "", x.get("currentApprover") or "",
+        ] for x in items]
+        title = "真实审批申请列表"
+        return _dumps({
+            "tool": "approval_query", "domain": "real", "mode": "list", "box": res.get("box"),
+            "title": title, "table": {"columns": cols, "rows": rows, "title": title},
+            "rows": [dict(zip(cols, r)) for r in rows], "n": len(rows), "items": items,
+            "source": "真实企业审批库 v5_real",
+        })
+    st = await asyncio.to_thread(APV.stats, uid, box or "")
+    if st.get("error"):
+        return _dumps(st)
+    gb = str(group_by or "status").strip().lower()
+    if gb in ("kind", "type", "类型"):
+        gb = "kind"
+        rows = [[x["label"], x["count"]] for x in (st.get("byKind") or [])]
+        col, title = "申请类型", "真实审批申请 · 按类型统计"
+    elif gb in ("dept", "department", "部门"):
+        gb = "dept"
+        rows = [[x["dept"], x["count"]] for x in (st.get("byDept") or [])]
+        col, title = "申请部门", "真实审批申请 · 按部门统计"
+    else:
+        gb = "status"
+        rows = [[x["label"], x["count"]] for x in (st.get("byStatus") or []) if int(x.get("count") or 0) > 0]
+        col, title = "审批状态", "真实审批申请 · 按状态统计"
+    if not rows:
+        rows = [[col, 0]]
+    cols = [col, "申请数"]
+    chart = {
+        "type": "bar", "title": title,
+        "categories": [str(r[0]) for r in rows],
+        "series": [{"name": "申请数", "data": [float(r[1]) for r in rows]}],
+    }
+    return _dumps({
+        "tool": "approval_query", "domain": "real", "mode": "stats", "box": st.get("box"),
+        "scope": st.get("scope"), "groupBy": gb, "title": title,
+        "table": {"columns": cols, "rows": rows, "title": title},
+        "rows": [dict(zip(cols, r)) for r in rows], "n": len(rows), "chart": chart,
+        "summary": {k: st.get(k) for k in (
+            "total", "pending", "draft", "approved", "rejected", "cancelled",
+            "approvalRate", "avgHours", "totalAmount", "todoCount", "mineCount",
+        )},
+        "byStatus": st.get("byStatus"), "byKind": st.get("byKind"), "byDept": st.get("byDept"),
+        "recent": st.get("recent"), "source": "真实企业审批库 v5_real",
+    })
+
+
+def _policy_stats_sync(category: str = ""):
+    cat = str(category or "").strip()
+    conn = _real_pg()
+    try:
+        with conn.cursor() as cur:
+            if cat:
+                cur.execute(
+                    "SELECT coalesce(category, '未分类'), count(*), coalesce(sum(chunk_count), 0) "
+                    "FROM real_documents WHERE category = %s GROUP BY category "
+                    "ORDER BY count(*) DESC, category",
+                    (cat,),
+                )
+            else:
+                cur.execute(
+                    "SELECT coalesce(category, '未分类'), count(*), coalesce(sum(chunk_count), 0) "
+                    "FROM real_documents GROUP BY category ORDER BY count(*) DESC, category"
+                )
+            rows = [
+                {"category": r[0], "docs": int(r[1]), "chunks": int(r[2] or 0)}
+                for r in cur.fetchall()
+            ]
+            cur.execute("SELECT count(*), coalesce(sum(chunk_count), 0) FROM real_documents")
+            total_docs, total_chunks = cur.fetchone()
+        return {"rows": rows, "documents": int(total_docs or 0), "chunks": int(total_chunks or 0)}
+    finally:
+        conn.close()
+
+
+@server.tool(
+    name="policy_query",
+    description=(
+        "真实企业制度查询/分类统计（独立库 v5_real.real_documents / real_chunks，仅真实企业账号可用）。"
+        "mode=stats（默认，按制度分类统计文档数/条款块数，返回表格+图表）；"
+        "mode=search（按关键词检索真实制度条款，返回制度/条款块/原文摘录表格）。"
+        "【何时用】问「公司有哪些制度/制度分类」「制度文档数量统计」用 stats；需要把匹配制度条款列成表用 search。"
+        "需要引用原文回答制度问题时仍优先 v5_search(dataset='real')。"
+    ),
+)
+async def policy_query(
+    ctx: Context,
+    mode: Annotated[str, Field(description="stats（默认，分类统计）或 search（关键词检索表格）")] = "stats",
+    q: Annotated[str, Field(description="mode=search 时的检索词，如 差旅/住宿标准")] = "",
+    category: Annotated[str, Field(description="mode=stats 时可按制度分类筛选")] = "",
+    limit: Annotated[int, Field(description="search 返回条数上限，默认 10")] = 10,
+) -> str:
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if not await asyncio.to_thread(_is_real, uid):
+        return _dumps({"error": "policy_query 仅真实企业账号可用"})
+    md = str(mode or "stats").strip().lower()
+    if md == "search":
+        text = str(q or "").strip()
+        if not text:
+            return _dumps({"error": "policy_query 的 search 模式需要 q"})
+        try:
+            from retrieval import real_v5 as RV  # noqa: PLC0415
+
+            hits = await asyncio.to_thread(
+                RV.search, text, uid, min(max(int(limit or 10), 1), 20)
+            )
+        except PermissionError as e:
+            return _dumps({"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            return _dumps({"error": f"真实制度检索失败：{type(e).__name__}: {str(e)[:200]}"})
+        cols = ["制度文档", "条款块", "原文摘录"]
+        rows = [[
+            h.get("title") or h.get("doc_id") or "真实制度",
+            h.get("chunk_id") or "",
+            str(h.get("text") or "")[:120],
+        ] for h in (hits or [])]
+        title = f"真实制度检索：{text}"
+        return _dumps({
+            "tool": "policy_query", "domain": "real", "mode": "search", "query": text,
+            "title": title, "table": {"columns": cols, "rows": rows, "title": title},
+            "rows": [dict(zip(cols, r)) for r in rows], "n": len(rows),
+            "items": [{"doc": h.get("title") or h.get("doc_id") or "",
+                       "chunkId": h.get("chunk_id") or "", "quote": str(h.get("text") or "")[:160],
+                       "source": h.get("source_file") or ""} for h in (hits or [])],
+            "source": "真实企业制度库 v5_real",
+        })
+    try:
+        raw = await asyncio.to_thread(_policy_stats_sync, category or "")
+    except Exception as e:  # noqa: BLE001
+        return _dumps({"error": f"真实制度统计失败：{type(e).__name__}: {str(e)[:200]}"})
+    rows_data = raw.get("rows") or []
+    cols = ["制度分类", "文档数", "条款块数"]
+    rows = [[x["category"], x["docs"], x["chunks"]] for x in rows_data]
+    title = "真实制度文档分类统计"
+    chart = {
+        "type": "bar", "title": title,
+        "categories": [str(x["category"]) for x in rows_data],
+        "series": [{"name": "文档数", "data": [float(x["docs"]) for x in rows_data]}],
+    }
+    return _dumps({
+        "tool": "policy_query", "domain": "real", "mode": "stats",
+        "category": category or "", "title": title,
+        "table": {"columns": cols, "rows": rows, "title": title},
+        "rows": [dict(zip(cols, r)) for r in rows], "n": len(rows), "chart": chart,
+        "documents": raw.get("documents", 0), "chunks": raw.get("chunks", 0),
+        "categories": rows_data, "source": "真实企业制度库 v5_real",
+    })
+
+
+@server.tool(
+    name="real_graph",
+    description=(
+        "真实企业关系图谱（独立 real.kuzu + real_ontology.json，仅真实企业账号可用）。"
+        "【何时用】问真实组织关系（某员工上级/部门负责人/部门成员/治理角色）、制度文档与条款/审批场景/规则之间的关系、"
+        "「依据哪个制度」「哪些场景引用某条款」等。"
+        "focus 传实体名或 id（如 余工程师/技术部/胡部长/差旅费用管理办法/差旅费用报销）；depth=auto/1/2/3；"
+        "mode=neighbors（默认，返回以 focus 为中心的子图）或 search（按 q 搜索实体）。"
+        "【返回】graph（center/nodes/edges/stats）与 facts（subject/rel/object）；失败返回 error。"
+    ),
+)
+async def real_graph(
+    ctx: Context,
+    focus: Annotated[str, Field(description="中心实体名或 id，如 余工程师 / 技术部 / 差旅费用管理办法")] = "",
+    depth: Annotated[str, Field(description="展开跳数：auto（默认）/1/2/3")] = "auto",
+    mode: Annotated[str, Field(description="neighbors（默认，子图）或 search（实体搜索）")] = "neighbors",
+    q: Annotated[str, Field(description="mode=search 时的搜索词")] = "",
+    limit: Annotated[int, Field(description="search 返回条数上限，默认 16")] = 16,
+) -> str:
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if not await asyncio.to_thread(_is_real, uid):
+        return _dumps({"error": "real_graph 仅真实企业账号可用"})
+    try:
+        from retrieval import real_graph as RG  # noqa: PLC0415
+    except Exception as e:  # noqa: BLE001
+        return _dumps({"error": f"真实图谱模块不可用：{type(e).__name__}: {str(e)[:160]}"})
+    md = str(mode or "neighbors").strip().lower()
+    if md == "search":
+        try:
+            res = await asyncio.to_thread(
+                RG.search_entities, q or focus, uid, min(max(int(limit or 16), 1), 60)
+            )
+        except PermissionError as e:
+            return _dumps({"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            return _dumps({"error": f"真实图谱搜索失败：{type(e).__name__}: {str(e)[:200]}"})
+        return _dumps({
+            "tool": "real_graph", "domain": "real", "mode": "search", "query": q or focus,
+            "items": res.get("items") or [], "n": len(res.get("items") or []),
+        })
+    if not str(focus or "").strip():
+        return _dumps({"error": "real_graph 需要 focus（实体名或 id）"})
+    try:
+        g = await asyncio.to_thread(RG.subgraph, focus, uid, depth, 80, None)
+    except PermissionError as e:
+        return _dumps({"error": str(e)})
+    except Exception as e:  # noqa: BLE001
+        return _dumps({"error": f"真实图谱查询失败：{type(e).__name__}: {str(e)[:200]}"})
+    if g.get("error"):
+        return _dumps({"error": g["error"]})
+    labels = {n.get("id"): n.get("label") for n in (g.get("nodes") or [])}
+    facts = [{
+        "subject": labels.get(e.get("source"), e.get("source")),
+        "rel": e.get("label"),
+        "object": labels.get(e.get("target"), e.get("target")),
+    } for e in (g.get("edges") or [])][:60]
+    return _dumps({
+        "tool": "real_graph", "domain": "real", "mode": "neighbors", "focus": focus,
+        "graph": g, "facts": facts, "n": len(g.get("nodes") or []),
+        "note": (f"真实企业图谱：{g.get('center', {}).get('label')} 为中心，"
+                 f"{len(g.get('nodes') or [])} 个节点 / {len(g.get('edges') or [])} 条关系"),
+    })
+
+
+@server.tool(
     name="compare",
     description=(
         "把多个实体放在同一维度上横向对照（同名档案并排）。只给事实、不下结论。"

@@ -166,7 +166,7 @@ test.describe('V5 体验层 P3', () => {
     // 输入区上方功能条
     const toolbar = page.getByRole('toolbar', { name: '工作区功能' })
     await expect(toolbar).toBeVisible()
-    for (const label of ['历史对话', '工作区', '待办', '审批中心', '发起申请', '制度检索']) {
+    for (const label of ['历史对话', '工作区', '真实看板', '待办', '审批中心', '发起申请', '制度检索']) {
       await expect(toolbar.getByRole('button', { name: new RegExp(label) })).toBeVisible()
     }
 
@@ -230,6 +230,7 @@ test.describe('V5 体验层 P3', () => {
     await expect(syntheticToolbar.getByRole('button', { name: /历史对话/ })).toBeVisible()
     await expect(syntheticToolbar.getByRole('button', { name: /审批中心/ })).toHaveCount(0)
     await expect(syntheticToolbar.getByRole('button', { name: /制度检索/ })).toHaveCount(0)
+    await expect(syntheticToolbar.getByRole('button', { name: /真实看板/ })).toHaveCount(0)
 
     // 账号菜单：真实企业 8 个岗位账号优先 + 模拟问答 4 个兼容账号
     await page.locator('.account-trigger').click()

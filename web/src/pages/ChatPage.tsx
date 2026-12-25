@@ -6,6 +6,8 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCcw,
   Sparkles,
   Square,
@@ -224,6 +226,9 @@ export function ChatPage() {
   const [stopping, setStopping] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
   const [railTab, setRailTab] = useState<WorkbenchTab>('data')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem('v5_chat_sidebar_collapsed') === '1',
+  )
   const [historyOpen, setHistoryOpen] = useState<'popover' | 'modal' | null>(null)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [auditOpen, setAuditOpen] = useState(false)
@@ -392,6 +397,10 @@ export function ChatPage() {
   useEffect(() => {
     localStorage.setItem('v5_ui_rail_width_px', String(Math.round(railWidth)))
   }, [railWidth])
+
+  useEffect(() => {
+    localStorage.setItem('v5_chat_sidebar_collapsed', sidebarCollapsed ? '1' : '0')
+  }, [sidebarCollapsed])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -966,6 +975,7 @@ export function ChatPage() {
       noticeUnread={demo.noticeUnread}
       onOpenInbox={() => setInboxOpen(true)}
       onOpenApprovals={() => navigate('/approvals')}
+      onOpenDashboard={() => navigate('/dashboard')}
       onQuickAction={(prompt) => {
         setInput(prompt)
         requestAnimationFrame(() => {
@@ -1002,6 +1012,28 @@ export function ChatPage() {
           aria-busy={busy}
           style={{ ['--rail-width' as string]: `${railWidth}px` }}
         >
+          <aside
+            className={`chat-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}
+            aria-label="功能侧栏"
+          >
+            <div className="chat-sidebar-head">
+              {!sidebarCollapsed && <span className="chat-sidebar-title">工作台</span>}
+              <button
+                type="button"
+                className="sidebar-collapse-btn"
+                onClick={() => setSidebarCollapsed((value) => !value)}
+                aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
+                title={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
+              >
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen size={16} aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose size={16} aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            {functionBarNode}
+          </aside>
           <section className="conversation" aria-label="对话">
             <div className="conversation-scroll" ref={scrollRef}>
               {isEmpty ? (
@@ -1012,7 +1044,6 @@ export function ChatPage() {
                     <p>
                       我会把取数、证据和可视化整理成一个回答；不确定的地方会直接说明。
                     </p>
-                    {functionBarNode}
                     <Composer
                       id="v5-input"
                       value={input}
@@ -1238,7 +1269,6 @@ export function ChatPage() {
 
             {!isEmpty && (
               <div className="composer-dock">
-                {functionBarNode}
                 <Composer
                   id="v5-input"
                   value={input}

@@ -224,10 +224,10 @@ def _sql_table_name(sql: str) -> str:
 
 # 结构化工具（同学版）：返回里有 table / chart，可直接做数据可视化
 _TABLE_TOOLS = (
-    "metric_query", "table_query",
+    "metric_query", "table_query", "approval_query", "policy_query",
     "ask", "semantic_query", "find_rows", "aggregate", "verify", "link_query",
 )
-_GRAPH_TOOLS = ("ask_kg", "profile", "compare", "assess", "entity_facts")
+_GRAPH_TOOLS = ("ask_kg", "profile", "compare", "assess", "entity_facts", "real_graph")
 
 
 def _tool_table(out: dict) -> dict | None:
@@ -365,6 +365,7 @@ def collect_from_tools(items: list[dict]) -> tuple[list[dict], list[dict]]:
                 "entity_facts": f"实体事实：{target}" if target else "实体事实",
                 "compare": f"横向对照：{target}" if target else "横向对照",
                 "assess": f"维度评估：{target}" if target else "维度评估",
+                "real_graph": f"真实图谱：{target}" if target else "真实图谱",
             }.get(name, "图谱查询结果")
             add({
                 "id": f"graph-{n_graph}",

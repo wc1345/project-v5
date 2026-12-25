@@ -294,6 +294,19 @@ export async function postDraft(body: Record<string, unknown>) {
   })
 }
 
+export async function postDraftUpdate(
+  id: string,
+  fields: Record<string, string | number>,
+  amount?: number | null,
+) {
+  const body: Record<string, unknown> = { fields }
+  if (amount !== undefined) body.amount = amount
+  return apiFetch<Record<string, unknown> & { error?: string }>(
+    `/api/approvals/${encodeURIComponent(id)}/draft`,
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
 export async function postSubmitted(id: string) {
   return apiFetch<{ ok?: boolean; error?: string }>(`/api/approvals/${encodeURIComponent(id)}/submit`, {
     method: 'POST',

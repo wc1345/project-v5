@@ -18,7 +18,17 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;')
 }
 
-const TYPE_COLOR: Record<string, string> = {
+export const TYPE_COLOR: Record<string, string> = {
+  // 真实企业域（ontology/real_ontology.json 的 8 类节点，一类型一色）
+  Department: '#2563eb',
+  Employee: '#0f766e',
+  Position: '#d97706',
+  GovernanceRole: '#7c3aed',
+  PolicyDocument: '#be123c',
+  PolicyClause: '#0e7490',
+  ApprovalScenario: '#65a30d',
+  PolicyRule: '#a16207',
+  // 模拟域
   customer: '#2f6fed',
   contract: '#8b5e3c',
   order: '#c2712d',

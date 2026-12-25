@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { fetchGraph, searchEntities } from '../api/client'
 import type { GraphData, GraphNode } from '../api/types'
-import { GraphView, type GraphLayout } from '../components/GraphView'
+import { GraphView, TYPE_COLOR, type GraphLayout } from '../components/GraphView'
 
 type DepthSetting = number | 'auto'
 const LAYOUTS: { value: GraphLayout; label: string }[] = [
@@ -317,7 +317,10 @@ export function GraphPage() {
                     checked={activeTypes.has(type)}
                     onChange={() => toggleType(type)}
                   />
-                  <span className={`type-dot type-${type}`} />
+                  <span
+                    className={`type-dot type-${type}`}
+                    style={{ background: TYPE_COLOR[type] || TYPE_COLOR.default }}
+                  />
                   <span>{label}</span>
                 </label>
               ))}

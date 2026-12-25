@@ -48,6 +48,11 @@ _ACTION_TOOLS = [
     {"name": "approval_submit",
      "description": "提交已生成的申请单草稿（只有用户明确说确认提交/提交时才调）",
      "args_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+    {"name": "approval_update_draft",
+     "description": "更新本人草稿的字段（用户补充/修改申请信息时用，不提交）。args: {id, fields:{...}, amount?}",
+     "args_schema": {"type": "object", "properties": {
+         "id": {"type": "string"}, "fields": {"type": "object"},
+         "amount": {"type": "number"}}, "required": ["id"]}},
     {"name": "approval_list",
      "description": "查自己提交的申请单列表（box=mine 默认；可带 status 筛 draft/submitted/…）",
      "args_schema": {"type": "object", "properties": {"box": {"type": "string"}, "status": {"type": "string"}}}},
@@ -80,6 +85,14 @@ def _local_action(tool: str, args: dict, uid: str) -> str:
             return json.dumps(APV.create_draft(uid, args or {}), ensure_ascii=False)
         if tool == "approval_submit":
             return json.dumps(APV.submit(uid, str((args or {}).get("id") or "")), ensure_ascii=False)
+        if tool == "approval_update_draft":
+            aid = str((args or {}).get("id") or "").strip()
+            if not aid:
+                return json.dumps({"error": "approval_update_draft 需要 id"}, ensure_ascii=False)
+            body = {"fields": (args or {}).get("fields") if isinstance((args or {}).get("fields"), dict) else {}}
+            if "amount" in (args or {}):
+                body["amount"] = (args or {}).get("amount")
+            return json.dumps(APV.update_draft(uid, aid, body), ensure_ascii=False)
         if tool == "approval_list":
             res = APV.list_requests(uid, str((args or {}).get("box") or "mine"), is_boss=False)
             st = str((args or {}).get("status") or "").strip()
@@ -126,6 +139,182 @@ def _log(msg: str) -> None:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + prefix + str(msg)[:600].replace("\n", " ") + "\n")
     except Exception:  # noqa: BLE001
         pass
+
+
+# ---- 执行过程（思考过程）步骤事件：SSE activity，供工作台「查看思考过程」展示 ----
+_TOOL_ACTIVITY_LABELS = {
+    "v5_search": "检索文档与原文",
+    "v5_sql": "查询业务数据",
+    "table_query": "查询数据表",
+    "describe": "查看数据目录",
+    "metric_query": "查询业务指标",
+    "entity_facts": "查询实体事实",
+    "link_query": "查询实体关系",
+    "kuzu_query": "查询知识图谱",
+    "v5_entity_lookup": "解析实体",
+    "resolve_entity": "解析实体",
+    "real_graph": "查询真实图谱",
+    "approval_query": "查询审批数据",
+    "policy_query": "检索真实制度",
+    "approval_create_draft": "起草申请单",
+    "approval_update_draft": "更新申请草稿",
+    "approval_submit": "提交申请",
+    "approval_list": "查询本人申请",
+}
+
+_ACT_LOCK = threading.Lock()
+_ACT_RUNS: dict[str, dict] = {}
+
+
+def _act_clip(value, limit: int = 140) -> str:
+    text = str(value if value is not None else "").replace("\n", " ").strip()
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def _act_begin(rid: str, cb) -> None:
+    if not callable(cb):
+        return
+    with _ACT_LOCK:
+        _ACT_RUNS[rid] = {"cb": cb, "seq": 0, "ids": {}, "start": {}}
+
+
+def _act_finish(rid: str) -> None:
+    with _ACT_LOCK:
+        _ACT_RUNS.pop(rid, None)
+
+
+def _emit_step(rid: str, step_id: str, kind: str, status: str, label: str, *,
+               tool: str | None = None, detail: str | None = None,
+               elapsed_ms: float | None = None, rows: int | None = None) -> None:
+    with _ACT_LOCK:
+        run = _ACT_RUNS.get(rid)
+        if not run:
+            return
+        if step_id not in run["ids"]:
+            run["seq"] += 1
+            run["ids"][step_id] = run["seq"]
+        payload = {"stepId": step_id, "seq": run["ids"][step_id], "kind": kind,
+                   "status": status, "label": label}
+        if tool:
+            payload["tool"] = tool
+        if detail:
+            payload["detail"] = _act_clip(detail, 240)
+        if elapsed_ms is not None:
+            payload["elapsedMs"] = int(max(0, elapsed_ms))
+        if rows is not None:
+            payload["rows"] = int(rows)
+        cb = run["cb"]
+    try:
+        cb(payload)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _act_start(rid: str, step_id: str, kind: str, label: str, **kw) -> None:
+    with _ACT_LOCK:
+        run = _ACT_RUNS.get(rid)
+        if run:
+            run["start"][step_id] = time.monotonic()
+    _emit_step(rid, step_id, kind, "running", label, **kw)
+
+
+def _act_end(rid: str, step_id: str, kind: str, label: str, *, status: str = "done", **kw) -> None:
+    with _ACT_LOCK:
+        run = _ACT_RUNS.get(rid)
+        if not run:
+            return
+        started = run["start"].pop(step_id, None)
+        if started is None:
+            return
+    kw["elapsed_ms"] = (time.monotonic() - started) * 1000
+    _emit_step(rid, step_id, kind, status, label, **kw)
+
+
+def _act_args(tool: str, args) -> str:
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:  # noqa: BLE001
+            return _act_clip(args, 140)
+    if not isinstance(args, dict):
+        return _act_clip(args, 140)
+    parts: list[str] = []
+    for key in ("q", "query", "sql", "cypher", "name", "focus", "title", "kind", "id",
+                "table", "metric", "destination", "report_request_id"):
+        v = args.get(key)
+        if v in (None, ""):
+            continue
+        raw = key in ("q", "query", "sql", "cypher")
+        s = _act_clip(v, 100 if raw else 50)
+        parts.append(s if raw or key in ("name", "focus", "title") else f"{key}={s}")
+        if len(parts) >= 3:
+            break
+    if not parts:
+        for key, v in list(args.items())[:3]:
+            if v not in (None, ""):
+                parts.append(f"{key}={_act_clip(v, 50)}")
+    return " · ".join(parts)[:160]
+
+
+def _act_outcome(name: str, text: str) -> tuple[bool, str, int | None]:
+    """把工具输出压成一句步骤摘要（只用于执行过程展示，不改证据）。"""
+    obj = None
+    try:
+        obj = S._parse_json(text)
+    except Exception:  # noqa: BLE001
+        obj = None
+    if isinstance(obj, dict) and obj.get("error"):
+        note = obj.get("note") or obj.get("message") or obj.get("error")
+        return False, "失败：" + _act_clip(note, 140), None
+    if isinstance(obj, list) and obj and isinstance(obj[0], dict) and obj[0].get("error"):
+        return False, "失败：" + _act_clip(obj[0].get("error"), 140), None
+    count = None
+    if isinstance(obj, list):
+        count = len(obj)
+    elif isinstance(obj, dict):
+        for key in ("hits", "results", "items", "rows", "facts", "nodes", "data"):
+            val = obj.get(key)
+            if isinstance(val, list):
+                count = len(val)
+                break
+    if name in ("approval_create_draft", "approval_update_draft", "approval_submit"):
+        if isinstance(obj, dict):
+            if name == "approval_submit" and obj.get("ok"):
+                return True, f"已提交 {obj.get('id') or ''}".strip(), None
+            if obj.get("ok") is False:
+                return False, "失败：" + _act_clip(obj.get("error") or "操作未成功", 140), None
+            if name == "approval_create_draft" and obj.get("id"):
+                return True, f"草稿已生成 {obj['id']}", None
+            if name == "approval_update_draft" and obj.get("id"):
+                return True, f"草稿已更新 {obj['id']}", None
+            if name == "approval_create_draft":
+                return True, "草稿已生成", None
+            if name == "approval_update_draft":
+                return True, "草稿已更新", None
+        return True, "完成", None
+    if name == "v5_search":
+        return True, (f"返回 {count} 条相关片段" if count is not None else "检索完成"), count
+    if count is not None:
+        return True, f"返回 {count} 条结果", count
+    if isinstance(obj, dict) and obj.get("note"):
+        return True, _act_clip(obj.get("note"), 120), None
+    return True, "完成", None
+
+
+def _plan_summary(plan: dict) -> str:
+    kind = str((plan or {}).get("kind") or "")
+    if kind == "reply":
+        return "直接作答"
+    if kind == "done":
+        return "信息已足够，准备回答"
+    steps = (plan or {}).get("steps") or []
+    labels: list[str] = []
+    for s in steps[:6]:
+        name = str((s or {}).get("tool") or "")
+        labels.append(_TOOL_ACTIVITY_LABELS.get(name, name or "工具"))
+    if len(steps) > 6:
+        labels.append("…")
+    return " → ".join(labels)[:160] if labels else "无需调用工具"
 
 
 def _add_usage(acc: dict | None, resp: dict) -> None:
@@ -352,7 +541,10 @@ _REAL_SCHEMA_TEXT = (
     "（真实企业独立库 v5_real：没有模拟公司的 employee/contract/order/revenue/gpu 等业务表）"
 )
 
-_REAL_ALLOWED_TOOLS = {"v5_search", "v5_sql", "table_query", "describe"}
+_REAL_ALLOWED_TOOLS = {
+    "v5_search", "v5_sql", "table_query", "describe", "approval_query", "policy_query", "real_graph",
+}
+_REAL_ONLY_TOOLS = {"approval_query", "policy_query", "real_graph"}
 
 
 def _is_real_uid(uid: str) -> bool:
@@ -405,6 +597,8 @@ def _tools(uid: str) -> list[dict]:
                 if _is_real_uid(uid):
                     # 真实企业域：只保留真实域安全工具（独立库 v5_real），不暴露模拟指标/图谱
                     tools = [t for t in tools if t["name"] in _REAL_ALLOWED_TOOLS]
+                else:
+                    tools = [t for t in tools if t["name"] not in _REAL_ONLY_TOOLS]
                 tools = list(tools) + list(_ACTION_TOOLS)     # 本地动作工具（审批草稿/提交/列表）
                 _TOOLS_CACHE[uid] = (now, tools)
                 return tools
@@ -486,7 +680,10 @@ def _plan_messages(uid: str, question: str, sid: str,
         "  b) 再查要用的数据：真实组织在 real_employee（列：employee_id, uid, display_name, department, departments, position, level, manager_id, roles, status）"
         "和 real_department（name, head_emp）；用 v5_sql 查这两张表（真实域账号只能查它们）。"
         "找申请人自己（用登录用户 uid 对 real_employee.uid）的 level/department/position/manager_id/roles；不要用模拟 employee/department 表；\n"
-        "  c) 缺关键信息（天数、金额、有没发票、是否已提前审批）就在 reply 里直接问，别猜；\n"
+        "  c) 不要先用 reply 反问缺失信息；只要用户表达了办事意图（申请/报销/请款/付款/用印/会议/培训/入职/离职等），"
+        "就直接调 approval_create_draft 生成草稿：已知信息填进 fields，未知字段写「待补」；"
+        "在回复里列出待补项，并告诉用户可直接在草稿卡片上填写/选择后保存并提交（不要一问一答）。"
+        "只有用户只是问制度规定/流程（不是办事）才不建草稿；\n"
         "  d) 算清楚后调 approval_create_draft 生成草稿（不要调 approval_submit）——草稿就是你能做的事，"
         "不要说「V5 没有提交入口/要你自己去财务交单」；模板栏目没全拿到就照拿到的填、缺的写进 fields 的待补项：\n"
         "     args={kind:'expense'等, title, fields:{申请单字段}, basis:[{chunkId, quote}], amount, steps:[{approver_emp, role_label, basis:{chunkId, quote}}]}\n"
@@ -504,8 +701,12 @@ def _plan_messages(uid: str, question: str, sid: str,
         "每个审批栏（如 部门负责人意见 / 人事部门意见 / 公司领导审批）都要找到人，别偷懒写「待补」——approver_emp 是「待补」的那一步会让整张草稿提交被拒；\n"
         "     - steps 要完整覆盖制度里的审批层级（含按金额阈值加的上级：如 ≥1000 元要加总经理）；正文里提到的审批层级必须和 steps 一致，"
         "不能正文说还要总经理、steps 却漏了；也不要说「没找到某人」却把他填进 steps；\n"
-        "  e) 草稿生成后，在回复里告诉用户：草稿号 AP-…、要点（能报多少/要补什么材料）、审批链、以及「确认提交请回复：提交 AP-…」；\n"
+        "  e) 草稿生成后，在回复里告诉用户：草稿号 AP-…、已填要点、待补项、审批链，"
+        "并提示用户可直接在草稿卡片上填写/选择后保存并提交（不需要逐项问答）；\n"
         "  f) 只有用户明确说「确认提交 / 提交 AP-…」时，才调 approval_submit(id)；\n"
+        "  f2) 用户补充/修改草稿信息（如日期、事由、金额、地点等）时：先用 approval_list(box='mine', status='draft') "
+        "找最近一条本人草稿（或用户给的 AP-…），再调 approval_update_draft(id, fields) 更新草稿（只传要改的字段），"
+        "不要反问；回复更新后的草稿与剩余待补项。\n"
         "  g) 只是问规定/标准/流程怎么走（如「住宿标准是多少」「报销要什么材料」）照原样回答，不要建草稿。\n"
         "  i) 服务端硬规则（submit 时会校验，不过就 400）：报销/付款 ≥1000 元 → 业务审批（部门负责人→总经理）+ 资金审批（财务负责人→总经理）逐级两次签（总经理同一人出现两次，role_label 不同）；"
         "金额 <1000 元 → 至少 部门负责人 + 财务负责人；差旅请款单次 ≤3000 元；资金调拨 ≥10 万元加总经理；"
@@ -529,10 +730,22 @@ def _plan_messages(uid: str, question: str, sid: str,
     if real:
         sys += (
             "\n【真实企业数据域（当前登录账号 = 真实域，独立库 v5_real，与模拟数据严格隔离）】\n"
-            "  - 可用工具只有 v5_search / v5_sql / table_query / describe + 审批动作工具；模拟域指标、图谱、模拟业务表不可用（已隐藏）。\n"
-            "  - 制度/流程/组织/人员名单：v5_search(query=..., dataset='real', k=8, mode='hybrid')；重查可换关键词。\n"
-            "  - 统计类（在职人数、各部门人数、岗位/汇报关系、审批链找人）：v5_sql 只查 real_employee / real_department / real_documents；"
+            "  - 可用工具：v5_search / v5_sql / table_query / describe / approval_query / policy_query / real_graph + 审批动作工具"
+            "（approval_create_draft / approval_submit / approval_list）；模拟域指标、模拟图谱、模拟业务表不可用（已隐藏）。\n"
+            "  - 制度/流程/组织/人员名单：v5_search(query=..., dataset='real', k=8, mode='hybrid')；重查可换关键词。"
+            "制度分类统计/制度清单直接出图表用 policy_query(mode='stats', category=可选)；"
+            "把匹配制度条款做成表格用 policy_query(mode='search', q=关键词)。\n"
+            "  - 组织统计（在职人数、各部门人数、岗位/汇报关系、审批链找人）：v5_sql 只查 real_employee / real_department / real_documents；"
             "例如 SELECT department, count(*) AS headcount FROM real_employee WHERE status='在职' GROUP BY department ORDER BY headcount DESC。\n"
+            "  - 审批查询/统计：用 approval_query（不要用 v5_sql 查审批表，审批表不在 SQL 白名单）："
+            "统计用 approval_query(mode='stats', group_by='status'|'kind'|'dept')（默认 group_by='status'；"
+            "「按类型/按部门统计审批」传 kind/dept）；列表/待办用 approval_query(mode='list', box='mine'|'todo'|'done'|'all')。\n"
+            "  - 真实图谱：问真实组织关系或制度依据时用 real_graph（独立 real.kuzu + real_ontology.json）："
+            "如「我们公司的整体人员架构」→ real_graph(focus='组织架构')；「我们部门成员」→ real_graph(focus='我们部门')；"
+            "「AI应用开发工程师都有谁」→ real_graph(focus='AI应用开发工程师')；"
+            "「余工程师的上级是谁」→ real_graph(focus='余工程师', depth='auto')；"
+            "「技术部负责人是谁」→ real_graph(focus='技术部')；「差旅费用报销依据哪些制度/条款」→ real_graph(focus='差旅费用报销')；"
+            "也可 real_graph(mode='search', q='胡') 搜索实体。focus 直接传实体名/id，不用先猜 id。\n"
             "  - 真实域没有财务/营收/合同/订单/回款/API/GPU 等业务数据：被问到就如实说真实数据里没有，不要编造，也不要拿模拟数据顶替。\n"
             "  - 表中阈值、住宿标准、审批链等业务规则以 v5_search(dataset='real') 查到的制度原文为准。\n"
         )
@@ -877,7 +1090,7 @@ def _step_key(st: dict) -> str:
 # 每个工具在单次请求里的调用配额（防止它对着同一个工具反复乱翻；写动作只给 1 次）
 _TOOL_CAPS = {"v5_search": 8, "v5_sql": 6, "describe": 4, "table_query": 4, "metric_query": 4,
               "entity_facts": 4, "link_query": 4, "kuzu_query": 3,
-              "approval_create_draft": 1, "approval_submit": 1, "approval_list": 3}
+              "approval_create_draft": 1, "approval_update_draft": 3, "approval_submit": 1, "approval_list": 3}
 
 
 def _exhausted_tools(executed: list[dict]) -> set[str]:
@@ -950,11 +1163,16 @@ def _timeout_result(st: GState, answer: str | None = None) -> dict:
 
 def node_plan(st: GState) -> dict:
     uid, q, sid = st["uid"], st["question"], st["sid"]
+    rid = str(st.get("request_id") or "")
     rounds = int(st.get("rounds") or 0)
     usage = dict(st.get("usage") or _usage0())
+    _act_end(rid, "understand", "phase", "理解问题")
     if _remaining(st) <= 0.5:
         st2 = {**st, "usage": usage}
         return {"usage": usage, "final_result": _timeout_result(st2)}
+    plan_label = "生成查询计划" if rounds == 0 else "调整查询计划"
+    plan_step = f"plan-{rounds}"
+    _act_start(rid, plan_step, "phase", plan_label)
     hard_mono = time.monotonic() + max(1.0, _remaining(st))
     only = {"approval_create_draft"} if st.get("force_draft") else None
     excl = None if only is not None else _exhausted_tools(st.get("executed") or [])
@@ -962,6 +1180,9 @@ def node_plan(st: GState) -> dict:
                 hard_deadline=hard_mono, usage=usage, only=only, exclude=excl,
                 task_hint=bool(st.get("task_hint")))
     if not p or not p[0]:
+        _act_end(rid, plan_step, "phase", plan_label,
+                 status="error" if rounds == 0 else "done",
+                 detail="未能生成可用计划" if rounds == 0 else "无需继续查询，开始作答")
         if rounds == 0:
             if _remaining(st) <= 0.5:
                 st2 = {**st, "usage": usage}
@@ -969,11 +1190,24 @@ def node_plan(st: GState) -> dict:
             return {"usage": usage, "failed": True}
         return {"usage": usage, "phase": "compose", "plan": None, "base_msgs": None}
     plan, plan_msgs, raw_plan = p
+    plan_detail = _plan_summary(plan)
+    if plan["kind"] == "reply" and rounds == 0 and st.get("task_hint") and not st.get("force_draft"):
+        plan_detail = "识别为办事意图：先起草申请单，缺失项标注待补"
+    _act_end(rid, plan_step, "phase", plan_label, detail=plan_detail)
     if plan["kind"] == "reply":
+        if rounds == 0 and st.get("task_hint") and not st.get("force_draft"):
+            # 办事意图：模型想反问缺失信息 → 不进入一问一答，强制下一轮只出草稿（缺的写待补）
+            return {
+                "usage": usage, "force_draft": True, "task_mode": True,
+                "rounds": rounds + 1, "phase": "plan", "plan": None,
+                "plan_msgs": None, "base_msgs": None, "step_idx": 0,
+                "exec_from": len(st.get("executed") or []),
+            }
         if rounds == 0:
             ans = plan["reply"].strip()
             if not ans:
                 return {"usage": usage, "failed": True}
+            _emit_step(rid, f"answer-{rounds}", "answer", "done", "生成回答")
             return {"usage": usage, "final_result": {
                 "answer": ans, "turn_items": [], "mode": "plan-execute-reply", "usage": usage}}
         return {"usage": usage, "phase": "compose", "plan": None, "base_msgs": None}
@@ -991,6 +1225,8 @@ def node_plan(st: GState) -> dict:
 
 
 def node_exec_one(st: GState) -> dict:
+    rid = str(st.get("request_id") or "")
+    _act_end(rid, "understand", "phase", "理解问题")
     plan = st.get("plan") or {}
     steps = plan.get("steps") or []
     idx = int(st.get("step_idx") or 0)
@@ -1004,11 +1240,26 @@ def node_exec_one(st: GState) -> dict:
     rem = _remaining(st)
     if rem <= 0.5:
         return {"force_compose": True}
-    if stp["tool"] in _ACTION_NAMES:
-        text = _local_action(stp["tool"], stp["args"], st["uid"]) or ""
-    else:
-        text = S._mcp_call(stp["tool"], stp["args"], st["uid"], timeout=min(90.0, rem)) or ""
-    executed.append({"tool": stp["tool"], "args": stp["args"], "text": text,
+    tool = str(stp.get("tool") or "")
+    args = stp.get("args")
+    label = _TOOL_ACTIVITY_LABELS.get(tool, tool or "工具")
+    preview = _act_args(tool, args)
+    act_id = f"tool-{len(executed)}-{idx}"
+    _act_start(rid, act_id, "tool", label, tool=tool, detail=preview)
+    try:
+        if tool in _ACTION_NAMES:
+            text = _local_action(tool, args, st["uid"]) or ""
+        else:
+            text = S._mcp_call(tool, args, st["uid"], timeout=min(90.0, rem)) or ""
+        ok, summary, rows = _act_outcome(tool, text)
+    except Exception as exc:  # noqa: BLE001
+        _act_end(rid, act_id, "tool", label, tool=tool, status="error",
+                 detail=f"{type(exc).__name__}: {exc}")
+        raise
+    done_detail = f"{preview} · {summary}" if preview and summary and summary != "完成" else summary
+    _act_end(rid, act_id, "tool", label, tool=tool, status="done" if ok else "error",
+             detail=done_detail, rows=rows)
+    executed.append({"tool": tool, "args": args, "text": text,
                      "note": str(stp.get("note") or "").strip()[:120]})
     return {"executed": executed, "step_idx": idx + 1}
 
@@ -1060,10 +1311,15 @@ def node_stage_done(st: GState) -> dict:
 
 def node_compose(st: GState) -> dict:
     uid, q, sid = st["uid"], st["question"], st["sid"]
+    rid = str(st.get("request_id") or "")
     executed = st.get("executed") or []
     usage = dict(st.get("usage") or _usage0())
+    _act_end(rid, "understand", "phase", "理解问题")
+    _act_start(rid, "compose", "phase", "组织回答")
     ans = _compose(uid, q, sid, executed, timeout=min(90.0, max(15.0, _remaining(st))), usage=usage)
     if not ans:
+        _act_end(rid, "compose", "phase", "组织回答",
+                 status="error", detail="生成回答超时或失败")
         if _remaining(st) <= 0.5:
             return {"usage": usage, "final_result": _timeout_result({**st, "usage": usage},
                                                                   "这次处理超时，没能生成最终答案；请稍后再试，或把问题拆小一点。")}
@@ -1081,6 +1337,8 @@ def node_compose(st: GState) -> dict:
                 ans, unverified = ans2, uv2
     rounds = int(st.get("rounds") or 0)
     mode = "plan-execute" if rounds <= 1 else f"plan-execute-stage{rounds}"
+    _act_end(rid, "compose", "phase", "组织回答",
+             detail=f"已生成回答（{len(executed)} 个查询步骤）")
     return {"usage": usage, "final_result": {
         "answer": ans, "turn_items": _items_of(executed), "mode": mode,
         "unverified": unverified, "usage": usage}}
@@ -1201,7 +1459,7 @@ def _state(config: dict):
 
 
 def run(uid: str, question: str, web_sid: str, request_id: str | None = None,
-        mode: str | None = None) -> dict | None:
+        mode: str | None = None, on_activity=None) -> dict | None:
     """mode：'task' 强制当办事（前端/调用方可显式传）；'query' 强制只当问答；None=自动（规则命中就 task）。"""
     rid = str(request_id or ("plan-" + uuid.uuid4().hex[:12]))
     _LOG_RID.set(rid)
@@ -1225,12 +1483,17 @@ def run(uid: str, question: str, web_sid: str, request_id: str | None = None,
         pending = getattr(snap, "next", None) or ()
         if vals.get("final_result") and not pending:
             return vals.get("final_result")             # 同一个 requestId 已完成：回缓存
-        if pending and vals:
-            # 上次在节点中途被杀/异常：从 checkpoint 续跑（不重跑已完成步骤）
-            _log(f"plan_graph resume: {rid} next={pending} steps={len(vals.get('executed') or [])}")
-            out = graph().invoke(None, config)
-        else:
-            out = graph().invoke(init, config)
+        _act_begin(rid, on_activity)
+        _act_start(rid, "understand", "phase", "理解问题")
+        try:
+            if pending and vals:
+                # 上次在节点中途被杀/异常：从 checkpoint 续跑（不重跑已完成步骤）
+                _log(f"plan_graph resume: {rid} next={pending} steps={len(vals.get('executed') or [])}")
+                out = graph().invoke(None, config)
+            else:
+                out = graph().invoke(init, config)
+        finally:
+            _act_finish(rid)
     except Exception as e:  # noqa: BLE001
         _log(f"plan_graph error: {type(e).__name__}: {e}")
         return None
