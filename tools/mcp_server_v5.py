@@ -526,24 +526,16 @@ def ensure_real_sql_role() -> None:
             conn.close()
 
 
-def _real_search_sync(query: str, uid: str, k: int, mode: str):
-    """真实域检索走 retrieval.real_v5（独立库 real_chunks + FTS + 向量）。"""
+def _real_search_sync(query: str, uid: str, k: int, mode: str, rerank: str = "auto"):
+    """真实域检索走 retrieval.real_v5 → 共用 retrieve_v5（独立库 real_chunks，含 rerank / 文档配额）。"""
     try:
         from retrieval import real_v5 as R  # noqa: PLC0415
 
-        hits = R.search(query, uid, k=max(int(k) * 3, 12) if mode == "grep" else int(k))
+        return R.search(query, uid, k=int(k), mode=mode, rerank=rerank)
     except PermissionError as e:
         return {"error": str(e)}
     except Exception as e:  # noqa: BLE001
         return {"error": f"真实域检索失败（{type(e).__name__}）: {str(e)[:200]}"}
-    q = str(query or "").strip()
-    if mode == "grep" and q and isinstance(hits, list):
-        terms = [t for t in re.split(r"\s+", q) if t]
-        matched = [h for h in hits if isinstance(h, dict)
-                   and all(t in (str(h.get("text") or "") + " " + str(h.get("heading") or "")) for t in terms)]
-        if matched:
-            hits = matched
-    return hits[: int(k)] if isinstance(hits, list) else hits
 
 
 def _real_describe_sync(scope: str, table: str, keyword: str, page: int, page_size: int, include_docs: bool):
@@ -1018,7 +1010,7 @@ async def v5_search(
     ds = (dataset or "synthetic").strip().lower()
     if await asyncio.to_thread(_is_real, uid):
         # 真实域账号：一律走独立库 v5_real.real_chunks，不查模拟库
-        return await _guarded(ctx, "v5_search", _real_search_sync, query.strip(), uid, k, mode)
+        return await _guarded(ctx, "v5_search", _real_search_sync, query.strip(), uid, k, mode, rerank)
     if ds != "synthetic":
         return _dumps({"error": "当前账号没有真实数据域权限（真实企业数据独立授权，模拟账号不能查真实域）"})
     scopes = await asyncio.to_thread(_user_scopes, uid)

@@ -3,14 +3,14 @@
 
 - 权限：必须持有 v5_real.real_user_permissions 中的 data:real（真实域账号，独立于模拟权限表）
 - 数据：只查 v5_real.real_chunks（13 份真实制度 / 67 块，已脱敏）
-- 检索：向量（bge-m3）+ 关键词（tsvector/ts_rank）混合；无命中返回空
-- 图谱/本体为独立文件：v5_export/kuzu_real/real.kuzu + ontology/real_ontology.json（见 build_real_graph_kuzu.py）
+- 检索：共用 tools/retrieve_v5.py（向量 + BM25 + 字面锚点 → RRF → 每文档配额 → rerank auto），
+  只把库/表/域/权限换成真实域这一套（db=v5_real, table=real_chunks, dataset=real, role=['real']）。
+- 图谱：独立文件 v5_export/kuzu_real/real.kuzu + ontology/real_ontology.json。
 """
 from __future__ import annotations
 
 import os
-import threading
-from collections import OrderedDict
+import sys
 from pathlib import Path
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -19,12 +19,12 @@ os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 import psycopg2
 
 ROOT = Path(__file__).resolve().parent.parent
+TOOLS = ROOT / "tools"
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
 REAL_DB = os.environ.get("V5_REAL_PG_DB", "v5_real")
 TABLE = "real_chunks"
-
-_LOCK = threading.Lock()
-_EMBED_CACHE: "OrderedDict[str, list[float]]" = OrderedDict()
-_QMODEL: dict = {}
 
 
 def _load_env() -> None:
@@ -64,120 +64,40 @@ def authorize(uid: str) -> dict:
     return {"uid": row[0], "name": row[1], "dept": row[2], "position": row[3]}
 
 
-def _embed_query(q: str) -> list[float]:
-    key = (q or "").strip()
-    if key:
-        with _LOCK:
-            hit = _EMBED_CACHE.get(key)
-            if hit is not None:
-                _EMBED_CACHE.move_to_end(key)
-                return list(hit)
-    with _LOCK:
-        tok, model, dev = _QMODEL.get("tok"), _QMODEL.get("model"), _QMODEL.get("dev")
-    if tok is None:
-        import torch
-        from transformers import AutoModel, AutoTokenizer
-        mp = os.environ.get("V5_EMBED_MODEL_PATH") or "models/bge-m3"
-        p = Path(mp)
-        if not p.is_absolute() and (ROOT / p).exists():
-            p = ROOT / p
-        ref = str(p) if p.exists() else mp
-        tok = AutoTokenizer.from_pretrained(ref, local_files_only=True)
-        model = AutoModel.from_pretrained(ref, local_files_only=True)
-        dev = "cuda" if torch.cuda.is_available() else "cpu"
-        model = model.to(dev).eval()
-        with _LOCK:
-            _QMODEL.update({"tok": tok, "model": model, "dev": dev})
-    import torch
-    with torch.no_grad():
-        enc = tok([q], padding=True, truncation=True, max_length=512, return_tensors="pt").to(dev)
-        v = model(**enc).last_hidden_state[:, 0]
-        v = torch.nn.functional.normalize(v, p=2, dim=1)
-    vec = v[0].cpu().tolist()
-    if key:
-        with _LOCK:
-            _EMBED_CACHE[key] = vec
-            _EMBED_CACHE.move_to_end(key)
-            while len(_EMBED_CACHE) > int(os.environ.get("V5_EMBED_CACHE_MAX", "256")):
-                _EMBED_CACHE.popitem(last=False)
-    return vec
+def _rerank_mode(v):
+    if v is True or str(v).lower() in ("true", "on", "1", "yes"):
+        return True
+    if v is False or str(v).lower() in ("false", "off", "0", "no"):
+        return False
+    return "auto"
 
 
-def _keyword(cur, q: str, limit: int) -> list[dict]:
-    import jieba
-    toks = []
-    for t in jieba.cut(q or "", HMM=True):
-        t = t.strip()
-        if len(t) >= 2:
-            toks.append(t)
-    # 补充中文二元组，避免专有名词被切碎
-    cjk = "".join(ch for ch in q if "\u4e00" <= ch <= "\u9fff")
-    for i in range(len(cjk) - 1):
-        toks.append(cjk[i:i + 2])
-    toks = list(dict.fromkeys(toks))[:16]
-    if not toks:
-        return []
-    tsq = " | ".join("'" + t.replace("'", "") + "'" for t in toks)
-    cur.execute(
-        f"""SELECT chunk_id, doc_id, title, source_file, heading, text, permission,
-                   ts_rank(tsv, to_tsquery('simple', %s)) AS rank
-            FROM {TABLE}
-            WHERE tsv @@ to_tsquery('simple', %s)
-            ORDER BY rank DESC, chunk_id LIMIT %s""", (tsq, tsq, limit),
-    )
-    out = []
-    for r in cur.fetchall():
-        out.append({"chunk_id": r[0], "doc_id": r[1], "title": r[2], "source_file": r[3],
-                    "heading": r[4], "text": r[5], "permission": r[6], "kw": round(float(r[7] or 0), 4),
-                    "routes": ["kw"]})
-    return out
-
-
-def _vector(cur, q: str, limit: int) -> list[dict]:
-    vec = _embed_query(q)
-    lit = "[" + ",".join(f"{x:.6f}" for x in vec) + "]"
-    cur.execute(
-        f"""SELECT chunk_id, doc_id, title, source_file, heading, text, permission,
-                   1 - (vec <=> %s::vector) AS cos
-            FROM {TABLE} WHERE vec IS NOT NULL
-            ORDER BY vec <=> %s::vector, chunk_id LIMIT %s""", (lit, lit, limit),
-    )
-    out = []
-    for r in cur.fetchall():
-        out.append({"chunk_id": r[0], "doc_id": r[1], "title": r[2], "source_file": r[3],
-                    "heading": r[4], "text": r[5], "permission": r[6], "cos": round(float(r[7] or 0), 4),
-                    "routes": ["vec"]})
-    return out
-
-
-def search(query: str, uid: str, k: int = 5) -> list[dict]:
-    """真实域混合检索；先校验独立权限，只查 v5_real.real_chunks。"""
+def search(query: str, uid: str, k: int = 5, mode: str = "hybrid",
+           rerank="auto") -> list[dict]:
+    """真实域检索：先验 data:real，再调共用的 retrieve_v5（库/表/域换成真实域）。"""
     authorize(uid)
-    conn = _conn()
-    try:
-        with conn.cursor() as cur:
-            kw = _keyword(cur, query, max(k * 4, 12))
-            try:
-                vec = _vector(cur, query, max(k * 4, 12))
-            except Exception:  # noqa: BLE001 — 向量模型不可用时退关键词
-                vec = []
-    finally:
-        conn.close()
-    merged: dict[str, dict] = {}
-    for route, rows, w in (("kw", kw, 1.0), ("vec", vec, 1.0)):
-        for rank, r in enumerate(rows, 1):
-            item = merged.setdefault(r["chunk_id"], dict(r, score=0.0, routes=[]))
-            item["score"] += w / (60 + rank)
-            if route not in item["routes"]:
-                item["routes"].append(route)
-            if "cos" in r:
-                item["cos"] = r.get("cos")
-            if "kw" in r:
-                item["kw"] = r.get("kw")
-    out = sorted(merged.values(), key=lambda x: -x["score"])[:k]
-    for x in out:
-        x["score"] = round(x["score"], 5)
-    return out
+    q = str(query or "").strip()
+    if not q:
+        return []
+    import retrieve_v5 as RV  # noqa: PLC0415
+
+    md = str(mode or "hybrid").strip().lower()
+    rr = _rerank_mode(rerank)
+    if md == "grep":
+        # 真实域没有原文本目录：用混合检索宽一点召回，再按词全命中筛（多个词都得在块里）
+        terms = [t for t in q.split() if t]
+        hits = RV.search(q=q, k=max(int(k) * 3, 12), role=["real"], mode="hybrid",
+                         rerank=rr, dataset="real", db=REAL_DB, table=TABLE)
+        matched = [h for h in hits if isinstance(h, dict)
+                   and all(t in (str(h.get("text") or "") + " " + str(h.get("heading") or ""))
+                           for t in terms)]
+        if matched:
+            return matched[: int(k)]
+        return hits[: int(k)]
+    if md not in ("hybrid", "vec", "kw", "lit"):
+        md = "hybrid"
+    return RV.search(q=q, k=int(k), role=["real"], mode=md, rerank=rr,
+                     dataset="real", db=REAL_DB, table=TABLE)
 
 
 def stats() -> dict:
@@ -190,7 +110,14 @@ def stats() -> dict:
             a = cur.fetchone()[0]
             cur.execute("SELECT count(*) FROM real_user_permissions WHERE perm='data:real'")
             g = cur.fetchone()[0]
+            cur.execute("SELECT to_regclass('public.real_meta')")
+            mt = cur.fetchone()[0]
+            ver = None
+            if mt:
+                cur.execute("SELECT data_version FROM real_meta WHERE id=1")
+                r = cur.fetchone()
+                ver = r[0] if r else None
         return {"db": REAL_DB, "chunks": c, "docs": d, "vec_ok": v, "tsv_ok": t,
-                "accounts": a, "data_real_grants": g}
+                "accounts": a, "data_real_grants": g, "data_version": ver}
     finally:
         conn.close()

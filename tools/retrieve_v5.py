@@ -31,6 +31,7 @@ V4 留下的几条教训，这里都留着
 """
 from __future__ import annotations
 
+import contextvars
 import os
 import re
 import sys
@@ -45,6 +46,18 @@ ROOT = Path(__file__).resolve().parent.parent
 DICT = ROOT / "data" / "v5" / "dict" / "user_dict.txt"
 DB = "v5"
 TABLE = "v5_chunks"
+
+# 域上下文：search(db=..., table=...) 临时改库/表（真实域 v5_real.real_chunks 共用同一套检索）
+_DB_CTX = contextvars.ContextVar("v5_retrieve_db", default=None)
+_TABLE_CTX = contextvars.ContextVar("v5_retrieve_table", default=None)
+
+
+def _db_name() -> str:
+    return _DB_CTX.get() or DB
+
+
+def _table_name() -> str:
+    return _TABLE_CTX.get() or TABLE
 
 # ---- 锚点：宁可少认，不可多认 ------------------------------------------------
 # 标识符：HT-0003 / GPU-CL-04 / SOP-API-001 / CHG-2026-0612 / ZB-A800-017
@@ -178,7 +191,7 @@ def _scope_where(role, dataset) -> tuple[str, list]:
 
 def _conn():
     import psycopg2
-    return psycopg2.connect(dbname=DB, user="postgres", host="127.0.0.1", connect_timeout=5,
+    return psycopg2.connect(dbname=_db_name(), user="postgres", host="127.0.0.1", connect_timeout=5,
                             options="-c statement_timeout=15000")
 
 
@@ -257,7 +270,7 @@ def _literal(cur, anc: list[str], role: str | None, dataset: str | None = "synth
 
     def try_one(a: str):
         sql = (f"SELECT chunk_id, doc_id, chunk_type, heading, text, source_file, doc_date,"
-               f" doc_type, permission, candidate_entities FROM {TABLE}"
+               f" doc_type, permission, candidate_entities FROM {_table_name()}"
                f" WHERE text ILIKE %s{extra} LIMIT %s")
         cur.execute(sql, [f"%{a}%"] + params0 + [ANCHOR_CAP + 1])
         rows = cur.fetchall()
@@ -284,7 +297,7 @@ def _vector(cur, q: str, limit: int, role: str | None, dataset: str | None = "sy
     vec = embed_query(q)
     sql = (f"SELECT chunk_id, doc_id, chunk_type, heading, text, source_file, doc_date,"
            f" doc_type, permission, candidate_entities, 1 - (vec <=> %s::vector) AS cos"
-           f" FROM {TABLE} WHERE vec IS NOT NULL{where}"
+           f" FROM {_table_name()} WHERE vec IS NOT NULL{where}"
            f" ORDER BY vec <=> %s::vector, chunk_id LIMIT %s")
     cur.execute(sql, [vec] + wp + [vec, limit])
     out = []
@@ -304,14 +317,14 @@ def _keyword(cur, q: str, limit: int, role: str | None, dataset: str | None = "s
         return []
     tsq = " | ".join(f"'{t}'" for t in toks)
     dwhere, dparams = _dataset_where(dataset)
-    cur.execute(f"SELECT count(*), coalesce(avg(tok_len), 1) FROM {TABLE} WHERE tsv IS NOT NULL{dwhere}", dparams)
+    cur.execute(f"SELECT count(*), coalesce(avg(tok_len), 1) FROM {_table_name()} WHERE tsv IS NOT NULL{dwhere}", dparams)
     N, avgdl = cur.fetchone()
     avgdl = float(avgdl or 1)
     if not N:
         return []
     idf: dict[str, float] = {}
     for t in toks:
-        cur.execute(f"SELECT count(*) FROM {TABLE} WHERE tsv @@ to_tsquery('simple', %s){dwhere}",
+        cur.execute(f"SELECT count(*) FROM {_table_name()} WHERE tsv @@ to_tsquery('simple', %s){dwhere}",
                     [f"'{t}'"] + dparams)
         df = cur.fetchone()[0]
         if df:
@@ -319,7 +332,7 @@ def _keyword(cur, q: str, limit: int, role: str | None, dataset: str | None = "s
     if not idf:
         return []
     where, wp = _scope_where(role, dataset)
-    cur.execute(f"SELECT chunk_id, tokens, tok_len FROM {TABLE}"
+    cur.execute(f"SELECT chunk_id, tokens, tok_len FROM {_table_name()}"
                 f" WHERE tsv @@ to_tsquery('simple', %s){where}", [tsq] + wp)
     k1, b = 1.2, 0.75
     scored: list[tuple[float, str]] = []
@@ -342,7 +355,7 @@ def _keyword(cur, q: str, limit: int, role: str | None, dataset: str | None = "s
         return []
     ids = [c for _, c in top]
     cur.execute(f"SELECT chunk_id, doc_id, chunk_type, heading, text, source_file, doc_date,"
-                f" doc_type, permission, candidate_entities FROM {TABLE}"
+                f" doc_type, permission, candidate_entities FROM {_table_name()}"
                 f" WHERE chunk_id = ANY(%s)", (ids,))
     by_id = {r[0]: r for r in cur.fetchall()}
     out = []
@@ -443,12 +456,14 @@ def _fuse(vec_rows: list[dict], kw_rows: list[dict], lit_rows: list[dict],
 
 def search(q: str, k: int = 5, role: str | None = None, hybrid: bool = True,
            rerank: bool | str = False, cand: int = CAND,
-           mode: str | None = None, dataset: str | None = "synthetic") -> list[dict]:
+           mode: str | None = None, dataset: str | None = "synthetic",
+           db: str | None = None, table: str | None = None) -> list[dict]:
     """混合检索入口。返回前 k 条，带 routes / score / cos / kw / how。
 
     mode: "hybrid"（默认，三路）/ "vec"（纯向量）/ "kw"（纯关键词）/ "lit"（纯字面）。
     hybrid=False 等价于 mode="vec"（老参数，留着对比用）。
     dataset: 数据域，默认 synthetic（拟造演示公司）；real=真实企业；all/空=不过滤。
+    db/table: 换库换表用（真实域传 v5_real / real_chunks；不传就是 v5 / v5_chunks）。
     """
     if mode is None:
         mode = "hybrid" if hybrid else "vec"
@@ -457,6 +472,18 @@ def search(q: str, k: int = 5, role: str | None = None, hybrid: bool = True,
     use_vec = mode in ("hybrid", "vec")
     use_kw = mode in ("hybrid", "kw")
     use_lit = mode in ("hybrid", "lit")
+    tok_db = _DB_CTX.set(db) if db else None
+    tok_tb = _TABLE_CTX.set(table) if table else None
+    try:
+        return _search_impl(q, k, role, use_vec, use_kw, use_lit, rerank, cand, mode, dataset)
+    finally:
+        if tok_db is not None:
+            _DB_CTX.reset(tok_db)
+        if tok_tb is not None:
+            _TABLE_CTX.reset(tok_tb)
+
+
+def _search_impl(q, k, role, use_vec, use_kw, use_lit, rerank, cand, mode, dataset):
     conn = _conn()
     try:
         cur = conn.cursor()
