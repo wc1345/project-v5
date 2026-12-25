@@ -75,3 +75,7 @@ docker/volumes
 docs/vibe
 experience/logs/
 experience/state/
+
+# 真实企业数据独立图谱（本地生成，不入公开库）
+v5_export/kuzu_real/
+

@@ -123,26 +123,15 @@
     "attendance_monthly",
     "salary_record"
    ]
-  },
-  "data:real": {
-   "description": "真实企业数据域（仅显式授权，不默认可读）",
-   "scopes": [
-    "real"
-   ],
-   "tables": [
-    "real_employee",
-    "real_department"
-   ]
   }
  },
  "users": {
-  "342561": [
+  "demo_boss": [
    "data:internal",
    "data:sales",
    "data:rd",
    "data:admin",
-   "data:hr",
-   "data:real"
+   "data:hr"
   ],
   "demo_sales": [
    "data:internal",
@@ -184,7 +173,7 @@
   ]
  },
  "profiles": {
-  "342561": {
+  "demo_boss": {
    "employee_id": "EMP-0001"
   },
   "demo_sales": {

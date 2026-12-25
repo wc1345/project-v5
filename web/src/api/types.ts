@@ -1,10 +1,12 @@
-export type Role = 'boss' | 'sales' | 'rd' | 'admin'
+export type Role = 'boss' | 'sales' | 'rd' | 'admin' | 'real'
 
 export interface User {
+  uid?: string
   username: string
   display: string
   role: Role
   roleLabel: string
+  domain?: 'real' | 'synthetic'
   employeeId?: string
 }
 
@@ -188,6 +190,34 @@ export interface UiRecipe {
   source?: 'model' | 'fallback' | string
 }
 
+export interface ApprovalDraftStep {
+  seq: number
+  approverUid?: string
+  approverName?: string
+  roleLabel?: string
+  status?: string
+  comment?: string
+  decidedAt?: string
+}
+
+export interface ApprovalDraft {
+  id: string
+  kind?: string
+  title?: string
+  applicantUid?: string
+  applicantName?: string
+  applicantDept?: string
+  fields?: Record<string, string | number>
+  basis?: { chunkId?: string; doc?: string; clause?: string; quote?: string }[]
+  amount?: number | null
+  status?: string
+  steps?: ApprovalDraftStep[]
+  attachments?: { id?: string; name: string; kind?: string }[]
+  requiredAttachments?: string[]
+  linkRequestId?: string
+  events?: { at?: string; actor?: string; action?: string; detail?: string }[]
+}
+
 export interface AgentResult {
   id: string
   status: AnswerStatus
@@ -197,6 +227,7 @@ export interface AgentResult {
   scope?: Scope
   followUps?: string[]
   graph?: GraphData
+  approvalDraft?: ApprovalDraft
   debug?: DebugInfo
   /** 为 true 时 chart/table 块只在右侧「数据」工作区展示，不进答案区（砚台体验层用） */
   visualsInWorkbench?: boolean

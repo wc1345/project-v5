@@ -60,18 +60,24 @@ def _ontology_node_types() -> dict[str, dict]:
         return {}
 
 
-_CORE_SCOPES = {"internal", "sales", "rd", "admin", "hr", "real"}
+_SYNTH_CORE_SCOPES = {"internal", "sales", "rd", "admin", "hr"}
+_CORE_SCOPES = _SYNTH_CORE_SCOPES | {"real"}
 
 
 def role_from_scopes(scopes: list[str] | set[str]) -> str | None:
     """由权限 scope 推出角色键（唯一一份，MCP 和 experience 共用）。
     只认核心 scope（inbox:<uid> 这种仅作者可见的 scope 不算角色）；
     匹配不上任何角色返回 None（= 无角色，fail-closed）。
-    12-24：新增 "real" 角色——只授 data:real 的真实组织账号（只看真实域，不混拟造业务表）。"""
+    12-24：新增 "real" 角色——只授 data:real 的真实组织账号（只看真实域，不混拟造业务表）。
+    真实域账号只有 real 一个 scope；模拟域 boss 需要 internal/sales/rd/admin/hr 五个全有（不含 real）。"""
     s = set(scopes or ()) & _CORE_SCOPES
     if not s:
         return None
-    if _CORE_SCOPES <= s:
+    if s == {"real"}:
+        return "real"
+    if "real" in s:
+        return None  # 两域 scope 混授：fail-closed，不猜角色
+    if _SYNTH_CORE_SCOPES <= s:
         return "boss"
     if "sales" in s:
         return "sales"
@@ -79,8 +85,6 @@ def role_from_scopes(scopes: list[str] | set[str]) -> str | None:
         return "admin"
     if "rd" in s:
         return "rd"
-    if "real" in s:
-        return "real"
     return None
 
 

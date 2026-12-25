@@ -99,7 +99,7 @@ async function handleStream(req, res, user) {
   await sleep(260)
 
   try {
-    const result = buildResult(question, user.role, requestId)
+    const result = buildResult(question, user.apiRole || user.role, requestId)
     const withUi = body.ui !== false
     send('status', { type: 'status', label: '正在整理证据与呈现', detail: 'render' })
     await sleep(160)
@@ -147,28 +147,82 @@ async function handle(req, res) {
     const body = await readBody(req)
     const username = String(body.username || '').trim()
     const password = String(body.password || '')
-    // 真实环境用的是这几个账号（登录页默认也会填它们）；mock 里映射回角色键
-    const aliases = { '342561': 'boss', demo_sales: 'sales', demo_hr: 'admin', sales_0096: 'sales' }
-    const demo = USERS[username] || USERS[aliases[username] || '']
-    if (!demo || !password) {
+    // 真实企业 8 个岗位演示账号（脱敏）
+    const REAL_MOCK = {
+      dev_yu: { display: '余工程师', apiRole: 'rd' },
+      ceo_jiang: { display: '蒋总', apiRole: 'boss' },
+      tech_du: { display: '杜部长', apiRole: 'rd' },
+      fin_hu: { display: '胡部长', apiRole: 'admin' },
+      ops_wu: { display: '吴部长', apiRole: 'sales' },
+      pm_xia: { display: '夏经理', apiRole: 'sales' },
+      sci_hu: { display: '胡首席', apiRole: 'rd' },
+      adv_tian: { display: '田顾问', apiRole: 'rd' },
+    }
+    // 模拟数据问答账号（兼容）
+    const aliases = { demo_boss: 'boss', demo_sales: 'sales', demo_rd: 'rd', demo_hr: 'admin', sales_0096: 'sales' }
+    const synthetics = {
+      demo_boss: '孟霖（老板）',
+      demo_sales: '朱洋（销售）',
+      demo_hr: '钟亮（人事行政）',
+      demo_rd: '研发演示',
+    }
+    let userObj = null
+    if (password && REAL_MOCK[username]) {
+      const meta = REAL_MOCK[username]
+      userObj = {
+        uid: username,
+        username,
+        display: meta.display,
+        role: 'real',
+        apiRole: meta.apiRole,
+        roleLabel: '员工',
+        domain: 'real',
+      }
+    } else if (password && synthetics[username]) {
+      const demo = USERS[aliases[username]]
+      if (demo) {
+        userObj = {
+          uid: username,
+          username,
+          display: synthetics[username],
+          role: demo.role,
+          apiRole: demo.role,
+          roleLabel: demo.roleLabel,
+          domain: 'synthetic',
+        }
+      }
+    } else if (password) {
+      const demo = USERS[username] || USERS[aliases[username] || '']
+      if (demo) {
+        userObj = {
+          uid: username,
+          username: username,
+          display: demo.display,
+          role: demo.role,
+          apiRole: demo.role,
+          roleLabel: demo.roleLabel,
+          domain: 'synthetic',
+        }
+      }
+    }
+    if (!userObj) {
       return error(res, 'INVALID_CREDENTIALS', 401)
     }
     const token = `mock-${username}-${crypto.randomUUID()}`
-    sessions.set(token, { ...demo, password: undefined })
-    return json(res, 200, {
-      token,
-      user: { username: demo.username, display: demo.display, role: demo.role, roleLabel: demo.roleLabel },
-    })
+    sessions.set(token, { ...userObj, password: undefined })
+    return json(res, 200, { token, user: userObj })
   }
 
   if (req.method === 'GET' && path === '/api/auth/me') {
     const user = requireUser(req, res)
     if (!user) return
     return json(res, 200, {
+      uid: user.uid,
       username: user.username,
       display: user.display,
       role: user.role,
       roleLabel: user.roleLabel,
+      domain: user.domain,
     })
   }
 
@@ -188,8 +242,9 @@ async function handle(req, res) {
     const question = String(body.question || '').trim()
     if (!question) return error(res, 'EMPTY_QUESTION', 400)
     const requestId = `req-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`
+    const apiRole = user.apiRole || user.role || 'sales'
     return json(res, 200, {
-      ...buildResult(question, user.role, requestId),
+      ...buildResult(question, apiRole, requestId),
       requestId,
     })
   }

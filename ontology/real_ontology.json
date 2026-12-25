@@ -1,0 +1,223 @@
+{
+ "ontology_version": "real-v1.0",
+ "created_at": "2026-12-24",
+ "sha256": "4abb4de37f8f9efa2c23dd8b4e821b96fbad6a0b5afdb5819cf5eb08324763a9",
+ "scope": "real",
+ "dataset": "real",
+ "node_types": {
+  "Department": {
+   "label_cn": "真实企业部门",
+   "source_table": "Department",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "dept_id": "text",
+    "name": "text",
+    "manager_uid": "text",
+    "headcount": "text",
+    "source_doc": "text"
+   },
+   "dataset": "real"
+  },
+  "Position": {
+   "label_cn": "真实企业岗位",
+   "source_table": "Position",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "position_id": "text",
+    "name": "text",
+    "level_band": "text",
+    "is_management": "text"
+   },
+   "dataset": "real"
+  },
+  "Employee": {
+   "label_cn": "真实企业员工（脱敏）",
+   "source_table": "Employee",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "uid": "text",
+    "display_name": "text",
+    "position": "text",
+    "level_band": "text",
+    "primary_dept": "text",
+    "secondary_depts": "text",
+    "management": "text",
+    "is_head": "text",
+    "is_supervisor": "text",
+    "governance_roles": "text",
+    "source_doc": "text"
+   },
+   "dataset": "real"
+  },
+  "GovernanceRole": {
+   "label_cn": "真实企业治理角色",
+   "source_table": "GovernanceRole",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "role": "text",
+    "holder_uid": "text",
+    "holder_display": "text",
+    "source_doc": "text"
+   },
+   "dataset": "real"
+  },
+  "PolicyDocument": {
+   "label_cn": "真实企业制度文档",
+   "source_table": "PolicyDocument",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "doc_id": "text",
+    "title": "text",
+    "category": "text",
+    "source_file": "text",
+    "sha256": "text",
+    "chunk_count": "text"
+   },
+   "dataset": "real"
+  },
+  "PolicyClause": {
+   "label_cn": "真实企业制度条款块",
+   "source_table": "PolicyClause",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "chunk_id": "text",
+    "doc_key": "text",
+    "heading": "text",
+    "seq": "text",
+    "text": "text",
+    "chars": "text"
+   },
+   "dataset": "real"
+  },
+  "ApprovalScenario": {
+   "label_cn": "真实企业审批场景",
+   "source_table": "ApprovalScenario",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "kind": "text",
+    "name": "text",
+    "category": "text",
+    "description": "text",
+    "basis_confidence": "text",
+    "required_documents": "text"
+   },
+   "dataset": "real"
+  },
+  "PolicyRule": {
+   "label_cn": "真实企业制度规则",
+   "source_table": "PolicyRule",
+   "pk": [
+    "_key"
+   ],
+   "graph_key": "_key",
+   "attributes": {
+    "rule_key": "text",
+    "name": "text",
+    "value": "text",
+    "unit": "text",
+    "description": "text"
+   },
+   "dataset": "real"
+  }
+ },
+ "relation_types": {
+  "belongs_to_department": {
+   "from": "Employee",
+   "to": "Department",
+   "via": null,
+   "label_cn": "所属部门",
+   "dataset": "real"
+  },
+  "concurrently_at_department": {
+   "from": "Employee",
+   "to": "Department",
+   "via": null,
+   "label_cn": "兼任部门",
+   "dataset": "real"
+  },
+  "reports_to": {
+   "from": "Employee",
+   "to": "Employee",
+   "via": null,
+   "label_cn": "直属上级",
+   "dataset": "real"
+  },
+  "holds_position": {
+   "from": "Employee",
+   "to": "Position",
+   "via": null,
+   "label_cn": "岗位",
+   "dataset": "real"
+  },
+  "headed_by": {
+   "from": "Department",
+   "to": "Employee",
+   "via": null,
+   "label_cn": "部门负责人",
+   "dataset": "real"
+  },
+  "held_by": {
+   "from": "GovernanceRole",
+   "to": "Employee",
+   "via": null,
+   "label_cn": "担任治理角色",
+   "dataset": "real"
+  },
+  "contains_clause": {
+   "from": "PolicyDocument",
+   "to": "PolicyClause",
+   "via": null,
+   "label_cn": "包含条款",
+   "dataset": "real"
+  },
+  "governed_by": {
+   "from": "ApprovalScenario",
+   "to": "PolicyDocument",
+   "via": null,
+   "label_cn": "依据制度",
+   "dataset": "real"
+  },
+  "cites_clause": {
+   "from": "ApprovalScenario",
+   "to": "PolicyClause",
+   "via": null,
+   "label_cn": "引用条款",
+   "dataset": "real"
+  },
+  "uses_rule": {
+   "from": "ApprovalScenario",
+   "to": "PolicyRule",
+   "via": null,
+   "label_cn": "适用规则",
+   "dataset": "real"
+  },
+  "derived_from_clause": {
+   "from": "PolicyRule",
+   "to": "PolicyClause",
+   "via": null,
+   "label_cn": "规则依据",
+   "dataset": "real"
+  }
+ }
+}

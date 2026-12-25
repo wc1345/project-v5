@@ -11,7 +11,7 @@
 
 - 2026-12-17：`ec8a87b` 删 knowledge / web 搜索 / schedules 三个模块；`b70979e` MCP 委托身份 `DelegationAuth`（出站按当前 uid 签 `X-V5-User/Timestamp/Signature`）；`5e454da` 每轮工具调用上限 `max_tool_calls`；`ea7a87b` 去掉文件/沙箱工具中间件。
 - 2026-12-18：`experience/` 体验层接口服务 —— `v5` 仓库 `web/` 前端契约（`/api/auth/*`、`/api/agent/stream`、`/api/graph/*`）→ Yuxi 平台 + V5 图谱。启动、接口、环境变量见 [`experience/README.md`](experience/README.md)。默认 `127.0.0.1:8787`（Vite 的 `/api` 代理目标）。
-- 2026-12-18：agent 运行上下文注入当前登录用户归属（`user_display_name` / `user_department_name`），`chatbot/prompt.py` 的 system prompt 末尾带「当前登录用户」段（姓名 / uid / 所属部门），用户说「我」时 agent 知道指谁。演示账号对应：demo_sales=朱洋/销售部、demo_hr=钟亮/人事行政部、342561=孟霖/总经办（Yuxi `users`/`departments` 库内数据）。
+- 2026-12-18：agent 运行上下文注入当前登录用户归属（`user_display_name` / `user_department_name`），`chatbot/prompt.py` 的 system prompt 末尾带「当前登录用户」段（姓名 / uid / 所属部门），用户说「我」时 agent 知道指谁。演示账号对应：demo_sales=朱洋/销售部、demo_rd=潘丽/平台研发部、demo_hr=钟亮/人事行政部、342561=孟霖/总经办（Yuxi `users`/`departments` 库内数据）。
 
 ## V5 配置一键灌入（`scripts/seed_v5.py`）
 
@@ -24,8 +24,8 @@ python scripts/seed_v5.py --mcp-token <token> --dry-run   # 只看会改什么
 ```
 
 `scripts/seed_v5.json` 里带了（幂等，可重复跑）：
-- 部门：销售部 / 人事行政部 / 总经办
-- 三个账号：`demo_sales` 朱洋、`demo_hr` 钟亮、`342561` 孟霖（superadmin）——**新建时**用种子里的初始密码（`Demo12345`，上线前自己改）；已存在的账号只更新显示名/角色/部门，**不改密码**
+- 部门：销售部 / 平台研发部 / 人事行政部 / 总经办
+- 四个账号：`demo_sales` 朱洋、`demo_rd` 潘丽、`demo_hr` 钟亮、`342561` 孟霖（superadmin）——**新建时**用种子里的初始密码（`Demo12345`，上线前自己改）；已存在的账号只更新显示名/角色/部门，**不改密码**
 - 智能体 `v5`「V5 数据助手」：19 工具版 system_prompt + `mcps:["v5-data"]` + `max_tool_calls:12`（同一份提示词也在 v5 仓库 `docs/提示词_v5数据助手.md`）
 - MCP 服务器 `v5-data`：`http://host.docker.internal:8771/mcp`、`auth_mode=delegation`、头 `X-V5-Token=<--mcp-token>`、timeout 60 / 120
 

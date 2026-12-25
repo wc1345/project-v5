@@ -1207,7 +1207,7 @@ def build_scope(answer: str, sql_results: list[dict], citations: list[dict]) -> 
     return scope or None
 
 
-def classify_status(answer: str, citations: list[dict]) -> str:
+def classify_status(answer: str, citations: list[dict], unverified: list[str] | None = None) -> str:
     """回答 → 前端 5 态之一（verified / analysis / denied / not_found / clarify）。"""
     t = (answer or "").strip()
     if (any(k in t for k in ("无权", "权限不足", "无权限", "权限受限", "受限数据", "被系统拦下"))

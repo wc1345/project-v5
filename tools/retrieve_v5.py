@@ -208,8 +208,13 @@ def embed_query(q: str):
                 raise RuntimeError("向量模型不可用：" + str(_qcache.get("fail_reason") or "未知"))
             try:
                 from transformers import AutoModel, AutoTokenizer
-                tok = AutoTokenizer.from_pretrained("BAAI/bge-m3", local_files_only=True)
-                model = AutoModel.from_pretrained("BAAI/bge-m3", local_files_only=True)
+                model_path = os.environ.get("V5_EMBED_MODEL_PATH") or "BAAI/bge-m3"
+                mp = Path(model_path)
+                if not mp.is_absolute() and (ROOT / mp).exists():
+                    mp = ROOT / mp
+                model_ref = str(mp) if mp.exists() else model_path
+                tok = AutoTokenizer.from_pretrained(model_ref, local_files_only=True)
+                model = AutoModel.from_pretrained(model_ref, local_files_only=True)
                 dev = "cuda" if torch.cuda.is_available() else "cpu"
                 model = model.to(dev).eval()
                 _qcache.update({"tok": tok, "model": model, "dev": dev})

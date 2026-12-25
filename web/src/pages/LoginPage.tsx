@@ -2,21 +2,24 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
-import type { Role } from '../api/types'
 
-const ROLES: { role: Role; label: string; hint: string }[] = [
-  { role: 'boss', label: '老板', hint: '全局经营与敏感数据' },
-  { role: 'sales', label: '销售', hint: '本人客户、合同、回款' },
-  { role: 'rd', label: '研发', hint: '模型、训练、研发层' },
-  { role: 'admin', label: '行政', hint: '组织、薪酬、成本、预算' },
-]
+const REAL_DEMO = [
+  { uid: 'dev_yu', label: '余工程师', hint: '技术部工程师 · 主链路演示' },
+  { uid: 'ceo_jiang', label: '蒋总', hint: '执行董事 / 总经理（CEO）' },
+  { uid: 'tech_du', label: '杜部长', hint: '技术部部长 / 监事' },
+  { uid: 'fin_hu', label: '胡部长', hint: '财务部 / 人事部部长 · 法人' },
+  { uid: 'ops_wu', label: '吴部长', hint: '运营部部长' },
+  { uid: 'pm_xia', label: '夏经理', hint: '运营部产品经理' },
+  { uid: 'sci_hu', label: '胡首席', hint: '首席科学家 · 权限与蒋总一致' },
+  { uid: 'adv_tian', label: '田顾问', hint: '技术顾问 · 可查资料，不参与出差审批链' },
+] as const
 
-const DEMO_USERNAMES: Partial<Record<Role, string>> = {
-  boss: '342561',
-  sales: 'demo_sales',
-  rd: 'demo_rd',
-  admin: 'demo_hr',
-}
+const SYNTHETIC_DEMO = [
+  { uid: 'demo_boss', label: '孟霖（老板）', hint: '模拟企业老板' },
+  { uid: 'demo_sales', label: '朱洋（销售）', hint: '模拟销售域' },
+  { uid: 'demo_rd', label: '研发演示', hint: '模拟研发域' },
+  { uid: 'demo_hr', label: '钟亮（人事行政）', hint: '模拟行政/HR 域' },
+] as const
 
 export function LoginPage() {
   const { user, login } = useAuth()
@@ -24,17 +27,16 @@ export function LoginPage() {
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from || '/chat'
 
-  const [role, setRole] = useState<Role>('sales')
-  const [username, setUsername] = useState('demo_sales')
+  // 演示默认优先真实企业岗位账号（余工程师）
+  const [username, setUsername] = useState('dev_yu')
   const [password, setPassword] = useState('Demo12345')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   if (user) return <Navigate to={from} replace />
 
-  const chooseRole = (next: Role) => {
-    setRole(next)
-    setUsername(DEMO_USERNAMES[next] || next)
+  const pick = (uid: string) => {
+    setUsername(uid)
     setError('')
   }
 
@@ -53,8 +55,6 @@ export function LoginPage() {
     }
   }
 
-  const activeRole = ROLES.find((item) => item.role === role) || ROLES[0]
-
   return (
     <div className="login-page">
       <main className="login-card">
@@ -69,29 +69,48 @@ export function LoginPage() {
 
         <div className="login-card-head">
           <h1>进入工作台</h1>
-          <p>选择身份登录，数据权限由服务端裁定。</p>
+          <p>演示优先真实企业岗位账号；模拟数据问答账号保留在下方，登录后可在右上角切换。</p>
         </div>
 
         <form onSubmit={submit}>
-          <div className="role-picker" role="group" aria-label="选择登录身份">
-            {ROLES.map((item) => (
-              <button
-                type="button"
-                key={item.role}
-                className={`role-option ${role === item.role ? 'selected' : ''}`}
-                aria-pressed={role === item.role}
-                onClick={() => chooseRole(item.role)}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="login-domain-group">
+            <span className="login-domain-label">真实企业演示账号（优先 · 一岗位一代表）</span>
+            <div className="role-picker login-account-picker" role="group" aria-label="真实企业演示账号">
+              {REAL_DEMO.map((item) => (
+                <button
+                  type="button"
+                  key={item.uid}
+                  className={`role-option ${username === item.uid ? 'selected' : ''}`}
+                  aria-pressed={username === item.uid}
+                  title={`${item.hint} · ${item.uid}`}
+                  onClick={() => pick(item.uid)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="role-hint">
-            {activeRole.label} · {activeRole.hint}
-          </p>
+
+          <div className="login-domain-group secondary">
+            <span className="login-domain-label">模拟数据问答账号（兼容）</span>
+            <div className="role-picker login-account-picker" role="group" aria-label="模拟数据问答账号">
+              {SYNTHETIC_DEMO.map((item) => (
+                <button
+                  type="button"
+                  key={item.uid}
+                  className={`role-option ${username === item.uid ? 'selected' : ''}`}
+                  aria-pressed={username === item.uid}
+                  title={`${item.hint} · ${item.uid}`}
+                  onClick={() => pick(item.uid)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <label className="field">
-            <span>用户名</span>
+            <span>登录名（真实岗位账号用 uid）</span>
             <input
               value={username}
               onChange={(event) => setUsername(event.target.value)}
@@ -120,8 +139,11 @@ export function LoginPage() {
           </button>
 
           <p className="login-foot">
-            演示账号：老板 <code>342561</code>（密码自留）、销售 <code>demo_sales</code> / <code>Demo12345</code>、
-            行政 <code>demo_hr</code> / <code>Demo12345</code>；研发暂未建演示账号。
+            真实账号（8 个岗位代表）：<code>dev_yu</code>（余工程师）/<code>ceo_jiang</code>（蒋总）/
+            <code>tech_du</code>（杜部长）/<code>fin_hu</code>（胡部长·财务/人事）/<code>ops_wu</code>（吴部长）/
+            <code>pm_xia</code>（夏经理）/<code>sci_hu</code>（胡首席·首席科学家）/<code>adv_tian</code>（田顾问），密码统一
+            <code>Demo12345</code>。模拟问答账号：<code>demo_boss</code> / <code>demo_sales</code> /{' '}
+            <code>demo_hr</code> / <code>demo_rd</code>，同样 <code>Demo12345</code>。模拟账号只问模拟数据，不进入真实审批。
           </p>
         </form>
       </main>

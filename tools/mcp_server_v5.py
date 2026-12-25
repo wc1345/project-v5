@@ -429,6 +429,335 @@ def _dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, default=str)
 
 
+# ---------------- 真实企业数据域（独立库 v5_real，与模拟库完全隔离） ----------------
+# 真实域账号（v5_real.real_user_permissions 有 data:real）只能查 real_employee / real_department /
+# real_documents 和 real_chunks（经 v5_search），不暴露任何模拟库的表 / 指标 / 图谱。
+
+REAL_DB = os.environ.get("V5_REAL_PG_DB", "v5_real")
+_REAL_TABLES = {"real_employee", "real_department", "real_documents"}
+_REAL_ROLE = "v5_real_ro"
+_REAL_GRANT_CACHE: dict[str, tuple[float, bool]] = {}
+_REAL_ROLE_READY = False
+_REAL_ROLE_LOCK = threading.Lock()
+
+
+def _real_pg():
+    import psycopg2
+
+    kw = {
+        "dbname": REAL_DB,
+        "user": os.environ.get("V5_REAL_PG_USER", "postgres"),
+        "host": os.environ.get("V5_PG_HOST", "127.0.0.1"),
+        "port": int(os.environ.get("V5_PG_PORT", "5432")),
+        "connect_timeout": 5,
+    }
+    pwd = os.environ.get("V5_PG_PASSWORD")
+    if pwd:
+        kw["password"] = pwd
+    return psycopg2.connect(**kw)
+
+
+def _is_real(uid: str) -> bool:
+    """账号是否为真实企业域（v5_real 独立授权 data:real 且账号 active）。30s 缓存。"""
+    uid = str(uid or "").strip()
+    if not uid:
+        return False
+    now = time.time()
+    with _GUARD_LOCK:
+        hit = _REAL_GRANT_CACHE.get(uid)
+        if hit and now - hit[0] < 30.0:
+            return hit[1]
+    ok = False
+    try:
+        conn = _real_pg()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM real_user_permissions p JOIN real_accounts a ON a.uid = p.uid "
+                    "WHERE p.uid = %s AND p.perm = 'data:real' AND a.status = 'active' LIMIT 1",
+                    (uid,),
+                )
+                ok = cur.fetchone() is not None
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        ok = False
+    with _GUARD_LOCK:
+        _REAL_GRANT_CACHE[uid] = (now, ok)
+    return ok
+
+
+def _real_block(tool: str) -> str:
+    return _dumps({"error": (
+        f"真实企业数据域未接入工具 {tool}：真实域与模拟域隔离，"
+        "请改用 v5_search(dataset='real')、v5_sql 或 table_query 查询 real_employee / real_department / real_documents"
+    )})
+
+
+async def _real_guard(ctx, tool: str) -> str | None:
+    """真实域账号调模拟域工具时直接返回隔离提示（返回 None 表示放行）。"""
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid):
+        return _real_block(tool)
+    return None
+
+
+def ensure_real_sql_role() -> None:
+    """v5_real 只读低权限角色：只授 real_employee / real_department / real_documents 的 SELECT。"""
+    global _REAL_ROLE_READY
+    if _REAL_ROLE_READY:
+        return
+    with _REAL_ROLE_LOCK:
+        if _REAL_ROLE_READY:
+            return
+        conn = _real_pg()
+        try:
+            conn.autocommit = True
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='v5_real_ro') "
+                    "THEN CREATE ROLE v5_real_ro NOLOGIN; END IF; END $$;"
+                )
+                cur.execute("GRANT SELECT ON TABLE real_employee, real_department, real_documents TO v5_real_ro")
+            _REAL_ROLE_READY = True
+        finally:
+            conn.close()
+
+
+def _real_search_sync(query: str, uid: str, k: int, mode: str):
+    """真实域检索走 retrieval.real_v5（独立库 real_chunks + FTS + 向量）。"""
+    try:
+        from retrieval import real_v5 as R  # noqa: PLC0415
+
+        hits = R.search(query, uid, k=max(int(k) * 3, 12) if mode == "grep" else int(k))
+    except PermissionError as e:
+        return {"error": str(e)}
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"真实域检索失败（{type(e).__name__}）: {str(e)[:200]}"}
+    q = str(query or "").strip()
+    if mode == "grep" and q and isinstance(hits, list):
+        terms = [t for t in re.split(r"\s+", q) if t]
+        matched = [h for h in hits if isinstance(h, dict)
+                   and all(t in (str(h.get("text") or "") + " " + str(h.get("heading") or "")) for t in terms)]
+        if matched:
+            hits = matched
+    return hits[: int(k)] if isinstance(hits, list) else hits
+
+
+def _real_describe_sync(scope: str, table: str, keyword: str, page: int, page_size: int, include_docs: bool):
+    sc = str(scope or "all").strip().lower()
+    if sc == "graph":
+        return {"error": "真实企业数据域没有接入模拟图谱工具；可用 v5_search(dataset='real') 查制度/组织文档"}
+    tb = str(table or "").strip()
+    kw = str(keyword or "").strip().lower()
+    conn = _real_pg()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT table_name, column_name, data_type FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name = ANY(%s) ORDER BY table_name, ordinal_position",
+                (list(_REAL_TABLES),),
+            )
+            cols: dict[str, list[dict]] = {}
+            for t, c, d in cur.fetchall():
+                cols.setdefault(t, []).append({"name": c, "type": d})
+            names = sorted(cols)
+            if kw:
+                names = [n for n in names if kw in n.lower()]
+            if tb:
+                if tb not in _REAL_TABLES:
+                    return {"error": f"真实企业数据域没有表 {tb}；可用表：{', '.join(sorted(_REAL_TABLES))}"}
+                return {"domain": "real", "database": REAL_DB, "table": tb, "columns": cols.get(tb, [])}
+            out: dict[str, Any] = {
+                "domain": "real",
+                "database": REAL_DB,
+                "base_tables": names,
+                "tables": {"base_tables": names, "columns": {n: cols[n] for n in names}},
+                "metrics": [],
+                "semantic_metrics": [],
+                "note": "真实企业独立库 v5_real：只有 real_employee / real_department / real_documents 表；"
+                        "没有模拟指标/图谱；统计用 v5_sql 直接查表，制度/组织文档用 v5_search(dataset='real')。",
+            }
+            if include_docs:
+                pg = max(1, int(page or 1))
+                ps = max(1, min(int(page_size or 20), 100))
+                cur.execute("SELECT count(*) FROM real_documents")
+                total = int(cur.fetchone()[0])
+                cur.execute(
+                    "SELECT doc_id, title, category, source_file, permission FROM real_documents "
+                    "ORDER BY doc_id LIMIT %s OFFSET %s",
+                    (ps, (pg - 1) * ps),
+                )
+                docs = [
+                    {"doc_id": r[0], "title": r[1], "category": r[2], "source_file": r[3], "permission": r[4]}
+                    for r in cur.fetchall()
+                ]
+                out.update({"docs_visible": len(docs), "docs_visible_total": total, "docs": docs})
+            return out
+    finally:
+        conn.close()
+
+
+def _real_sql_sync(sql: str):
+    s = (sql or "").strip().rstrip(";").strip()
+    if not s:
+        return {"error": "空的 SQL"}
+    if ";" in s:
+        return {"error": "一次只能执行一条 SQL（不能带分号分隔的多条语句）"}
+    if not _SQL_ALLOWED_HEAD.match(s):
+        return {"error": "只允许只读查询：SELECT / WITH / SHOW / EXPLAIN / VALUES / TABLE"}
+    refs = _sql_table_refs(s)
+    if not refs:
+        return {"error": "真实域只读 SQL 必须查询白名单表：real_employee、real_department、real_documents"}
+    bad = sorted(t for t in refs if t not in _REAL_TABLES)
+    if bad:
+        return {"error": f"真实企业数据域只允许查 real_employee / real_department / real_documents，"
+                         f"禁止查询：{', '.join(bad)}"}
+    try:
+        ensure_real_sql_role()
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"真实域只读角色初始化失败：{type(e).__name__}: {str(e)[:160]}"}
+    conn = _real_pg()
+    try:
+        conn.set_session(readonly=True, autocommit=False)
+        cur = conn.cursor()
+        cur.execute(f'SET LOCAL ROLE "{_REAL_ROLE}"')
+        cur.execute("SET LOCAL statement_timeout = '10000'")
+        cur.execute(s)
+        if cur.description is None:
+            conn.rollback()
+            return {"error": "这条语句没有返回结果"}
+        cols = [d[0] for d in cur.description]
+        rows = cur.fetchmany(MAX_ROWS + 1)
+        truncated = len(rows) > MAX_ROWS
+        rows = rows[:MAX_ROWS]
+        conn.rollback()
+        return {
+            "columns": cols,
+            "rows": [[_jsonable(v) for v in r] for r in rows],
+            "row_count": len(rows),
+            "truncated": truncated,
+            "domain": "real",
+        }
+    except Exception as e:  # noqa: BLE001
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        msg = str(e).strip()[:400]
+        if "permission denied" in msg.lower():
+            return {"error": f"当前账号没有权限查询这些表或执行该语句：{msg}"}
+        return {"error": f"{type(e).__name__}: {msg}"}
+    finally:
+        conn.close()
+
+
+def _real_table_query_sync(table: str, where, columns, group_by, op: str, column: str, limit: int):
+    t = str(table or "").strip()
+    if t not in _REAL_TABLES:
+        return {"error": f"真实域 table_query 只支持 {', '.join(sorted(_REAL_TABLES))}；{t or '空表名'} 不可用"}
+    if not _IDENT.match(t):
+        return {"error": "table 名不合法"}
+    conn = _real_pg()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=%s",
+                (t,),
+            )
+            valid = [r[0] for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+    def _chk(c) -> str:
+        c = str(c or "").strip()
+        if c not in valid:
+            raise ValueError(f"表 {t} 没有列 {c or '（空）'}；可用列：{', '.join(valid)}")
+        return c
+
+    try:
+        from psycopg2 import sql as pgsql  # noqa: PLC0415
+
+        wh = where if isinstance(where, dict) else {}
+        wh_items = [(str(k), v) for k, v in wh.items()]
+        for k, _ in wh_items:
+            _chk(k)
+        lim = max(1, min(int(limit or 20), 50))
+        opv = str(op or "").strip().lower()
+        params: list[Any] = []
+        if opv:
+            if opv not in ("count", "sum", "avg", "min", "max"):
+                return {"error": f"不支持的聚合运算：{opv}（可用 count/sum/avg/min/max）"}
+            gcols = [_chk(c) for c in (group_by or [])][:2]
+            sel = [pgsql.SQL("{}").format(pgsql.Identifier(c)) for c in gcols]
+            if opv == "count" and not str(column or "").strip():
+                agg = pgsql.SQL("count(*)")
+                alias = "count"
+            else:
+                col = _chk(column)
+                agg = pgsql.SQL(f"{opv}({{}})").format(pgsql.Identifier(col))
+                alias = f"{opv}_{col}"
+            sel.append(pgsql.SQL("{} AS {}").format(agg, pgsql.Identifier(alias)))
+            q = pgsql.SQL("SELECT {} FROM {}").format(pgsql.SQL(", ").join(sel), pgsql.Identifier(t))
+            if wh_items:
+                q = q + pgsql.SQL(" WHERE ") + pgsql.SQL(" AND ").join(
+                    pgsql.SQL("{} = %s").format(pgsql.Identifier(k)) for k, _ in wh_items
+                )
+                params.extend(v for _, v in wh_items)
+            if gcols:
+                q = q + pgsql.SQL(" GROUP BY ") + pgsql.SQL(", ").join(pgsql.Identifier(c) for c in gcols)
+                q = q + pgsql.SQL(" ORDER BY {} DESC").format(pgsql.Identifier(alias))
+            q = q + pgsql.SQL(" LIMIT %s")
+            params.append(lim)
+            cols_out = gcols + [alias]
+            title = f"{t} {opv} 分组" if gcols else f"{t} {opv}"
+        else:
+            ccols = [_chk(c) for c in (columns or [])] or valid
+            q = pgsql.SQL("SELECT {} FROM {}").format(
+                pgsql.SQL(", ").join(pgsql.Identifier(c) for c in ccols), pgsql.Identifier(t)
+            )
+            if wh_items:
+                q = q + pgsql.SQL(" WHERE ") + pgsql.SQL(" AND ").join(
+                    pgsql.SQL("{} = %s").format(pgsql.Identifier(k)) for k, _ in wh_items
+                )
+                params.extend(v for _, v in wh_items)
+            q = q + pgsql.SQL(" LIMIT %s")
+            params.append(lim)
+            cols_out = ccols
+            title = f"{t} 明细"
+    except ValueError as e:
+        return {"error": str(e)}
+
+    try:
+        ensure_real_sql_role()
+        conn = _real_pg()
+        try:
+            conn.set_session(readonly=True, autocommit=False)
+            with conn.cursor() as cur:
+                cur.execute(f'SET LOCAL ROLE "{_REAL_ROLE}"')
+                cur.execute("SET LOCAL statement_timeout = '5000'")
+                cur.execute(q, params)
+                rows = cur.fetchmany(lim)
+            conn.rollback()
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+
+    json_rows = [[_jsonable(v) for v in r] for r in rows]
+    return {
+        "tool": "table_query",
+        "title": title,
+        "source": f"PostgreSQL {REAL_DB}",
+        "table": {"columns": cols_out, "rows": json_rows, "title": title},
+        "rows": [dict(zip(cols_out, r)) for r in json_rows],
+        "n": len(json_rows),
+        "domain": "real",
+    }
+
+
 # ---------------- 当前用户的检索策略 actor（权限包 → 同学 retrieval 模块的角色配置） ----------------
 
 _ACTOR_CACHE: dict[str, tuple[float, dict | None]] = {}
@@ -686,10 +1015,15 @@ async def v5_search(
     uid, err = _verified_uid(ctx)
     if err:
         return _dumps({"error": err})
+    ds = (dataset or "synthetic").strip().lower()
+    if await asyncio.to_thread(_is_real, uid):
+        # 真实域账号：一律走独立库 v5_real.real_chunks，不查模拟库
+        return await _guarded(ctx, "v5_search", _real_search_sync, query.strip(), uid, k, mode)
+    if ds != "synthetic":
+        return _dumps({"error": "当前账号没有真实数据域权限（真实企业数据独立授权，模拟账号不能查真实域）"})
     scopes = await asyncio.to_thread(_user_scopes, uid)
     if not scopes:
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
-    ds = (dataset or "synthetic").strip().lower()
     return await _guarded(ctx, "v5_search", _search_sync, query.strip(), k, scopes, mode, rerank, ds)
 
 
@@ -826,6 +1160,8 @@ async def v5_sql(
     uid, err = _verified_uid(ctx)
     if err:
         return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid):
+        return await _guarded(ctx, "v5_sql", _real_sql_sync, sql, preview=sql[:120])
     actor = await asyncio.to_thread(_actor_for, uid)
     if not actor or not actor.get("tables"):
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
@@ -893,6 +1229,8 @@ async def v5_inbox_add(
     uid, err = _verified_uid(ctx)
     if err:
         return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid):
+        return _real_block("v5_inbox_add")
     scopes = await asyncio.to_thread(_user_scopes, uid)
     if not scopes:
         return _dumps({"error": "当前用户没有数据权限（v5_user_permissions 未授权）"})
@@ -1032,6 +1370,8 @@ async def kuzu_query(
     uid, err = _verified_uid(ctx)
     if err:
         return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid):
+        return _real_block("kuzu_query")
     actor = await asyncio.to_thread(_actor_for, uid)
     if not actor or actor.get("role") != "boss":
         return _dumps({"error": "kuzu_query 只对全权限账号开放；当前账号请改用 entity_facts / link_query / compare / describe 等按权限过滤的图谱工具"})
@@ -1137,6 +1477,14 @@ async def describe(
     sc = (scope or "all").strip().lower()
     tb = (table or "").strip()
     kw = (keyword or "").strip()
+    uid_chk, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid_chk):
+        return await _guarded(
+            ctx, "describe", _real_describe_sync, sc, tb, kw, page, page_size, bool(include_docs),
+            preview=tb or kw or "describe",
+        )
     if sc == "graph":
         actor, err = await _actor_from_ctx(ctx)
         if err:
@@ -1190,6 +1538,11 @@ async def entity_facts(
     full: Annotated[bool, Field(description="false=事实列表；true=完整档案（按关系分组）")] = False,
     limit: Annotated[int, Field(description="full=true 时每组/总条数上限，默认 160")] = 160,
 ) -> str:
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid):
+        return _real_block("entity_facts")
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1226,6 +1579,14 @@ async def metric_query(
     filters: Annotated[dict[str, Any] | list[dict[str, Any]] | None, Field(description="等值过滤对象，或带 op 的操作符写法")] = None,
     limit: Annotated[int, Field(description="返回行数上限，默认 20")] = 20,
 ) -> str:
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid):
+        return _dumps({"error": "unsupported", "note": (
+            "当前是真实企业数据域（独立库 v5_real），没有模拟指标/白名单；"
+            "请改用 v5_sql 或 table_query 查 real_employee / real_department 统计，制度问答用 v5_search(dataset='real')"
+        )})
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1266,6 +1627,14 @@ async def table_query(
     column: Annotated[str, Field(description="聚合模式必填：要聚合的列名")] = "",
     limit: Annotated[int, Field(description="返回行数，1–50，默认 20")] = 20,
 ) -> str:
+    uid, err = _verified_uid(ctx)
+    if err:
+        return _dumps({"error": err})
+    if await asyncio.to_thread(_is_real, uid):
+        return await _guarded(
+            ctx, "table_query", _real_table_query_sync, table, where, columns, group_by,
+            op, column, limit, preview=f"{table} {where or ''}"[:120],
+        )
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1301,6 +1670,9 @@ async def compare(
     names: Annotated[str, Field(description="多个实体名或编号，用逗号/顿号隔开")],
     dimension: Annotated[str, Field(description="可选：字段名/关系名，收窄对照维度；空=全部一跳事实")] = "",
 ) -> str:
+    blocked = await _real_guard(ctx, "compare")
+    if blocked:
+        return blocked
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1328,6 +1700,9 @@ async def verify(
     where: Annotated[dict[str, Any] | str | None, Field(description="可选等值过滤，对象或 '列=值'")] = None,
     op: Annotated[str, Field(description="表列模式聚合：count/sum/avg/min/max，默认 count")] = "count",
 ) -> str:
+    blocked = await _real_guard(ctx, "verify")
+    if blocked:
+        return blocked
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1352,6 +1727,9 @@ async def assess(
     ctx: Context,
     name: Annotated[str, Field(description="实体名或编号，如 字节跳动 / HT-0001 / GPU-CL-01")],
 ) -> str:
+    blocked = await _real_guard(ctx, "assess")
+    if blocked:
+        return blocked
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1384,6 +1762,9 @@ async def link_query(
     columns: Annotated[str | list[str] | None, Field(description="要返回的列，可空")] = None,
     limit: Annotated[int, Field(description="返回行数上限，默认 20")] = 20,
 ) -> str:
+    blocked = await _real_guard(ctx, "link_query")
+    if blocked:
+        return blocked
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1413,6 +1794,9 @@ async def resolve_entity(
     context: Annotated[str, Field(description="可选上下文原句，用于候选排序")] = "",
     limit: Annotated[int, Field(description="候选数量上限，默认 8，最多 12")] = 8,
 ) -> str:
+    blocked = await _real_guard(ctx, "resolve_entity")
+    if blocked:
+        return blocked
     actor, err = await _actor_from_ctx(ctx)
     if err:
         return err
@@ -1680,6 +2064,10 @@ def main() -> None:
         ensure_sql_roles()
     except Exception as e:  # noqa: BLE001
         print("[sql-roles] init failed:", type(e).__name__, str(e)[:200], flush=True)
+    try:
+        ensure_real_sql_role()
+    except Exception as e:  # noqa: BLE001
+        print("[real-sql-role] init failed:", type(e).__name__, str(e)[:200], flush=True)
     threading.Thread(target=_ingest_loop, daemon=True, name="v5-ingest-worker").start()
     threading.Thread(target=_warmup_models, daemon=True, name="v5-warmup").start()
     threading.Thread(target=_kuzu_idle_loop, daemon=True, name="v5-kuzu-idle").start()

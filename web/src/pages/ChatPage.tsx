@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowUpRight,
   Check,
@@ -12,14 +12,21 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
+import { useDemoAccount } from '../auth/DemoAccountContext'
 import { streamAgent, askOnce, cancelAgent, ApiError } from '../api/client'
 import type { ActivityStep, AgentResult, HistoryTurn, Role } from '../api/types'
 import { TopBar } from '../components/TopBar'
 import { Composer } from '../components/Composer'
 import { AnswerView } from '../components/AnswerView'
+import { ApprovalDraftCard } from '../components/ApprovalDraftCard'
 import { ActivityTimeline } from '../components/ActivityTimeline'
-import { SessionSidebar } from '../components/SessionSidebar'
+import { FunctionBar } from '../components/FunctionBar'
+import { HistoryPanel } from '../components/HistoryPanel'
+import { InboxDrawer } from '../components/InboxDrawer'
+import { AuditDrawer } from '../components/AuditDrawer'
 import { Workbench, type WorkbenchTab } from '../components/Workbench'
+import { useDemoApprovals } from '../lib/demoApprovals'
+import { useDialogA11y } from '../lib/useDialogA11y'
 import { ConfirmDialog, type ConfirmDialogPreview } from '../components/ConfirmDialog'
 import { OpenUIAnswer } from '../openui/OpenUIAnswer'
 import { composeOpenUI } from '../../shared/compose-openui.mjs'
@@ -39,8 +46,7 @@ import {
 const RAIL_MIN = 280
 const RAIL_MIN_CONVERSATION = 300
 const RAIL_HANDLE = 10
-const SIDEBAR_MIN = 180
-const SIDEBAR_MAX = 460
+
 
 function loadRailWidth(): number {
   const savedPx = Number(localStorage.getItem('v5_ui_rail_width_px'))
@@ -51,12 +57,16 @@ function loadRailWidth(): number {
   return Math.max(320, Math.round((base * pct) / 100))
 }
 
-function loadSidebarWidth(): number {
-  const saved = Number(localStorage.getItem('v5_ui_sidebar_width_px'))
-  return Number.isFinite(saved) && saved >= SIDEBAR_MIN && saved <= SIDEBAR_MAX ? saved : 264
-}
+const REAL_SUGGESTIONS = [
+  '我要去北京出差3天，事由是客户现场交付，预计费用3000元',
+  '帮我办差旅费报销：上周去北京出差3天，住了2晚住宿花了1500元，高铁往返1200元，出差申请已批',
+  '查询出差住宿标准',
+  '查询出差审批流程',
+  '现在有哪些待我审批的申请？',
+]
 
 const SUGGESTIONS: Record<Role, string[]> = {
+  real: [],
   boss: [
     '2026 Q3 各产品线营收',
     '2026 Q3 毛利率',
@@ -184,10 +194,27 @@ function ThinkingLog({ message }: { message: Extract<ChatMessage, { role: 'assis
 
 export function ChatPage() {
   const { user, logout } = useAuth()
+  const { account } = useDemoAccount()
+  const demo = useDemoApprovals(account.uid)
   const navigate = useNavigate()
-  const username = user?.username || 'guest'
+  const location = useLocation()
+  const username = `${user?.username || 'guest'}:${account.uid}`
 
   const [store, setStore] = useState<ChatStore>(() => loadChatStore(username))
+  const storeUserRef = useRef(username)
+  useEffect(() => {
+    if (storeUserRef.current === username) return
+    storeUserRef.current = username
+    setStore(loadChatStore(username))
+    setInput('')
+  }, [username])
+
+  useEffect(() => {
+    const state = location.state as { openHistory?: boolean } | null
+    if (!state?.openHistory) return
+    setHistoryOpen('modal')
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location, navigate])
   const { sessions, activeSessionId } = store
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? sessions[0]
   const messages = activeSession?.messages ?? []
@@ -197,13 +224,17 @@ export function ChatPage() {
   const [stopping, setStopping] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
   const [railTab, setRailTab] = useState<WorkbenchTab>('data')
-  const [sidebarOpen, setSidebarOpen] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1121px)').matches,
-  )
+  const [historyOpen, setHistoryOpen] = useState<'popover' | 'modal' | null>(null)
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const [auditOpen, setAuditOpen] = useState(false)
+  const historyPopoverRef = useRef<HTMLDivElement>(null)
+  const historyModalRef = useRef<HTMLDivElement>(null)
+  const closeHistory = useCallback(() => setHistoryOpen(null), [])
+  useDialogA11y(historyOpen === 'popover', historyPopoverRef, closeHistory)
+  useDialogA11y(historyOpen === 'modal', historyModalRef, closeHistory)
   const [activeCitationId, setActiveCitationId] = useState<string | undefined>()
   const [filter, setFilter] = useState<ChartFilter | null>(null)
   const [railWidth, setRailWidth] = useState(loadRailWidth)
-  const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [toast, setToast] = useState<{ id: number; text: string; tone: 'success' | 'error' } | null>(
     null,
@@ -216,7 +247,7 @@ export function ChatPage() {
     onConfirm: () => void
   } | null>(null)
 
-  const dragRef = useRef<'rail' | 'sidebar' | null>(null)
+  const dragRef = useRef<'rail' | null>(null)
   const workspaceRef = useRef<HTMLElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -326,27 +357,13 @@ export function ChatPage() {
     return Math.round(Math.min(max, Math.max(RAIL_MIN, value)))
   }
 
-  const clampSidebarWidth = (value: number) => {
-    const width = shellRef.current?.getBoundingClientRect().width ?? window.innerWidth
-    const max = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width - 560))
-    return Math.round(Math.min(max, Math.max(SIDEBAR_MIN, value)))
-  }
-
   useEffect(() => {
     const move = (event: PointerEvent) => {
-      const mode = dragRef.current
-      if (!mode) return
-      if (mode === 'rail') {
-        const rect = workspaceRef.current?.getBoundingClientRect()
-        if (!rect) return
-        const max = Math.max(RAIL_MIN, rect.width - RAIL_HANDLE - RAIL_MIN_CONVERSATION)
-        setRailWidth(Math.round(Math.min(max, Math.max(RAIL_MIN, rect.right - event.clientX))))
-      } else {
-        const rect = shellRef.current?.getBoundingClientRect()
-        if (!rect) return
-        const max = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, rect.width - 560))
-        setSidebarWidth(Math.round(Math.min(max, Math.max(SIDEBAR_MIN, event.clientX - rect.left))))
-      }
+      if (dragRef.current !== 'rail') return
+      const rect = workspaceRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const max = Math.max(RAIL_MIN, rect.width - RAIL_HANDLE - RAIL_MIN_CONVERSATION)
+      setRailWidth(Math.round(Math.min(max, Math.max(RAIL_MIN, rect.right - event.clientX))))
     }
     const stop = () => {
       if (!dragRef.current) return
@@ -357,7 +374,6 @@ export function ChatPage() {
     const resize = () => {
       if (window.matchMedia('(max-width: 1120px)').matches) return
       setRailWidth((value) => clampRailWidth(value))
-      setSidebarWidth((value) => clampSidebarWidth(value))
     }
     resize()
     window.addEventListener('pointermove', move)
@@ -378,10 +394,6 @@ export function ChatPage() {
   }, [railWidth])
 
   useEffect(() => {
-    localStorage.setItem('v5_ui_sidebar_width_px', String(Math.round(sidebarWidth)))
-  }, [sidebarWidth])
-
-  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (streamRef.current) {
@@ -390,11 +402,10 @@ export function ChatPage() {
         return
       }
       if (railOpen) setRailOpen(false)
-      else if (sidebarOpen) setSidebarOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [railOpen, sidebarOpen])
+  }, [railOpen])
 
   const updateSessionMessages = (
     sessionId: string,
@@ -664,7 +675,6 @@ export function ChatPage() {
     if (!sessionId) return
     if (window.matchMedia('(max-width: 1120px)').matches) {
       setRailOpen(false)
-      setSidebarOpen(false)
     }
 
     const history = buildHistory(messages)
@@ -700,7 +710,6 @@ export function ChatPage() {
     if (target.role !== 'assistant' || !target.question) return
     if (window.matchMedia('(max-width: 1120px)').matches) {
       setRailOpen(false)
-      setSidebarOpen(false)
     }
 
     const history = buildHistory(messages.slice(0, index))
@@ -770,13 +779,11 @@ export function ChatPage() {
     setFilter(null)
     setActiveCitationId(undefined)
     setRailOpen(false)
-    if (window.matchMedia('(max-width: 1120px)').matches) setSidebarOpen(false)
   }
 
   const newSession = () => {
     if (busy) return
     if (activeSession && activeSession.messages.length === 0) {
-      if (window.matchMedia('(max-width: 1120px)').matches) setSidebarOpen(false)
       focusInput()
       return
     }
@@ -788,7 +795,6 @@ export function ChatPage() {
     setFilter(null)
     setActiveCitationId(undefined)
     setRailOpen(false)
-    if (window.matchMedia('(max-width: 1120px)').matches) setSidebarOpen(false)
     focusInput()
   }
 
@@ -950,17 +956,37 @@ export function ChatPage() {
         ? '回答已更新'
         : ''
 
+  const functionBarNode = (
+    <FunctionBar
+      historyOpen={historyOpen === 'popover'}
+      onToggleHistory={() => setHistoryOpen((value) => (value === 'popover' ? null : 'popover'))}
+      workspaceOpen={railOpen}
+      onToggleWorkspace={() => setRailOpen((value) => !value)}
+      todoCount={demo.todoCount}
+      noticeUnread={demo.noticeUnread}
+      onOpenInbox={() => setInboxOpen(true)}
+      onOpenApprovals={() => navigate('/approvals')}
+      onQuickAction={(prompt) => {
+        setInput(prompt)
+        requestAnimationFrame(() => {
+          const el = document.getElementById('v5-input') as HTMLTextAreaElement | null
+          el?.focus()
+          el?.select()
+        })
+      }}
+      canAudit={account.canAudit}
+      onOpenAudit={() => setAuditOpen(true)}
+      synthetic={account.domain === 'synthetic'}
+    />
+  )
+
   return (
     <div className="app-shell">
       <a className="skip-link" href="#v5-main">
         跳到主要内容
       </a>
       <TopBar
-        user={user}
-        railOpen={railOpen}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen((open) => !open)}
-        onToggleRail={() => setRailOpen((open) => !open)}
+        onOpenHistory={() => setHistoryOpen('modal')}
         onLogout={async () => {
           await logout()
           navigate('/login', { replace: true })
@@ -968,36 +994,6 @@ export function ChatPage() {
       />
 
       <div className="shell-body" ref={shellRef}>
-        {sidebarOpen && (
-          <SessionSidebar
-            sessions={sessions}
-            activeSessionId={activeSessionId}
-            busy={busy}
-            width={sidebarWidth}
-            minWidth={SIDEBAR_MIN}
-            maxWidth={SIDEBAR_MAX}
-            onSelect={selectSession}
-            onNew={newSession}
-            onDelete={deleteSession}
-            onClear={clearHistory}
-            onClose={() => setSidebarOpen(false)}
-            onResizeStart={(event) => {
-              dragRef.current = 'sidebar'
-              document.body.classList.add('is-resizing')
-              document.body.dataset.resize = 'sidebar'
-              event.preventDefault()
-            }}
-            onResizeKeyDown={(event) => {
-              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-              event.preventDefault()
-              setSidebarWidth((value) =>
-                clampSidebarWidth(value + (event.key === 'ArrowLeft' ? -24 : 24)),
-              )
-            }}
-            onResizeDoubleClick={() => setSidebarWidth(clampSidebarWidth(264))}
-          />
-        )}
-
         <main
           className="workspace"
           id="v5-main"
@@ -1016,6 +1012,7 @@ export function ChatPage() {
                     <p>
                       我会把取数、证据和可视化整理成一个回答；不确定的地方会直接说明。
                     </p>
+                    {functionBarNode}
                     <Composer
                       id="v5-input"
                       value={input}
@@ -1023,10 +1020,10 @@ export function ChatPage() {
                       onSend={() => send(input)}
                       busy={busy}
                       variant="idle"
-                      placeholder="问一个关于公司数据的问题，例如：2026 Q3 各产品线营收"
+                      placeholder="问一个关于公司数据的问题，或说：我要去北京出差3天…"
                     />
                     <div className="suggestions">
-                      {SUGGESTIONS[user.role].map((question) => (
+                      {(account.domain === 'real' ? REAL_SUGGESTIONS : SUGGESTIONS[account.role]).map((question) => (
                         <button
                           type="button"
                           className="suggestion-chip"
@@ -1195,6 +1192,9 @@ export function ChatPage() {
                                     }
                                   />
                                 )}
+                                {assistantMessage.result.approvalDraft && (
+                                  <ApprovalDraftCard draft={assistantMessage.result.approvalDraft} />
+                                )}
                               </>
                             ) : null}
                             <div className="message-actions assistant-message-actions">
@@ -1238,6 +1238,7 @@ export function ChatPage() {
 
             {!isEmpty && (
               <div className="composer-dock">
+                {functionBarNode}
                 <Composer
                   id="v5-input"
                   value={input}
@@ -1246,7 +1247,7 @@ export function ChatPage() {
                   onStop={stopStream}
                   stopping={stopping}
                   busy={busy}
-                  placeholder="继续问，或换一个角度…"
+                  placeholder="继续问，或说：我要去北京出差3天…"
                 />
               </div>
             )}
@@ -1313,6 +1314,66 @@ export function ChatPage() {
         onCancel={() => setConfirmRequest(null)}
         onConfirm={() => confirmRequest?.onConfirm()}
       />
+
+      {historyOpen === 'popover' && (
+        <div className="history-popover-layer" role="dialog" aria-label="历史对话">
+          <button
+            type="button"
+            className="history-popover-backdrop"
+            aria-label="关闭历史对话"
+            onClick={() => setHistoryOpen(null)}
+          />
+          <div className="history-popover-card" ref={historyPopoverRef}>
+            <HistoryPanel
+              sessions={sessions}
+              activeSessionId={activeSessionId}
+              busy={busy}
+              onSelect={selectSession}
+              onNew={() => {
+                newSession()
+                setHistoryOpen(null)
+              }}
+              onDelete={deleteSession}
+              onClear={clearHistory}
+              onClose={closeHistory}
+            />
+          </div>
+        </div>
+      )}
+
+      {historyOpen === 'modal' && (
+        <div className="modal-overlay" role="presentation" onClick={() => setHistoryOpen(null)}>
+          <div className="modal-card history-modal" ref={historyModalRef} role="dialog" aria-modal="true" aria-label="历史对话管理" onClick={(event) => event.stopPropagation()}>
+            <HistoryPanel
+              sessions={sessions}
+              activeSessionId={activeSessionId}
+              busy={busy}
+              variant="modal"
+              onSelect={selectSession}
+              onNew={() => {
+                newSession()
+                setHistoryOpen(null)
+              }}
+              onDelete={deleteSession}
+              onClear={clearHistory}
+              onClose={closeHistory}
+            />
+          </div>
+        </div>
+      )}
+
+      <InboxDrawer
+        open={inboxOpen}
+        uid={account.uid}
+        onClose={() => setInboxOpen(false)}
+        onOpenApproval={(requestId) => {
+          setInboxOpen(false)
+          navigate(`/approvals?id=${encodeURIComponent(requestId)}`)
+        }}
+      />
+      {account.canAudit && (
+        <AuditDrawer open={auditOpen} uid={account.uid} onClose={() => setAuditOpen(false)} />
+      )}
 
       <div
         className={`copy-toast${toast ? ' show' : ''}${toast?.tone === 'error' ? ' is-error' : ''}`}
