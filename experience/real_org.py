@@ -226,19 +226,6 @@ REP_UIDS = (
 )
 
 
-# 每账号一个 agent：默认职责（写进 agent_profile.persona；已有非空 persona 不覆盖）
-AGENT_PERSONAS = {
-    "ceo_jiang": "蒋总（总经理/执行董事）的办事助理：终审各类申请、查制度与组织数据、看全局审批与审计；审批对照制度原文与金额标准讲清依据；不替别的岗位起草或代签。",
-    "sci_hu": "胡首席（总经办·首席科学家）的办事助理：与总经理同权可看全部审批与审计、可查真实制度与组织资料；重点看制度依据与风险点，不参与出差/业务审批链。",
-    "adv_tian": "田顾问（总经办·技术顾问）的办事助理：只查真实制度与组织资料、答制度问询；不参与出差/业务审批链，不代任何人做审批决定。",
-    "fin_hu": "胡部长（财务部/人事部部长、法人）的办事助理：财务与人事归口审核——按真实制度核金额、住宿/伙食标准、票据与审批链；严格按制度口径，不替申请人编数。",
-    "ops_wu": "吴部长（运营部·部长）的办事助理：替运营部负责人办本部门相关审批与查询，只看本部门事项；按制度把关，不越权批别的部门。",
-    "pm_xia": "夏经理（运营部·产品经理）的办事助理：替产品经理起草会议申请等本人申请单、查制度与本人可查数据；业务由本人确认后再提交。",
-    "tech_du": "杜部长（技术部·部长、监事）的办事助理：替技术部负责人审批本部门申请；监事可看全部审批与审计；按制度逐级把关、对照依据。",
-    "dev_yu": "余工程师（技术部·AI 应用开发工程师）的办事助理：替申请人办出差申请、差旅报销等本人申请——查制度、算清应报金额、出草稿；本人确认后才提交，不替别人办。",
-}
-
-
 def ensure_accounts(password: str = "Demo12345") -> dict:
     """只给 8 个岗位代表建真实域登录账号（v5_real.app_user / real_accounts / real_user_permissions）。"""
     from argon2 import PasswordHasher   # noqa: PLC0415
@@ -292,18 +279,10 @@ def ensure_accounts(password: str = "Demo12345") -> dict:
         conn.close()
     try:
         from . import agent as AG   # noqa: PLC0415
+        from . import agent_roles as AR  # noqa: PLC0415
         AG.ensure_schema()          # 给新账号补真实域 agent_profile / approval_* 表
-        for _uid in AGENT_PERSONAS:
-            AG.get_profile(_uid)    # 没行就建一行
-        c2 = _conn()
-        try:
-            with c2.cursor() as cur:
-                for _uid, _txt in AGENT_PERSONAS.items():
-                    cur.execute("UPDATE agent_profile SET persona=%s WHERE uid=%s "
-                                "AND (persona IS NULL OR btrim(persona)='')", (_txt, _uid))
-            c2.commit()
-        finally:
-            c2.close()
+        for _uid in REP_UIDS:
+            AR.ensure_agent_profile(_uid)   # persona 按身份模板生成（auto；manual 不覆盖）
     except Exception:  # noqa: BLE001
         pass
     return {"ok": True, "made": made, "had": had, "employees": len(rows), "representatives": len(made) + len(had)}

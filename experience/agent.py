@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS agent_profile (
     persona text,
     allow_tools text[],
     status text NOT NULL DEFAULT 'active',
+    persona_source text NOT NULL DEFAULT 'auto',
     created_at timestamptz DEFAULT now(),
     updated_at timestamptz DEFAULT now()
 );
@@ -110,6 +111,7 @@ def ensure_schema() -> None:
     try:
         with conn.cursor() as cur:
             cur.execute(DDL)
+            cur.execute("ALTER TABLE agent_profile ADD COLUMN IF NOT EXISTS persona_source text NOT NULL DEFAULT 'auto'")
             cur.execute(
                 "INSERT INTO agent_profile (uid, display_name) "
                 "SELECT u.uid, coalesce(nullif(u.username,''), u.uid) FROM app_user u "
@@ -121,9 +123,10 @@ def ensure_schema() -> None:
 
 
 def get_profile(uid: str) -> dict:
-    """这个账号的 agent profile；没有就先建默认的。"""
+    """这个账号的 agent profile；没有就先建默认的；persona 空就按身份模板补一句。"""
     uid = str(uid or "").strip()
     ensure_schema()
+    persona = None
     conn = auth.real_v5_connect(options="-c statement_timeout=5000")
     try:
         with conn.cursor() as cur:
@@ -137,9 +140,20 @@ def get_profile(uid: str) -> dict:
                             (uid, name))
                 conn.commit()
                 row = (name, None, None, "active")
+            if not str(row[1] or "").strip():
+                try:
+                    from . import agent_roles
+                    ident = agent_roles.identity_of(uid)
+                    if ident:
+                        persona = agent_roles.build_persona(ident)
+                        cur.execute("UPDATE agent_profile SET persona=%s, persona_source='auto', updated_at=now() "
+                                    "WHERE uid=%s AND (persona IS NULL OR btrim(persona)='')", (persona, uid))
+                        conn.commit()
+                except Exception:  # noqa: BLE001
+                    pass
     finally:
         conn.close()
-    return {"uid": uid, "name": str(row[0] or uid), "persona": row[1] or "",
+    return {"uid": uid, "name": str(row[0] or uid), "persona": str(row[1] or persona or ""),
             "allowTools": list(row[2] or []), "status": row[3] or "active"}
 
 

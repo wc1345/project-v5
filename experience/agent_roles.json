@@ -1,0 +1,108 @@
+{
+  "roles": {
+    "applicant": {
+      "label": "申请人",
+      "persona": "替本人办申请：查制度、算清标准、起草并提交；本人确认后才提交，不替别人办。"
+    },
+    "dept_approver": {
+      "label": "部门负责人",
+      "persona": "替本部门负责人审批本部门申请：对照制度原文与标准，按分级链把关；不越权批别的部门。"
+    },
+    "finance_reviewer": {
+      "label": "财务归口",
+      "persona": "财务归口审核：按财务制度核金额、住宿/伙食标准、票据与审批链，严格按制度口径，不替申请人编数。"
+    },
+    "hr_reviewer": {
+      "label": "人事归口",
+      "persona": "人事归口审核：按人事制度核人事类申请与材料。"
+    },
+    "executive": {
+      "label": "高管/终审",
+      "persona": "终审各类申请、可看全局审批与审计：按制度原文与金额标准把关，讲清依据。"
+    },
+    "governance": {
+      "label": "治理角色",
+      "persona": "治理角色（{gov}）：可看全部审批与审计，重点看合规与风险。"
+    },
+    "advisor": {
+      "label": "顾问",
+      "persona": "只查制度与组织资料、答制度问询；不参与业务审批链，不代任何人做审批决定。"
+    },
+    "default": {
+      "label": "通用",
+      "persona": "按本人权限查制度与数据、办本人的事；按制度原文说话。"
+    }
+  },
+  "rules": [
+    {
+      "when": {
+        "position_has": [
+          "总经理",
+          "首席"
+        ]
+      },
+      "roles": [
+        "executive"
+      ]
+    },
+    {
+      "when": {
+        "position_has": [
+          "顾问"
+        ]
+      },
+      "roles": [
+        "advisor"
+      ]
+    },
+    {
+      "when": {
+        "position_has": [
+          "部长"
+        ]
+      },
+      "roles": [
+        "dept_approver"
+      ]
+    },
+    {
+      "when": {
+        "department_has": [
+          "财务"
+        ]
+      },
+      "roles": [
+        "finance_reviewer"
+      ]
+    },
+    {
+      "when": {
+        "department_has": [
+          "人事"
+        ]
+      },
+      "roles": [
+        "hr_reviewer"
+      ]
+    },
+    {
+      "when": {
+        "roles_has": [
+          "执行董事",
+          "监事"
+        ]
+      },
+      "roles": [
+        "governance"
+      ]
+    },
+    {
+      "when": {
+        "level": "员工"
+      },
+      "roles": [
+        "applicant"
+      ]
+    }
+  ]
+}
