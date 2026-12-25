@@ -101,9 +101,13 @@ def check_real():
     ndoc = cur.fetchone()[0]
     cur.execute("SELECT count(*), count(DISTINCT doc_id), count(vec), count(tsv), count(*) FILTER (WHERE dataset='real' AND permission='real') FROM real_chunks")
     nchunk, ndoc_chunk, nvec, ntsv, nperm = cur.fetchone()
-    check(ndoc == 13 and nchunk == 67 and ndoc_chunk == 13, "真实库 v5_real：13 份文档 → 67 块", f"docs={ndoc}, chunks={nchunk}")
-    check(nvec == 67 and ntsv == 67, "真实库 v5_real：向量与 FTS 全量", f"vec={nvec}, tsv={ntsv}")
-    check(nperm == 67, "真实库 v5_real：全部 permission=real / dataset=real", f"perm={nperm}")
+    cur.execute("""SELECT count(*) FROM real_documents d
+                   WHERE d.chunk_count <> (SELECT count(*) FROM real_chunks c WHERE c.doc_id = d.doc_id)""")
+    bad_cnt = cur.fetchone()[0]
+    check(ndoc > 0 and ndoc == ndoc_chunk and bad_cnt == 0,
+          "真实库 v5_real：文档数与块数自洽", f"docs={ndoc}, chunks={nchunk}, 不一致={bad_cnt}")
+    check(nvec == nchunk and ntsv == nchunk, "真实库 v5_real：向量与 FTS 全量", f"vec={nvec}/{nchunk}, tsv={ntsv}/{nchunk}")
+    check(nperm == nchunk, "真实库 v5_real：全部 permission=real / dataset=real", f"perm={nperm}/{nchunk}")
     cur.execute("""SELECT count(*) FROM real_chunks WHERE
         text ~ '(蒋兴莉|胡雪爽|杜威豪|余萄|杨林坤|赵嘉鑫|易晨翔|刘伊琳|万睿|夏萍|易倩|吴佳娣|夏明月|张惠颖|苟馨宇|胡强|田绍据)'
         OR text ~ '1[3-9][0-9]{9}' OR text ~ '[0-9A-HJ-NPQRTUWXY]{18}'""")
@@ -121,7 +125,11 @@ def check_real():
     nreg = cur.fetchone()[0]
     cur.execute("SELECT count(*) FROM real_alias_evidence")
     nali = cur.fetchone()[0]
-    check(nreg == 70 and nali == 76, "真实库 v5_real：独立实体注册表/别名", f"entities={nreg}, aliases={nali}")
+    cur.execute("SELECT count(*) FROM real_entity_registry WHERE type='PolicyDocument'")
+    nreg_doc = cur.fetchone()[0]
+    check(nreg >= 70 and nreg_doc == ndoc and nali >= ndoc,
+          "真实库 v5_real：独立实体注册表/别名覆盖全部文档",
+          f"entities={nreg}, aliases={nali}, registry_docs={nreg_doc}/{ndoc}")
     cur.execute("SELECT version FROM real_ontology_version ORDER BY created_at DESC, version DESC LIMIT 1")
     rv = cur.fetchone()[0]
     check(rv == "real-v1.0", "真实库 v5_real：独立本体版本 real-v1.0", rv)
@@ -139,7 +147,8 @@ def check_real():
     tn = sum(int(c.execute(f"MATCH (n:`{t}`) RETURN count(n)").get_as_df().iloc[0, 0]) for t in nt)
     tr = sum(int(c.execute(f"MATCH ()-[e:`{t}`]->() RETURN count(e)").get_as_df().iloc[0, 0]) for t in rt)
     check(nt == REAL_LABELS and rt == REAL_RELS, "真实独立图：8 节点/11 关系类型齐全", f"{len(nt)}/{len(rt)}")
-    check(tn == 137 and tr == 215, "真实独立图：137 节点 / 215 关系", f"{tn}/{tr}")
+    check(tn == 57 + ndoc + nchunk and tr >= 215,
+          "真实独立图：节点/关系与文档块一致", f"{tn}/{tr}（期望节点 57+{ndoc}+{nchunk}）")
     q = ("MATCH (e:Employee {_key:'REMP-10'})-[:reports_to]->(m:Employee) "
          "RETURN e.display_name AS emp, m.display_name AS manager")
     r = c.execute(q).get_as_df().to_dict("records")
@@ -176,7 +185,7 @@ def check_real():
             denied.append(f"{uid}:DENIED")
     check(all(x.endswith(":DENIED") for x in denied), "真实检索：模拟账号被拒绝", denied)
     st = real_v5.stats()
-    check(st["chunks"] == 67 and st["docs"] == 13, "真实检索：统计与独立库一致", st)
+    check(st["chunks"] == nchunk and st["docs"] == ndoc, "真实检索：统计与独立库一致", st)
 
 
 def main() -> int:

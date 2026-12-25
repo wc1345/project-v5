@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -135,9 +136,131 @@ def _real_pg():
     return psycopg2.connect(dbname=REAL_DB, user="postgres", host="127.0.0.1", port=5432)
 
 
+SUPPORTED_EXTS = (".docx", ".md", ".txt", ".pdf", ".xlsx", ".log", ".yaml", ".yml", ".sql", ".json")
+
+
 def _files():
-    return sorted(p for p in REAL_SOURCE.rglob("*.docx")
-                  if p.is_file() and not p.name.startswith("~$"))
+    out = []
+    for p in REAL_SOURCE.rglob("*"):
+        if not p.is_file():
+            continue
+        if p.name.startswith(("~$", ".")):
+            continue
+        if p.suffix.lower() not in SUPPORTED_EXTS:
+            continue
+        out.append(p)
+    return sorted(out)
+
+
+def _md_sections(text: str):
+    """按 # 标题切小节，返回 [(heading, body)]；没有标题就整篇一节。"""
+    lines = text.splitlines()
+    secs, h, buf = [], "", []
+    for ln in lines:
+        if re.match(r"^#{1,6}\s+", ln) and len(ln) <= 80:
+            if "\n".join(buf).strip():
+                secs.append((h, "\n".join(buf).strip()))
+            h = ln.lstrip("# ").strip()
+            buf = []
+        else:
+            buf.append(ln)
+    if "\n".join(buf).strip():
+        secs.append((h, "\n".join(buf).strip()))
+    if not secs and text.strip():
+        secs = [("", text.strip())]
+    return secs
+
+
+def _pdf_text(p: Path) -> str:
+    """PDF 抽文本；页面几乎没有文字时走 rapidocr 兜底（标 [第N页 · OCR]）。"""
+    import fitz
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+    except Exception:  # noqa: BLE001
+        RapidOCR = None
+    try:
+        import numpy as np
+    except Exception:  # noqa: BLE001
+        np = None
+    doc = fitz.open(p)
+    ocr = None
+    parts = []
+    try:
+        for i, pg in enumerate(doc, 1):
+            t = pg.get_text() or ""
+            if len(t.strip()) < 30 and RapidOCR and np is not None:
+                try:
+                    if ocr is None:
+                        ocr = RapidOCR()
+                    pix = pg.get_pixmap(dpi=200)
+                    img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+                    if pix.n == 4:
+                        img = img[:, :, :3]
+                    res, _ = ocr(img)
+                    t2 = "\n".join(x[1] for x in res) if res else ""
+                    if t2.strip():
+                        t = f"[第{i}页 · OCR]\n{t2}"
+                except Exception as e:  # noqa: BLE001
+                    print(f"  PDF OCR 失败 {p.name} 第{i}页: {str(e)[:80]}")
+            if t.strip():
+                parts.append(t)
+    finally:
+        doc.close()
+    return "\n".join(parts)
+
+
+def _xlsx_pieces(p: Path):
+    """表格 sheet：每块重复表头，大约 800 字一块。返回 [(heading, text)]。"""
+    import openpyxl
+    wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+    out = []
+    try:
+        for ws in wb.worksheets:
+            rows = [["" if c is None else str(c) for c in r] for r in ws.iter_rows(values_only=True)]
+            rows = [r for r in rows if any(x.strip() for x in r)]
+            if not rows:
+                continue
+            header = " | ".join(rows[0])
+            buf, cur = [], len(header)
+            for r in rows[1:]:
+                line = " | ".join(r)
+                if buf and cur + 1 + len(line) > 800:
+                    out.append((f"{p.stem} / {ws.title}", "\n".join([header] + buf)))
+                    buf, cur = [], len(header)
+                buf.append(line)
+                cur += len(line) + 1
+            if buf:
+                out.append((f"{p.stem} / {ws.title}", "\n".join([header] + buf)))
+    finally:
+        wb.close()
+    return out
+
+
+def _file_chunks(p: Path, rel: str):
+    """一份文件 → (chunks=[(chunk_type, heading, text)], chars)。docx 保持原切法不变。"""
+    import build_real_pg as BRP
+    from real_anonymize import sanitize_text
+    ext = p.suffix.lower()
+    if ext == ".docx":
+        text = sanitize_text(BRP._docx_text(p))
+        return [("section", f"real · {rel}", t) for t in BRP._split_text(text)], len(text)
+    if ext == ".pdf":
+        text = sanitize_text(_pdf_text(p))
+        return [("section", p.stem, t) for t in BRP._split_text(text)], len(text)
+    if ext == ".xlsx":
+        xp = _xlsx_pieces(p)
+        xp = [(hd, sanitize_text(t)) for hd, t in xp]
+        return [("xlsx_table", hd, t) for hd, t in xp], sum(len(t) for _, t in xp)
+    text = p.read_text(encoding="utf-8", errors="ignore")
+    text = sanitize_text(text)
+    if ext == ".md":
+        out = []
+        for hd, body in _md_sections(text):
+            for t in BRP._split_text(body):
+                out.append(("section", hd or p.stem, t))
+        return out, len(text)
+    ct = "log" if ext == ".log" else "text"
+    return [(ct, p.stem, t) for t in BRP._split_text(text)], len(text)
 
 
 def _sha256_file(p: Path) -> str:
@@ -199,7 +322,7 @@ def stage_sources(run_id=""):
         "run_id": run_id, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "count": len(entries), "entries": entries,
     }, ensure_ascii=False), encoding="utf-8")
-    print(f"真实源清单：{len(entries)} 份 docx；new={len(new)} changed={len(changed)} deleted={len(deleted)}")
+    print(f"真实源清单：{len(entries)} 份文件；new={len(new)} changed={len(changed)} deleted={len(deleted)}")
     for k in new[:20]:
         print("  +", k)
     for k in changed[:20]:
@@ -243,7 +366,7 @@ def stage_chunks(run_id=""):
                 and old_docs == len(entries) and not os.environ.get("V5_REAL_FULL")):
             cur.execute("SELECT count(*) FROM real_chunks")
             ncur = cur.fetchone()[0]
-            print(f"增量：源无变更（{len(entries)} 份 docx），复用现有 real_chunks（{ncur} 块）/ 向量，跳过重编码")
+            print(f"增量：源无变更（{len(entries)} 份文件），复用现有 real_chunks（{ncur} 块）/ 向量，跳过重编码")
             return {"docs": len(entries), "chunks": ncur, "reused": "no_change"}
 
         reuse: dict[str, tuple[str, str]] = {}
@@ -263,25 +386,26 @@ def stage_chunks(run_id=""):
 
     files = _files()
     if not files:
-        raise RuntimeError(f"真实数据目录没有 docx：{REAL_SOURCE}")
+        raise RuntimeError(f"真实数据目录没有可处理的文件：{REAL_SOURCE}")
     docs, chunks = [], []
     for p in files:
         rel = p.relative_to(REAL_SOURCE).as_posix()
         raw = p.read_bytes()
         sha = hashlib.sha256(raw).hexdigest()
-        text = sanitize_text(BRP._docx_text(p))
         doc_id = f"real:{sha[:16]}"
         title = p.stem
         category = BRP._category(rel)
-        pieces = BRP._split_text(text)
+        pieces, nchars = _file_chunks(p, rel)
+        if not pieces:
+            continue
         docs.append({"doc_id": doc_id, "title": title, "category": category, "source_file": rel,
-                     "sha256": sha, "chars": len(text), "chunk_count": len(pieces)})
-        for i, piece in enumerate(pieces):
+                     "sha256": sha, "chars": nchars, "chunk_count": len(pieces)})
+        for i, (ct, hd, piece) in enumerate(pieces):
             chunks.append({
                 "chunk_id": f"{doc_id}#s{i}", "doc_id": doc_id, "title": title, "category": category,
-                "source_file": rel, "heading": f"real · {rel}", "seq": i, "text": piece,
+                "source_file": rel, "heading": hd, "seq": i, "text": piece,
                 "permission": "real", "dataset": "real",
-                "chunk_type": "section", "doc_type": category,
+                "chunk_type": ct, "doc_type": category,
             })
     if not chunks:
         raise RuntimeError("切块结果为空")
@@ -464,8 +588,8 @@ def stage_meta(run_id=""):
 
 
 STAGES = [
-    ("0_sources", stage_sources, "真实源清单：真实数据/ docx sha256 + new/changed/deleted"),
-    ("1_chunks", stage_chunks, "docx→脱敏→切块→向量/FTS→影子表原子换名"),
+    ("0_sources", stage_sources, "真实源清单：真实数据/ 文件 sha256 + new/changed/deleted"),
+    ("1_chunks", stage_chunks, "文件→脱敏→切块→向量/FTS→影子表原子换名（多格式，增量）"),
     ("2_org", stage_org, "真实组织 17 人 5 部门 + 8 个岗位账号"),
     ("3_graph", stage_graph, "真实图建 .new → 换名 + 本体 real-v1.0"),
     ("4_selfcheck", stage_selfcheck, "verify_real_landing 30 项回归"),
