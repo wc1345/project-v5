@@ -10,6 +10,9 @@
 
 用法：
     .venv\\Scripts\\python.exe tools\\build_real_pg.py
+
+2026-12-25 起推荐走 tools/run_real_pipeline.py（总控/影子表/原子换图/自检/real_meta）。
+本脚本留着当手动入口；DDL 里补了共用检索 retrieve_v5 要的兼容列（chunk_type/doc_date/doc_type/candidate_entities）。
 """
 from __future__ import annotations
 
@@ -186,7 +189,11 @@ CREATE TABLE real_chunks (
   vec vector(1024),
   tokens text,
   tok_len int,
-  tsv tsvector
+  tsv tsvector,
+  chunk_type text NOT NULL DEFAULT 'section',
+  doc_date date,
+  doc_type text,
+  candidate_entities text[]
 );
 CREATE INDEX ix_real_chunks_doc ON real_chunks(doc_id);
 CREATE INDEX ix_real_chunks_vec ON real_chunks USING hnsw (vec vector_cosine_ops);
