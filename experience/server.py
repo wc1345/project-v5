@@ -1183,6 +1183,13 @@ class Handler(BaseHTTPRequestHandler):
                 if y.get("domain") != "real":
                     self._err(403, 403, "模拟数据账号没有真实用户文件库", "FORBIDDEN")
                     return
+                try:
+                    _n = int(self.headers.get("Content-Length") or 0)
+                except Exception:  # noqa: BLE001
+                    _n = 0
+                if _n > 110 * 1024 * 1024:
+                    self._err(413, 413, "请求太大（上传文件上限约 80MB）", "TOO_LARGE")
+                    return
                 uid = str(y.get("uid") or y.get("username") or "")
                 body = self._read_json()
                 try:

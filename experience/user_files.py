@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
+import re
 import secrets
 from pathlib import Path
 
@@ -119,7 +121,8 @@ def list_files(uid: str, include_deleted: bool = False) -> dict:
 
 
 def add_file(uid: str, name: str, data: bytes, ext: str | None = None) -> dict:
-    """存一份用户文件 + 切块/向量进 real_user_chunks（私有，只有 owner 能搜到）。"""
+    """存一份用户文件 + 切块/向量进 real_user_chunks（私有，只有 owner 能搜到）。
+    稳定性：同 owner 同 sha 的 active 文件直接返回已有的（幂等）；失败清理落盘文件。"""
     import sys
     if str(TOOLS) not in sys.path:
         sys.path.insert(0, str(TOOLS))
@@ -127,10 +130,10 @@ def add_file(uid: str, name: str, data: bytes, ext: str | None = None) -> dict:
     import run_real_pipeline as RRP
     import jieba
 
-    raw_name = str(name or "").strip()
-    if not raw_name:
+    raw_name = re.sub(r"[\r\n\t\x00]", " ", str(name or "")).strip()
+    safe_name = Path(raw_name).name.strip()[:160]
+    if not safe_name:
         return {"error": "文件名不能为空"}
-    safe_name = Path(raw_name).name  # 去掉路径
     suffix = (ext if ext is not None else Path(safe_name).suffix).lower()
     if not suffix.startswith("."):
         suffix = "." + suffix if suffix else ""
@@ -142,51 +145,78 @@ def add_file(uid: str, name: str, data: bytes, ext: str | None = None) -> dict:
         return {"error": "文件太大（>80MB）"}
 
     sha = hashlib.sha256(data).hexdigest()
+    ensure_schema()
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT file_id, name, size, status, chunk_count, created_at, deleted_at, owner_uid "
+                        "FROM real_user_documents WHERE owner_uid=%s AND sha256=%s AND status='active' "
+                        "ORDER BY created_at DESC LIMIT 1", (str(uid), sha))
+            r = cur.fetchone()
+            if r:
+                d = _doc_dict(r)
+                d.update({"ok": True, "duplicate": True})
+                return d
+    finally:
+        conn.close()
+
     file_id = "uf-" + sha[:10] + "-" + secrets.token_hex(3)
     owner_dir = STORAGE / str(uid)
     owner_dir.mkdir(parents=True, exist_ok=True)
     disk_path = owner_dir / f"{file_id}{suffix}"
-    disk_path.write_bytes(data)
-
-    pieces, nchars = RRP._file_chunks(disk_path, safe_name)
-    if not pieces:
-        return {"error": "没能从文件里解析出文本（空文件或格式不支持）"}
-    texts = [t for _, _, t in pieces]
-    vecs = BRP._encode(texts)
-
-    ensure_schema()
-    chunks = []
-    for i, ((ct, hd, piece), v) in enumerate(zip(pieces, vecs)):
-        toks = BRP._tokenize(piece, jieba)
-        chunks.append((
-            f"{file_id}#s{i}", file_id, file_id, ct, hd, piece, safe_name,
-            f"user:{uid}", "user", "[" + ",".join(f"{x:.6f}" for x in v) + "]",
-            " ".join(toks), len(toks),
-        ))
-    conn = _conn()
     try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """INSERT INTO real_user_documents
-                   (file_id, owner_uid, name, ext, path, sha256, size, chars, chunk_count, status)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'active')""",
-                (file_id, str(uid), safe_name, suffix, str(disk_path.relative_to(ROOT)).replace("\\", "/"),
-                 sha, len(data), nchars, len(chunks)),
-            )
-            from psycopg2.extras import execute_values
-            execute_values(cur, """INSERT INTO real_user_chunks
-                (chunk_id, file_id, doc_id, chunk_type, heading, text, source_file, permission,
-                 dataset, vec, tokens, tok_len) VALUES %s""", chunks, page_size=200)
-            cur.execute("UPDATE real_user_chunks SET tsv = to_tsvector('simple', tokens) WHERE file_id=%s",
-                        (file_id,))
-            cur.execute("UPDATE real_user_chunks SET doc_date=NULL, doc_type=%s WHERE file_id=%s",
-                        (suffix.lstrip('.'), file_id))
-        conn.commit()
+        disk_path.write_bytes(data)
+        try:
+            pieces, nchars = RRP._file_chunks(disk_path, safe_name)
+        except Exception as e:  # noqa: BLE001
+            disk_path.unlink(missing_ok=True)
+            return {"error": f"解析失败：{type(e).__name__}: {str(e)[:120]}"}
+        if not pieces:
+            disk_path.unlink(missing_ok=True)
+            return {"error": "没能从文件里解析出文本（空文件或格式不支持）"}
+        if len(pieces) > 3000:
+            disk_path.unlink(missing_ok=True)
+            return {"error": "文件切出的块太多（>3000），先别传这么大的"}
+        texts = [t for _, _, t in pieces]
+        vecs = BRP._encode(texts)
+
+        chunks = []
+        for i, ((ct, hd, piece), v) in enumerate(zip(pieces, vecs)):
+            toks = BRP._tokenize(piece, jieba)
+            chunks.append((
+                f"{file_id}#s{i}", file_id, file_id, ct, hd, piece, safe_name,
+                f"user:{uid}", "user", "[" + ",".join(f"{x:.6f}" for x in v) + "]",
+                " ".join(toks), len(toks),
+            ))
+        conn = _conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO real_user_documents
+                       (file_id, owner_uid, name, ext, path, sha256, size, chars, chunk_count, status)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'active')""",
+                    (file_id, str(uid), safe_name, suffix,
+                     str(disk_path.relative_to(ROOT)).replace("\\", "/"),
+                     sha, len(data), nchars, len(chunks)),
+                )
+                from psycopg2.extras import execute_values
+                execute_values(cur, """INSERT INTO real_user_chunks
+                    (chunk_id, file_id, doc_id, chunk_type, heading, text, source_file, permission,
+                     dataset, vec, tokens, tok_len) VALUES %s""", chunks, page_size=200)
+                cur.execute("UPDATE real_user_chunks SET tsv = to_tsvector('simple', tokens) WHERE file_id=%s",
+                            (file_id,))
+                cur.execute("UPDATE real_user_chunks SET doc_type=%s WHERE file_id=%s",
+                            (suffix.lstrip('.'), file_id))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
     except Exception:
-        conn.rollback()
+        with contextlib.suppress(Exception):
+            disk_path.unlink(missing_ok=True)
         raise
-    finally:
-        conn.close()
     _audit(uid, "file.add", file_id, f"添加文件：{safe_name}（{len(chunks)} 块）")
     return {"ok": True, "fileId": file_id, "name": safe_name, "chunks": len(chunks), "chars": nchars,
             "size": len(data), "status": "active"}
