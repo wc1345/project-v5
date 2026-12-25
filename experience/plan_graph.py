@@ -57,6 +57,17 @@ _ACTION_TOOLS = [
     {"name": "file_delete",
      "description": "删除当前账号用户文件库里的一份文件（按 file_id 或文件名；匹配多份会返回候选）",
      "args_schema": {"type": "object", "properties": {"file_id": {"type": "string"}, "name": {"type": "string"}}}},
+    {"name": "a2a_list",
+     "description": "看 agent 之间的任务：box=inbox（发给我的，默认）/ outbox（我发出去的）；可带 status 筛",
+     "args_schema": {"type": "object", "properties": {"box": {"type": "string"}, "status": {"type": "string"}}}},
+    {"name": "a2a_send",
+     "description": "给另一个账号的 agent 发一条任务（走库表留痕，对方不会立刻回）：to_uid（真实账号 uid）、intent（delegate.task|info.request）、title、payload",
+     "args_schema": {"type": "object", "properties": {"to_uid": {"type": "string"}, "intent": {"type": "string"},
+       "title": {"type": "string"}, "payload": {"type": "object"}}, "required": ["to_uid", "title"]}},
+    {"name": "a2a_reply",
+     "description": "处理发给我的 a2a 任务：task_id、action（accept|done|reject）、result（对象或一句话）",
+     "args_schema": {"type": "object", "properties": {"task_id": {"type": "integer"}, "action": {"type": "string"},
+       "result": {"type": "object"}}, "required": ["task_id"]}},
 ]
 _ACTION_NAMES = {t["name"] for t in _ACTION_TOOLS}
 
@@ -82,6 +93,19 @@ def _local_action(tool: str, args: dict, uid: str) -> str:
             return json.dumps(UF.delete_file(
                 uid, str((args or {}).get("name") or (args or {}).get("query") or ""),
                 str((args or {}).get("file_id") or "")), ensure_ascii=False)
+        from . import a2a as A2A
+        if tool == "a2a_list":
+            return json.dumps(A2A.list_tasks(uid, str((args or {}).get("box") or "inbox"),
+                                             str((args or {}).get("status") or "")), ensure_ascii=False)
+        if tool == "a2a_send":
+            return json.dumps(A2A.send(uid, str((args or {}).get("to_uid") or ""),
+                                       str((args or {}).get("intent") or "delegate.task"),
+                                       str((args or {}).get("title") or ""),
+                                       (args or {}).get("payload")), ensure_ascii=False)
+        if tool == "a2a_reply":
+            return json.dumps(A2A.reply(uid, (args or {}).get("task_id"),
+                                        str((args or {}).get("action") or "done"),
+                                        (args or {}).get("result")), ensure_ascii=False)
     except Exception as e:  # noqa: BLE001
         return json.dumps({"error": f"{type(e).__name__}: {str(e)[:200]}"}, ensure_ascii=False)
     return json.dumps({"error": f"unknown action tool: {tool}"}, ensure_ascii=False)
@@ -522,6 +546,13 @@ def _plan_messages(uid: str, question: str, sid: str,
         "\n11) 用户文件：用户上传的文件存在他自己的用户文件库（只有本人能搜到，v5_search 会自动一起搜）。"
         "用户问「我有哪些文件/上传过什么」→ file_list；用户说「把之前那份删了 / 删掉 XX」→ 先 file_list 看看，"
         "再 file_delete（传 file_id 或 name）；匹配到多份或不确定是哪份时把候选告诉用户，别乱删。\n"
+    )
+    sys += (
+        "\n12) agent 之间只走任务表（不直聊、留痕）：要请别的账号的 agent 办事/问信息，用 a2a_send"
+        "（to_uid 是真实账号 uid：ceo_jiang / sci_hu / adv_tian / fin_hu / ops_wu / pm_xia / tech_du / dev_yu；"
+        "intent 只用 delegate.task 或 info.request；title 写清要什么，payload 放细节）；"
+        "看发给我的任务用 a2a_list(box='inbox')，处理完用 a2a_reply(task_id, action='done'|'reject', result)。"
+        "发出去后对方不会立刻回，要告诉用户已发给谁、等对方处理。\n"
     )
     user = (("最近对话：\n" + hist + "\n\n") if hist else "") + f"用户问题：{question}\n只输出 JSON。"
     return [{"role": "system", "content": sys}, {"role": "user", "content": user}]

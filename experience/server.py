@@ -53,6 +53,7 @@ from . import blocks as B
 from . import request_log as RL
 from . import usage as U
 from . import user_files as UF
+from . import a2a as A2A
 
 HERE = Path(__file__).resolve().parent
 PLATFORM_ROOT = HERE.parent
@@ -869,6 +870,31 @@ class Handler(BaseHTTPRequestHandler):
                 st = (q.get("status") or ["new"])[0]
                 self._json(200, AG.list_inbox(uid, st))
                 return
+            # ---- agent 之间的任务（a2a task）：列表 ----
+            if path == "/api/agent/a2a":
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                if y.get("domain") != "real":
+                    self._err(403, 403, "模拟数据账号没有 a2a 任务", "FORBIDDEN")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                try:
+                    res = A2A.list_tasks(uid, (q.get("box") or ["inbox"])[0], (q.get("status") or [""])[0])
+                except Exception as e:  # noqa: BLE001
+                    self._err(500, 500, f"a2a 表不可用：{type(e).__name__}: {str(e)[:120]}", "ERROR")
+                    return
+                if res.get("error"):
+                    self._err(400, 400, str(res["error"]), "BAD_REQUEST")
+                    return
+                self._json(200, res)
+                return
             # ---- 用户文件（个人文件库）：列表 ----
             if path == "/api/files":
                 tok = self._token()
@@ -1110,6 +1136,38 @@ class Handler(BaseHTTPRequestHandler):
                     self._err(401, 401, "未授权", "UNAUTHORIZED")
                     return
                 self._json(200, {"status": "ok", "cleared": clear_caches()})
+                return
+            # ---- agent 之间的任务：发 / 回 ----
+            if path in ("/api/agent/a2a/send", "/api/agent/a2a/reply"):
+                tok = self._token()
+                if not tok:
+                    self._err(401, 401, "未登录", "UNAUTHORIZED")
+                    return
+                try:
+                    y = _me(tok)
+                except YuxiError as e:
+                    self._err(401 if e.status == 401 else 502, e.status, e.message, "UNAUTHORIZED")
+                    return
+                if y.get("domain") != "real":
+                    self._err(403, 403, "模拟数据账号没有 a2a 任务", "FORBIDDEN")
+                    return
+                uid = str(y.get("uid") or y.get("username") or "")
+                body = self._read_json()
+                try:
+                    if path == "/api/agent/a2a/send":
+                        res = A2A.send(uid, str(body.get("to_uid") or body.get("toUid") or ""),
+                                       str(body.get("intent") or "delegate.task"),
+                                       str(body.get("title") or ""), body.get("payload"))
+                    else:
+                        res = A2A.reply(uid, body.get("task_id") if body.get("task_id") is not None else body.get("id"),
+                                        str(body.get("action") or "done"), body.get("result"))
+                except Exception as e:  # noqa: BLE001
+                    self._err(500, 500, f"a2a 操作失败：{type(e).__name__}: {str(e)[:120]}", "ERROR")
+                    return
+                if res.get("error"):
+                    self._err(400, 400, str(res["error"]), "ERROR")
+                    return
+                self._json(200, res)
                 return
             # ---- 用户文件：上传 / 删除（个人文件库，仅真实域账号） ----
             if path in ("/api/files", "/api/files/delete"):
