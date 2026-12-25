@@ -171,25 +171,35 @@ def _load_json(path: Path, default):
 
 
 # ---------------------------------------------------------------- 各阶段
-def stage_sources(run_id=""):
-    """0_sources：真实数据/ docx 的 sha256 清单，和上一版快照比 new/changed/deleted。"""
-    files = _files()
-    if not files:
-        raise RuntimeError(f"真实数据目录没有 docx：{REAL_SOURCE}")
+def _entries_now():
+    """当前 真实数据/ 下所有 docx 的 sha256 清单。"""
     entries = {}
-    for p in files:
+    for p in _files():
         rel = p.relative_to(REAL_SOURCE).as_posix()
         entries[rel] = {"sha256": _sha256_file(p), "size": p.stat().st_size}
+    return entries
+
+
+def _diff_entries(old: dict, new: dict):
+    nw = sorted(k for k in new if k not in old)
+    ch = sorted(k for k in new if k in old and old[k].get("sha256") != new[k]["sha256"])
+    de = sorted(k for k in old if k not in new)
+    return nw, ch, de
+
+
+def stage_sources(run_id=""):
+    """0_sources：真实数据/ docx 的 sha256 清单，和上一版快照比 new/changed/deleted。"""
+    entries = _entries_now()
+    if not entries:
+        raise RuntimeError(f"真实数据目录没有 docx：{REAL_SOURCE}")
     old = (_load_json(SNAP, {}) or {}).get("entries", {})
-    new = sorted(k for k in entries if k not in old)
-    changed = sorted(k for k in entries if k in old and old[k].get("sha256") != entries[k]["sha256"])
-    deleted = sorted(k for k in old if k not in entries)
+    new, changed, deleted = _diff_entries(old, entries)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     PENDING.write_text(json.dumps({
         "run_id": run_id, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "count": len(entries), "entries": entries,
     }, ensure_ascii=False), encoding="utf-8")
-    print(f"真实源清单：{len(files)} 份 docx；new={len(new)} changed={len(changed)} deleted={len(deleted)}")
+    print(f"真实源清单：{len(entries)} 份 docx；new={len(new)} changed={len(changed)} deleted={len(deleted)}")
     for k in new[:20]:
         print("  +", k)
     for k in changed[:20]:
@@ -199,13 +209,53 @@ def stage_sources(run_id=""):
     return {"count": len(entries), "new": len(new), "changed": len(changed), "deleted": len(deleted)}
 
 
+def _md5(t: str) -> str:
+    return hashlib.md5((t or "").encode("utf-8")).hexdigest()
+
+
 def stage_chunks(run_id=""):
-    """1_chunks：docx → 脱敏 → 切块 → bge-m3 向量 + FTS → 影子表一个事务换名。"""
-    import jieba
+    """1_chunks：docx → 脱敏 → 切块 → 向量 + FTS → 影子表一个事务换名。
+
+    增量：按上一版源清单的 sha256 差异，只对 new/changed 文档的新块做 bge-m3 编码；
+    未变块（chunk_id 和 text 的 md5 都没变）直接复用旧 real_chunks 的向量；deleted 的自动落掉。
+    无任何变更 → 整阶段跳过（不加载模型）。
+    """
     from psycopg2.extras import execute_values
     import build_real_pg as BRP
     from real_anonymize import sanitize_text
 
+    entries = _entries_now()
+    old_snap = (_load_json(SNAP, {}) or {}).get("entries", {})
+    nw, ch, de = _diff_entries(old_snap, entries)
+
+    conn = _real_pg()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT to_regclass('public.real_chunks'), to_regclass('public.real_documents')")
+        _row = cur.fetchone()
+        has_chunks = _row[0] is not None
+        has_docs = _row[1] is not None
+        old_docs = 0
+        if has_chunks and has_docs:
+            cur.execute("SELECT count(*) FROM real_documents")
+            old_docs = cur.fetchone()[0]
+        if (has_chunks and has_docs and old_snap and not nw and not ch and not de
+                and old_docs == len(entries) and not os.environ.get("V5_REAL_FULL")):
+            cur.execute("SELECT count(*) FROM real_chunks")
+            ncur = cur.fetchone()[0]
+            print(f"增量：源无变更（{len(entries)} 份 docx），复用现有 real_chunks（{ncur} 块）/ 向量，跳过重编码")
+            return {"docs": len(entries), "chunks": ncur, "reused": "no_change"}
+
+        reuse: dict[str, tuple[str, str]] = {}
+        if has_chunks:
+            cur.execute("SELECT chunk_id, md5(text), vec::text FROM real_chunks")
+            for cid, m, vtxt in cur.fetchall():
+                if vtxt:
+                    reuse[cid] = (str(m), str(vtxt))
+    finally:
+        conn.close()
+
+    import jieba
     for w in ("差旅费用管理办法", "费用报销管理办法", "资金支付管理办法", "财务票据及印章管理办法",
               "无据支出审批单", "费用报销单", "会议申请表", "培训通知", "保密确认书", "离职交接单"):
         jieba.add_word(w)
@@ -235,9 +285,17 @@ def stage_chunks(run_id=""):
             })
     if not chunks:
         raise RuntimeError("切块结果为空")
-    vecs = BRP._encode([c["text"] for c in chunks])
-    if len(vecs) != len(chunks):
-        raise RuntimeError(f"向量数不对：{len(vecs)} != {len(chunks)}")
+
+    # 决定哪些块要重新编码（其余复用旧向量）
+    to_encode, vec_slot = [], {}
+    for c in chunks:
+        r = reuse.get(c["chunk_id"])
+        if r and r[0] == _md5(c["text"]):
+            vec_slot[c["chunk_id"]] = ("old", r[1])
+        else:
+            vec_slot[c["chunk_id"]] = ("new", len(to_encode))
+            to_encode.append(c["text"])
+    enc = BRP._encode(to_encode) if to_encode else []
 
     conn = _real_pg()
     try:
@@ -253,12 +311,16 @@ def stage_chunks(run_id=""):
                    VALUES (%(doc_id)s,%(title)s,%(category)s,%(source_file)s,%(sha256)s,%(chars)s,%(chunk_count)s)""",
                 d)
         rows = []
-        for c, v in zip(chunks, vecs):
+        for c in chunks:
+            kind, val = vec_slot[c["chunk_id"]]
+            if kind == "old":
+                vlit = val
+            else:
+                vlit = "[" + ",".join(f"{x:.6f}" for x in enc[val]) + "]"
             toks = BRP._tokenize(c["text"], jieba)
             rows.append((
                 c["chunk_id"], c["doc_id"], c["title"], c["category"], c["source_file"], c["heading"],
-                c["seq"], c["text"], c["permission"], c["dataset"],
-                "[" + ",".join(f"{x:.6f}" for x in v) + "]",
+                c["seq"], c["text"], c["permission"], c["dataset"], vlit,
                 " ".join(toks), len(toks), c["chunk_type"], c["doc_type"],
             ))
         execute_values(cur, """INSERT INTO real_chunks_new
@@ -289,8 +351,10 @@ def stage_chunks(run_id=""):
         raise
     finally:
         conn.close()
-    print(f"真实块入库：{len(docs)} 文档 → {len(chunks)} 块；向量/FTS 全量；脱敏命中 0（影子表换名完成）")
-    return {"docs": len(docs), "chunks": len(chunks)}
+    print(f"真实块入库（增量）：{len(docs)} 文档 → {len(chunks)} 块；"
+          f"复用旧向量 {len(chunks) - len(to_encode)} / 重新编码 {len(to_encode)}；"
+          f"文件 new={len(nw)} changed={len(ch)} deleted={len(de)}；脱敏命中 0（影子表换名完成）")
+    return {"docs": len(docs), "chunks": len(chunks), "encoded": len(to_encode)}
 
 
 def stage_org(run_id=""):
@@ -501,6 +565,7 @@ def main():
     ap.add_argument("--skip", default="")
     ap.add_argument("--continue-on-error", action="store_true")
     ap.add_argument("--resume", nargs="?", const="", default=None)
+    ap.add_argument("--full", action="store_true", help="忽略源清单差异，全部重新编码（1_chunks 用）")
     a = ap.parse_args()
 
     if a.list:
@@ -534,6 +599,10 @@ def main():
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     os.environ["V5_REAL_PIPELINE_RUN_ID"] = run_id
+    if getattr(a, "full", False):
+        os.environ["V5_REAL_FULL"] = "1"
+    else:
+        os.environ.pop("V5_REAL_FULL", None)
 
     results, failed = [], False
     with open(log_path, "a" if resumed else "w", encoding="utf-8") as log:
